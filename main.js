@@ -227,6 +227,15 @@ function openBigWidget() {
   return true;
 }
 async function handleVoiceCommand(rawText) {
+  const parts = String(rawText || '').split(/\b(?:and then|then|after that)\b/i).map((x) => x.trim()).filter(Boolean);
+  if (parts.length > 1) {
+    const replies = [];
+    for (const part of parts) {
+      const r = await handleVoiceCommand(part);
+      replies.push(r.reply);
+    }
+    return { ok: true, reply: replies.join(' ') };
+  }
   const text = String(rawText || '').trim();
   let t = text.toLowerCase().replace(/[.!?]+$/, '');
   t = t.replace(/^(hey |ok |okay )?(markbook|mark book)[, ]+/, '')
@@ -249,13 +258,20 @@ async function handleVoiceCommand(rawText) {
     if (!urgent.length) return { ok: true, reply: 'Nothing urgent. No deadlines coming up.' };
     return { ok: true, reply: 'Urgent: ' + urgent.map((u) => u.title + ', due ' + u.due).join('. ') + '.' };
   }
-  if (t.includes('what') && (t.includes('today') || t.includes('left') || t.includes('open'))) {
+  if (/how am i doing|how is my day|my progress|status report/.test(t)) {
+    return { ok: true, reply: 'Today ' + summary.daily.done + ' of ' + summary.daily.total + ' done. Momentum ' +
+      summary.momentum + ', streak ' + summary.streak + ' days. ' +
+      (open.length ? 'Still open: ' + open.join(', ') + '.' : 'Everything is done. Strong day.') };
+  }
+  if (/what (do i|should i) (have to do|do)|my tasks|to do list|todo/.test(t) ||
+      (t.includes('what') && (t.includes('today') || t.includes('left') || t.includes('open')))) {
     return { ok: true, reply: open.length
       ? 'Still open today: ' + open.join(', ') + '. Momentum ' + summary.momentum + ', streak ' + summary.streak + ' days.'
       : 'Everything for today is done. Momentum ' + summary.momentum + '.' };
   }
-  if ((m = t.match(/^(?:mark |tick |complete |finish |done with |i did |i finished |i completed )(.+?)(?: done| complete| finished)?$/)) ||
+  if ((m = t.match(/^(?:mark |tick off |tick |complete |finish |done with |i did |i finished |i completed |i have done |i have finished )(.+?)(?: done| complete| finished)?$/)) ||
       (m = t.match(/^(.+?) (?:is )?done$/))) {
+    m[1] = m[1].replace(/^(my|the) /, '').replace(/ (lesson|session|practice|game|video)$/, '');
     const r = await askRenderer('complete', { task: m[1].trim(), via: 'voice' });
     return r && r.ok
       ? { ok: true, reply: 'Done. ' + (r.completed || m[1]) + ' ticked off. ' + ((r.summary && r.summary.openToday.length) ? r.summary.openToday.length + ' left today.' : 'Perfect day.') }
@@ -355,9 +371,13 @@ async function handleVoiceCommand(rawText) {
     shell.openExternal('https://www.google.com/search?q=' + encodeURIComponent(what));
     return { ok: true, reply: 'I do not have ' + what + ' saved, so I searched Google for it.' };
   }
-  if ((m = t.match(/^search (?:google |the web )?(?:for )?(.+)$/))) {
+  if ((m = t.match(/^(?:search|google|look up|find)(?: google| the web)?(?: for)? (.+)$/))) {
     shell.openExternal('https://www.google.com/search?q=' + encodeURIComponent(m[1]));
     return { ok: true, reply: 'Searching for ' + m[1] + '.' };
+  }
+  if (/^play (some )?music$/.test(t)) {
+    shell.openExternal('https://www.youtube.com/results?search_query=lofi+beats');
+    return { ok: true, reply: 'Opening lofi music on YouTube.' };
   }
   if ((m = t.match(/^(?:play|watch) (.+?)(?: on youtube)?$/))) {
     shell.openExternal('https://www.youtube.com/results?search_query=' + encodeURIComponent(m[1]));
@@ -974,6 +994,7 @@ function linkHandler(req, res) {
       gnomeExtensionInstalled: fs.existsSync(path.join(app.getPath('home'), '.local/share/gnome-shell/extensions/markbook-widget@ali/extension.js')),
       voiceModelMB: (() => { try { return Math.round(fs.statSync(voiceModelPath()).size / 1048576); } catch (e) { return 0; } })(),
       whisperBin: fs.existsSync(path.join(__dirname, 'voice', 'whisper-cli')),
+      tts: (() => { const { execSync } = require('child_process'); for (const c of ['espeak-ng','espeak','spd-say','festival']) { try { execSync('command -v ' + c, { shell: '/bin/bash' }); return c; } catch (e) {} } return null; })(),
       lastVoice }));
     return;
   }

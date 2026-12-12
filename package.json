@@ -36,6 +36,6 @@
     "pack": "electron-builder --linux --dir",
     "start": "electron . --no-sandbox"
   },
-  "version": "1.9.4",
+  "version": "1.9.5",
   "productName": "Markbook"
 }
