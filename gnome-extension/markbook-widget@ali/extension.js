@@ -13,7 +13,7 @@ export default class MarkbookWidgetExtension extends Extension {
                 if (!win) return;
                 const title = win.get_title() || '';
                 const wmClass = win.get_wm_class() || '';
-                if (title.includes('Markbook Widget') || title.includes('Markbook Home') || wmClass.toLowerCase().includes('markbook-home')) {
+                if (title.includes('Markbook Widget') || wmClass.toLowerCase().includes('markbook')) {
                     win.make_below();
                     win.lower();
                     win.stick();
