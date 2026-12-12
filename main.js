@@ -18,6 +18,7 @@ let win = null;
 let widgetWin = null;
 let bigWidgetWin = null;
 let appQuitting = false;
+const WIDGET_ONLY = process.argv.includes('--widget-only');
 let currentActivity = null;
 let tray = null;
 let reminderTimer = null;
@@ -74,7 +75,7 @@ function createTray() {
     const menu = Menu.buildFromTemplate([
       { label: 'Open Markbook', click: () => { if (win) { win.show(); win.focus(); } } },
       { label: 'Mini focus widget', click: () => openWidget() },
-      { label: 'Show / hide desktop widget', click: () => { if (bigWidgetWin && !bigWidgetWin.isDestroyed() && bigWidgetWin.isVisible()) { bigWidgetWin.hide(); saveWidgetState({ hidden: true }); } else { saveWidgetState({ hidden: false }); openBigWidget(); if (bigWidgetWin) bigWidgetWin.show(); } } },
+      { label: 'Show / hide desktop widget', click: async () => { if (!widgetProcessAlive()) { saveWidgetState({ hidden: false }); ensureWidgetProcess(); } else { const r = await widgetControl('toggle'); if (r) saveWidgetState({ hidden: !r.visible }); } } },
       { type: 'separator' },
       { label: 'Quit', click: () => { app.isQuitting = true; app.quit(); } }
     ]);
@@ -172,6 +173,13 @@ function saveWidgetState(patch) {
     return next;
   } catch (e) { return {}; }
 }
+function lowerWidget() {
+  if (!bigWidgetWin || bigWidgetWin.isDestroyed()) return;
+  // Ask the window manager to keep the widget in the BELOW layer:
+  // just above the wallpaper, under every normal window.
+  run('xdotool', ['search', '--name', 'Markbook Widget', 'windowlower']);
+  run('xprop', ['-name', 'Markbook Widget', '-f', '_NET_WM_STATE', '32a', '-set', '_NET_WM_STATE', '_NET_WM_STATE_BELOW,_NET_WM_STATE_STICKY']);
+}
 function openBigWidget() {
   if (bigWidgetWin && !bigWidgetWin.isDestroyed()) { bigWidgetWin.show(); return true; }
   const st = loadWidgetState();
@@ -193,7 +201,7 @@ function openBigWidget() {
     minWidth: 300, minHeight: 300,
     alwaysOnTop: false,
     transparent: true, frame: false,
-    resizable: !locked, movable: !locked,
+    resizable: !locked, movable: !locked, focusable: !locked,
     skipTaskbar: true,
     title: 'Markbook Widget', autoHideMenuBar: true,
     icon: path.join(__dirname, 'build', 'icon.png'),
@@ -209,6 +217,8 @@ function openBigWidget() {
     const b = bigWidgetWin.getBounds();
     saveWidgetState({ x: b.x, y: b.y, width: b.width, height: b.height });
   };
+  bigWidgetWin.on('focus', () => setTimeout(lowerWidget, 60));
+  bigWidgetWin.on('show', () => setTimeout(lowerWidget, 120));
   bigWidgetWin.on('moved', remember);
   bigWidgetWin.on('resized', remember);
   bigWidgetWin.on('close', (e) => { if (!appQuitting) e.preventDefault(); });
@@ -258,8 +268,8 @@ async function handleVoiceCommand(rawText) {
     const r = await askRenderer('journal-set', { text: m[1].trim() });
     return r && r.ok ? { ok: true, reply: 'Journal saved for today.' } : { ok: false, reply: 'Journal failed.' };
   }
-  if (t.includes('show widget') || t.includes('open widget')) { openBigWidget(); return { ok: true, reply: 'Widget is on your desktop.' }; }
-  if (t.includes('hide widget')) { if (bigWidgetWin && !bigWidgetWin.isDestroyed()) bigWidgetWin.hide(); return { ok: true, reply: 'Widget hidden. Ask me to show it, or use the app.' }; }
+  if (t.includes('show widget') || t.includes('open widget')) { saveWidgetState({ hidden: false }); ensureWidgetProcess(); return { ok: true, reply: 'Widget is on your desktop.' }; }
+  if (t.includes('hide widget')) { saveWidgetState({ hidden: true }); widgetControl('hide'); return { ok: true, reply: 'Widget hidden. Ask me to show it, or use the app.' }; }
   const APPS = {
     chrome: ['google-chrome', 'chromium', 'chromium-browser'], browser: ['google-chrome', 'chromium'],
     firefox: ['firefox'], 'vs code': ['code'], vscode: ['code'], code: ['code'],
@@ -402,15 +412,64 @@ ipcMain.handle('app:install-shortcut', async () => {
       fs.writeFileSync(desktopFile, entry, { mode: 0o755 });
       await run('gio', ['set', desktopFile, 'metadata::trusted', 'true']);
     }
+    const autoDir = path.join(home, '.config', 'autostart');
+    fs.mkdirSync(autoDir, { recursive: true });
+    fs.writeFileSync(path.join(autoDir, 'markbook-widget.desktop'),
+      entry.replace('Name=Markbook', 'Name=Markbook Widget')
+        .replace('--no-sandbox', '--widget-only --no-sandbox') +
+      'X-GNOME-Autostart-enabled=true\n', { mode: 0o755 });
     await run('update-desktop-database', [appsDir]);
     return { ok: true, menuFile, desktopFile };
   } catch (e) {
     return { ok: false, error: String(e && e.message || e) };
   }
 });
-ipcMain.handle('big-widget:open', () => openBigWidget());
+function widgetPidFile() { return path.join(app.getPath('userData'), 'widget.pid'); }
+function widgetProcessAlive() {
+  try {
+    const pid = parseInt(fs.readFileSync(widgetPidFile(), 'utf8'), 10);
+    if (!pid) return false;
+    process.kill(pid, 0);
+    return true;
+  } catch (e) { return false; }
+}
+function ensureWidgetProcess() {
+  if (WIDGET_ONLY) { openBigWidget(); return true; }
+  if (widgetProcessAlive()) {
+    http.get('http://127.0.0.1:17322/show', () => {}).on('error', () => {});
+    return true;
+  }
+  try {
+    const { spawn } = require('child_process');
+    const electronBin = path.join(__dirname, 'node_modules', '.bin', 'electron');
+    const child = spawn(electronBin, [__dirname, '--widget-only', '--no-sandbox'],
+      { detached: true, stdio: 'ignore', cwd: __dirname });
+    child.unref();
+    return true;
+  } catch (e) { return false; }
+}
+function widgetControl(route) {
+  return new Promise((resolve) => {
+    http.get('http://127.0.0.1:17322/' + route, (res) => {
+      let d = ''; res.on('data', (c) => { d += c; });
+      res.on('end', () => { try { resolve(JSON.parse(d)); } catch (e) { resolve({ ok: true }); } });
+    }).on('error', () => resolve(null));
+  });
+}
+ipcMain.handle('big-widget:open', () => ensureWidgetProcess());
 ipcMain.handle('big-widget:hide', () => { if (bigWidgetWin && !bigWidgetWin.isDestroyed()) bigWidgetWin.hide(); return true; });
-ipcMain.handle('big-widget:toggle', () => {
+ipcMain.handle('big-widget:toggle', async () => {
+  if (!WIDGET_ONLY) {
+    if (!widgetProcessAlive()) {
+      saveWidgetState({ hidden: false });
+      ensureWidgetProcess();
+      return { visible: true };
+    }
+    const r = await widgetControl('toggle');
+    if (r) { saveWidgetState({ hidden: !r.visible }); return r; }
+    ensureWidgetProcess();
+    return { visible: true };
+  }
   if (bigWidgetWin && !bigWidgetWin.isDestroyed() && bigWidgetWin.isVisible()) {
     bigWidgetWin.hide();
     saveWidgetState({ hidden: true });
@@ -418,7 +477,7 @@ ipcMain.handle('big-widget:toggle', () => {
   }
   saveWidgetState({ hidden: false });
   openBigWidget();
-  if (bigWidgetWin && !bigWidgetWin.isDestroyed()) bigWidgetWin.show();
+  if (bigWidgetWin && !bigWidgetWin.isDestroyed()) { bigWidgetWin.show(); lowerWidget(); }
   return { visible: true };
 });
 ipcMain.handle('big-widget:visible', () => !!(bigWidgetWin && !bigWidgetWin.isDestroyed() && bigWidgetWin.isVisible()));
@@ -439,6 +498,8 @@ ipcMain.handle('big-widget:prefs', (_e, prefs) => {
     const locked = prefs.lock !== false;
     bigWidgetWin.setMovable(!locked);
     bigWidgetWin.setResizable(!locked);
+    try { bigWidgetWin.setFocusable(!locked); } catch (e) {}
+    if (locked) setTimeout(lowerWidget, 80);
   }
   return true;
 });
@@ -628,9 +689,63 @@ const LINK_PORT = 17321;
 let linkSeq = 0;
 const linkPending = new Map();
 
+function fileSummary() {
+  try {
+    const state = JSON.parse(fs.readFileSync(dataFile(), 'utf8'));
+    const today = new Date(); const dkey = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const tk = dkey(today);
+    const logFor = (t) => state.logs.find((l) => l.taskId === t.id && l.periodKey === (t.level === 'daily' ? tk : l.periodKey) && (t.level !== 'daily' || l.periodKey === tk));
+    const dailyLog = (t) => state.logs.find((l) => l.taskId === t.id && l.periodKey === tk);
+    const tasks = state.tasks.map((t) => ({ title: t.title, level: t.level, category: t.category, due: t.due || null,
+      subtasks: t.subtasks || [], status: t.level === 'daily' ? ((dailyLog(t) || {}).status || 'open') : 'open' }));
+    const daily = tasks.filter((t) => t.level === 'daily');
+    const done = daily.filter((t) => t.status === 'done').length;
+    let streak = 0; const cursor = new Date(today);
+    if (!state.logs.some((l) => l.periodKey === tk && l.status === 'done')) cursor.setDate(cursor.getDate() - 1);
+    while (state.logs.some((l) => l.periodKey === dkey(cursor) && l.status === 'done') ||
+           (((state.freezes || {}).used) || []).includes(dkey(cursor))) {
+      streak++; cursor.setDate(cursor.getDate() - 1); if (streak > 3650) break;
+    }
+    const act = (state.activity || []).filter((a) => a.date === tk);
+    return { ok: true, date: tk, daily: { total: daily.length, done, open: daily.length - done },
+      momentum: daily.length ? Math.round((done / daily.length) * 100) : 0, streak,
+      openToday: daily.filter((t) => t.status === 'open').map((t) => t.title),
+      journalToday: (state.journal || {})[tk] || '',
+      browsingToday: { learningMinutes: act.filter((a) => a.verdict === 'learning').reduce((n, a) => n + a.minutes, 0) },
+      urgent: state.tasks.filter((t) => t.due).sort((a, b) => String(a.due).localeCompare(String(b.due))).slice(0, 6)
+        .map((t) => ({ title: t.title, level: t.level, category: t.category, due: t.due, status: 'open', subtasks: t.subtasks || [] })),
+      tasks };
+  } catch (e) { return { ok: false, error: 'no data yet' }; }
+}
+function fileAction(action, payload) {
+  try {
+    const state = JSON.parse(fs.readFileSync(dataFile(), 'utf8'));
+    const today = new Date();
+    const tk = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
+    if (action === 'summary') return fileSummary();
+    if (action === 'journal-set') {
+      state.journal = state.journal || {};
+      state.journal[tk] = String(payload.text || '').slice(0, 280);
+      fs.writeFileSync(dataFile(), JSON.stringify(state), 'utf8');
+      return { ok: true, journalToday: state.journal[tk] };
+    }
+    if (action === 'complete') {
+      const q = String(payload.task || '').toLowerCase();
+      const task = state.tasks.find((t) => t.title.toLowerCase() === q) ||
+        state.tasks.find((t) => t.title.toLowerCase().includes(q)) ||
+        state.tasks.find((t) => (t.category || '').toLowerCase() === q);
+      if (!task) return { ok: false, error: 'task not found' };
+      state.logs.push({ id: Date.now().toString(36), taskId: task.id, periodKey: tk, date: tk,
+        status: 'done', minutes: payload.minutes || 0, via: 'widget', at: new Date().toISOString() });
+      fs.writeFileSync(dataFile(), JSON.stringify(state), 'utf8');
+      return { ok: true, completed: task.title, summary: fileSummary() };
+    }
+    return { ok: false, error: 'open Markbook for this action' };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
 function askRenderer(action, payload) {
   return new Promise((resolve) => {
-    if (!win || win.isDestroyed()) return resolve({ ok: false, error: 'app window not ready' });
+    if (!win || win.isDestroyed()) return resolve(fileAction(action, payload || {}));
     const id = ++linkSeq;
     const timer = setTimeout(() => { linkPending.delete(id); resolve({ ok: false, error: 'renderer timeout' }); }, 5000);
     linkPending.set(id, (result) => { clearTimeout(timer); resolve(result); });
@@ -722,7 +837,7 @@ function linkHandler(req, res) {
     return send(200, { ok: true, tabs: browserTabs });
   }
   if (req.method === 'POST' && url === '/api/widget') {
-    send(200, { ok: true, opened: openBigWidget() });
+    send(200, { ok: true, opened: ensureWidgetProcess() });
     return;
   }
   if (req.method === 'POST' && (url === '/api/notify' || url === '/api/show')) {
@@ -766,22 +881,39 @@ function startLinkServer() {
   }
 }
 
-const gotLock = app.requestSingleInstanceLock();
+const gotLock = WIDGET_ONLY ? true : app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
 } else {
   app.on('second-instance', () => {
     if (win) { win.show(); win.focus(); }
-    if (bigWidgetWin && !bigWidgetWin.isDestroyed()) bigWidgetWin.show();
   });
 }
 app.whenReady().then(() => {
+  if (WIDGET_ONLY) {
+    try { fs.writeFileSync(path.join(app.getPath('userData'), 'widget.pid'), String(process.pid)); } catch (e) {}
+    openBigWidget();
+    setInterval(lowerWidget, 4000);
+    const ctl = http.createServer((req, res) => {
+      const route = (req.url || '').split('?')[0];
+      let out = { ok: true };
+      if (route === '/toggle') {
+        if (bigWidgetWin && bigWidgetWin.isVisible()) { bigWidgetWin.hide(); out = { ok: true, visible: false }; }
+        else { openBigWidget(); if (bigWidgetWin) { bigWidgetWin.show(); lowerWidget(); } out = { ok: true, visible: true }; }
+      } else if (route === '/show') { openBigWidget(); if (bigWidgetWin) { bigWidgetWin.show(); lowerWidget(); } out = { ok: true, visible: true }; }
+      else if (route === '/hide') { if (bigWidgetWin) bigWidgetWin.hide(); out = { ok: true, visible: false }; }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(out));
+    });
+    ctl.listen(17322, '127.0.0.1');
+    return;
+  }
   createWindow();
   createTray();
   startLinkServer();
   pollActivity();
   setInterval(pollActivity, 15000);
-  if ((loadWidgetState().prefs || {}).autoOpen !== false && !loadWidgetState().hidden) openBigWidget();
+  if ((loadWidgetState().prefs || {}).autoOpen !== false && !loadWidgetState().hidden) ensureWidgetProcess();
   try { globalShortcut.register('Control+Alt+M', openQuickAdd); } catch (e) { /* Wayland may refuse */ }
   dailyLocalBackup();
   setTimeout(dailyLocalBackup, 60 * 1000);

@@ -23,3 +23,7 @@ if [ -d "$HOME/Desktop" ]; then
 fi
 update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
 echo "Done. Markbook is on your desktop and in the app menu - just click it."
+mkdir -p "$HOME/.config/autostart"
+sed -e 's/Name=Markbook/Name=Markbook Widget/' -e 's/--no-sandbox/--widget-only --no-sandbox/' \
+  "$HOME/.local/share/applications/markbook.desktop" > "$HOME/.config/autostart/markbook-widget.desktop"
+echo "Widget will also start by itself at login, even if the app is closed."
