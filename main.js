@@ -3,6 +3,13 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 
+// Linux: the Chromium SUID sandbox helper needs root ownership + mode 4755,
+// which a plain `npm install` clone doesn't have — Electron then aborts with
+// "The SUID sandbox helper binary was found, but is not configured correctly".
+// This is a local, offline, single-user app loading only its own files, so
+// run without the SUID sandbox instead of asking the user to chown binaries.
+if (process.platform === 'linux') app.commandLine.appendSwitch('no-sandbox');
+
 let win = null;
 let tray = null;
 let reminderTimer = null;
