@@ -273,7 +273,7 @@ ipcMain.handle('app:pet-home', async () => {
 ipcMain.handle('app:store-icons', () => {
   try {
     const store = roomStoreDir();
-    const files = fs.readdirSync(desktopDir()).filter((f) => f.endsWith('.desktop'));
+    const files = fs.readdirSync(desktopDir()).filter((f) => !f.startsWith('.'));
     files.forEach((f) => fs.renameSync(path.join(desktopDir(), f), path.join(store, f)));
     return { ok: true, note: files.length + ' icon(s) stored in the pet room. Ask the pet to bring any back by name.' };
   } catch (e) { return { ok: false, error: e.message }; }
@@ -382,12 +382,12 @@ async function petArrangeIcons() {
   const { screen } = require('electron');
   const area = screen.getPrimaryDisplay().workArea;
   try {
-    fs.readdirSync(roomStoreDir()).filter((f) => f.endsWith('.desktop')).forEach((f) => {
+    fs.readdirSync(roomStoreDir()).forEach((f) => {
       try { fs.renameSync(path.join(roomStoreDir(), f), path.join(desktopDir(), f)); } catch (e) {}
     });
   } catch (e) {}
   let files = [];
-  try { files = fs.readdirSync(desktopDir()).filter((f) => f.endsWith('.desktop')); } catch (e) {}
+  try { files = fs.readdirSync(desktopDir()).filter((f) => !f.startsWith('.')); } catch (e) {}
   if (!files.length) {
     petSay('No icons anywhere, Ali. Desktop and room are both empty.', true);
     return { ok: false, reply: 'No icons anywhere to arrange.' };
@@ -1367,7 +1367,7 @@ function linkHandler(req, res) {
       gnomeExtensionInstalled: fs.existsSync(path.join(app.getPath('home'), '.local/share/gnome-shell/extensions/markbook-widget@ali/extension.js')),
       voiceModelMB: (() => { try { return Math.round(fs.statSync(voiceModelPath()).size / 1048576); } catch (e) { return 0; } })(),
       whisperBin: fs.existsSync(path.join(__dirname, 'voice', 'whisper-cli')),
-      desktopIcons: (() => { try { return fs.readdirSync(desktopDir()).filter((f) => f.endsWith('.desktop')); } catch (e) { return []; } })(),
+      desktopIcons: (() => { try { return fs.readdirSync(desktopDir()).filter((f) => !f.startsWith('.')); } catch (e) { return []; } })(),
       roomIcons: (() => { try { return fs.readdirSync(roomStoreDir()); } catch (e) { return []; } })(),
       tts: (() => { const { execSync } = require('child_process'); for (const c of ['espeak-ng','espeak','spd-say','festival']) { try { execSync('command -v ' + c, { shell: '/bin/bash' }); return c; } catch (e) {} } return null; })(),
       lastVoice }));
