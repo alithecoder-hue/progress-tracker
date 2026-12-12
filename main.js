@@ -325,6 +325,50 @@ function petMusicCheck() {
     try { if (avatarWin && !avatarWin.isDestroyed()) avatarWin.webContents.send('pet:dance', playing); } catch (e) {}
   });
 }
+// ---- pet knows its home: rooms mapped to screen positions ----
+const PET_ROOMS = {
+  kitchen:  { x: 0.06, y: 0.62, label: 'Kitchen' },
+  living:   { x: 0.38, y: 0.68, label: 'Living room' },
+  study:    { x: 0.72, y: 0.30, label: 'Study desk' },
+  bedroom:  { x: 0.80, y: 0.66, label: 'Bedroom' },
+  shelves:  { x: 0.16, y: 0.28, label: 'Icon shelves' },
+  door:     { x: 0.50, y: 0.66, label: 'Front door' }
+};
+let petRoom = 'living';
+function petGoTo(room, announce) {
+  if (!PET_ROOMS[room] || !avatarWin || avatarWin.isDestroyed()) return;
+  petRoom = room;
+  const { screen } = require('electron');
+  const area = screen.getPrimaryDisplay().workArea;
+  const start = avatarWin.getBounds();
+  const targetX = area.x + Math.round(area.width * PET_ROOMS[room].x);
+  const targetY = area.y + Math.round(area.height * PET_ROOMS[room].y);
+  const steps = 30;
+  let i = 0;
+  try { avatarWin.webContents.send('pet:fetching', true); } catch (e) {}
+  const hop = setInterval(() => {
+    i++;
+    const t = i / steps;
+    const x = Math.round(start.x + (targetX - start.x) * t);
+    const y = Math.round(start.y + (targetY - start.y) * t) - Math.round(Math.abs(Math.sin(t * Math.PI * 7)) * 22);
+    avatarWin.setBounds({ x, y, width: start.width, height: start.height });
+    if (i >= steps) {
+      clearInterval(hop);
+      try { avatarWin.webContents.send('pet:fetching', false); } catch (e) {}
+      if (announce) petSay('I am in the ' + PET_ROOMS[room].label + '.', false);
+    }
+  }, 45);
+}
+function petRoomByContext() {
+  const h = new Date().getHours();
+  const act = currentActivity || {};
+  if (h >= 23 || h < 7) return 'bedroom';
+  if (h >= 7 && h < 10) return 'kitchen';
+  if (['Coding', 'Study', 'German', 'Writing'].includes(act.category)) return 'study';
+  if (act.category === 'YouTube' || act.category === 'Social Media') return 'living';
+  if (h >= 21) return 'bedroom';
+  return 'living';
+}
 function lowerWidget() {
   if (!bigWidgetWin || bigWidgetWin.isDestroyed()) return;
   // Ask the window manager to keep the widget in the BELOW layer:
@@ -515,6 +559,14 @@ async function handleVoiceCommand(rawText) {
       child.unref();
     });
     return { ok: true, reply: 'Carrying ' + base + ' to the trash on my back. It is heavy. You can restore it from Trash anytime.' };
+  }
+  if (/where are you/.test(t)) {
+    return { ok: true, reply: 'I am in the ' + (PET_ROOMS[petRoom] ? PET_ROOMS[petRoom].label : 'living room') + ' of my home.' };
+  }
+  if ((m = t.match(/^(?:go to|go in)(?: the)? (kitchen|living room|study|bedroom|shelves|door)$/))) {
+    const room = m[1].replace('living room', 'living').replace('study', 'study');
+    if (WIDGET_ONLY) petGoTo(room, true); else widgetControl('pet-room-' + room);
+    return { ok: true, reply: 'Going to the ' + m[1] + '.' };
   }
   if (/tell (me )?a joke|make me laugh/.test(t)) {
     const jokes = [
@@ -1403,6 +1455,8 @@ app.whenReady().then(() => {
     openAvatar();
     setInterval(lowerWidget, 4000);
     setInterval(petRoutines, 60000); petRoutines();
+    setInterval(() => { const r = petRoomByContext(); if (r !== petRoom) petGoTo(r, true); }, 5 * 60 * 1000);
+    setTimeout(() => petGoTo(petRoomByContext(), true), 4000);
     setInterval(petMusicCheck, 8000);
     const ctl = http.createServer((req, res) => {
       const route = (req.url || '').split('?')[0];
@@ -1429,6 +1483,7 @@ app.whenReady().then(() => {
         else { openBigWidget(); if (bigWidgetWin) { bigWidgetWin.show(); lowerWidget(); } out = { ok: true, visible: true }; }
       } else if (route === '/show') { openBigWidget(); if (bigWidgetWin) { bigWidgetWin.show(); lowerWidget(); } out = { ok: true, visible: true }; }
       else if (route === '/diag') { out = { ok: true, version: app.getVersion(), lastVoice, voiceModelMB: (() => { try { return Math.round(fs.statSync(voiceModelPath()).size / 1048576); } catch (e) { return 0; } })() }; }
+      else if (route.startsWith('/pet-room-')) { petGoTo(route.replace('/pet-room-', ''), true); out = { ok: true }; }
       else if (route === '/pet-carry-on') { try { avatarWin.webContents.send('pet:carry', true); } catch (e) {} out = { ok: true }; }
       else if (route === '/pet-carry-off') { try { avatarWin.webContents.send('pet:carry', false); } catch (e) {} out = { ok: true }; }
       else if (route === '/pet-trick-spin') { try { avatarWin.webContents.send('pet:trick', 'spin'); } catch (e) {} out = { ok: true }; }
