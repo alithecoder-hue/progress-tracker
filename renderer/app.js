@@ -1,5 +1,5 @@
 'use strict';
-/* Progress Tracker — Ali. Local-first, offline. Electron userData JSON + localStorage fallback. */
+/* Markbook — Ali. Local-first, offline. Electron userData JSON + localStorage fallback. */
 
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
@@ -287,7 +287,7 @@ function renderDashboard() {
   }).join('') : '<div class="empty"><div class="big"></div><strong>No daily tasks yet</strong>Add your first one with + New Task.</div>';
 
   $('#main').innerHTML =
-    subhead("Ali's Progress", 'Personal tracker · ' + periodLabel('daily')) + nowCardHTML() +
+    subhead("Ali's Markbook", 'Personal tracker · ' + periodLabel('daily')) + nowCardHTML() +
     '<section class="dash-top">' +
       '<div class="panel white"><div class="panel-head"><h2>Today Task</h2><button class="see-all" data-action="goto" data-view="daily">See All</button></div>' +
       '<div class="today-cards' + (daily.length > 3 ? ' many' : '') + '">' + cards + '</div></div>' +
@@ -604,7 +604,7 @@ function settingsModal() {
     '<h3>Settings</h3><p class="modal-sub">Reminders tease you every 30 minutes while the app is running (quiet hours 21:30–09:00). Closing the window keeps it in the tray.</p>' +
     '<div class="toggle-row"><div><strong>30-minute reminders</strong><span>Desktop notification if today\'s tasks are not done</span></div>' +
     '<button class="switch' + (s.notifications ? ' on' : '') + '" id="swNotif" aria-label="Toggle notifications"></button></div>' +
-    '<div class="toggle-row"><div><strong>Start on login</strong><span>Open Progress Tracker automatically when Ubuntu starts</span></div>' +
+    '<div class="toggle-row"><div><strong>Start on login</strong><span>Open Markbook automatically when Ubuntu starts</span></div>' +
     '<button class="switch' + (s.autostart ? ' on' : '') + '" id="swAuto" aria-label="Toggle autostart"></button></div>' +
     '<div class="toggle-row"><div><strong>Activity awareness</strong><span>Knows your current app (VS Code, Chrome…) and auto-logs focus. Titles never leave this laptop.</span></div>' +
     '<button class="switch' + (state.settings.activityTracking ? ' on' : '') + '" id="swActivity" aria-label="Toggle activity awareness"></button></div>' +
@@ -667,7 +667,7 @@ function importData(file) {
       state = Object.assign(seedState(), parsed);
       saveState(); closeModal(); render();
       toast('Backup imported. Welcome back, Ali.');
-    } catch (e) { toast('That file is not a valid Progress Tracker backup.'); }
+    } catch (e) { toast('That file is not a valid Markbook backup.'); }
   };
   reader.readAsText(file);
 }

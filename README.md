@@ -1,8 +1,8 @@
-# Progress Tracker
+# Markbook
 
 A personal desktop progress tracker for Linux — daily, weekly, monthly and yearly goals in one calm dashboard. Built with Electron, works fully offline, no account needed. All data stays on your own machine.
 
-![Progress Tracker dashboard](docs/dashboard.png)
+![Markbook dashboard](docs/dashboard.png)
 
 ## Features
 

@@ -3,6 +3,8 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const http = require('http');
+// Display name is Markbook; keep the original data folder so history is preserved.
+try { app.setPath('userData', path.join(os.homedir(), '.config', 'progress-tracker')); } catch (e) {}
 
 // Linux: the Chromium SUID sandbox helper needs root ownership + mode 4755,
 // which a plain `npm install` clone doesn't have — Electron then aborts with
@@ -40,7 +42,7 @@ function createWindow() {
     minWidth: 980,
     minHeight: 680,
     backgroundColor: '#cfd6ee',
-    title: 'Progress Tracker',
+    title: 'Markbook',
     icon: path.join(__dirname, 'build', 'icon.png'),
     autoHideMenuBar: true,
     webPreferences: {
@@ -67,9 +69,9 @@ function createTray() {
   try {
     const img = nativeImage.createFromPath(path.join(__dirname, 'build', 'icon.png')).resize({ width: 24, height: 24 });
     tray = new Tray(img);
-    tray.setToolTip('Progress Tracker — Ali');
+    tray.setToolTip('Markbook — Ali');
     const menu = Menu.buildFromTemplate([
-      { label: 'Open Progress Tracker', click: () => { if (win) { win.show(); win.focus(); } } },
+      { label: 'Open Markbook', click: () => { if (win) { win.show(); win.focus(); } } },
       { label: 'Mini focus widget', click: () => openWidget() },
       { label: 'Show / hide desktop widget', click: () => { if (bigWidgetWin && !bigWidgetWin.isDestroyed() && bigWidgetWin.isVisible()) { bigWidgetWin.hide(); saveWidgetState({ hidden: true }); } else { saveWidgetState({ hidden: false }); openBigWidget(); if (bigWidgetWin) bigWidgetWin.show(); } } },
       { type: 'separator' },
@@ -112,7 +114,7 @@ function setAutostart(enabled) {
       const content = [
         '[Desktop Entry]',
         'Type=Application',
-        'Name=Progress Tracker',
+        'Name=Markbook',
         'Comment=Ali personal progress tracker',
         `Exec="${exe}"`,
         'Terminal=false',
@@ -190,7 +192,7 @@ function openBigWidget() {
     transparent: true, frame: false,
     resizable: !locked, movable: !locked,
     skipTaskbar: true,
-    title: 'Progress Widget', autoHideMenuBar: true,
+    title: 'Markbook Widget', autoHideMenuBar: true,
     icon: path.join(__dirname, 'build', 'icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -334,7 +336,7 @@ function classifyActivity(appName, title, url) {
   else if (/spotify|music/.test(t)) { category = 'Music'; verdict = 'neutral'; }
   else if (/whatsapp|telegram|messenger|discord/.test(t)) { category = 'Chat'; verdict = 'neutral'; }
   else if (/files|nautilus|dolphin/.test(t)) { category = 'Files'; verdict = 'neutral'; }
-  else if (/progress tracker|electron/.test(t)) { category = 'Progress Tracker'; verdict = 'productive'; }
+  else if (/markbook|progress tracker|electron/.test(t)) { category = 'Markbook'; verdict = 'productive'; }
   else if (isBrowser) {
     category = 'Browsing';
     if (LEARNING_WORDS.test(t)) verdict = 'learning';
@@ -605,7 +607,7 @@ ipcMain.handle('autostart:set', (_e, enabled) => setAutostart(enabled));
 ipcMain.handle('autostart:get', () => fs.existsSync(autostartDesktopPath()));
 ipcMain.handle('notify:test', () => {
   if (Notification.isSupported()) {
-    new Notification({ title: 'Progress Tracker', body: 'Notifications are working, Ali. Now go earn that checkmark ✅' }).show();
+    new Notification({ title: 'Markbook', body: 'Notifications are working, Ali. Now go earn that checkmark ✅' }).show();
     return true;
   }
   return false;

@@ -1,5 +1,5 @@
-// Progress Tracker Companion: reports the active tab (title + URL) and the
-// list of open tabs to the Progress Tracker desktop app on this same laptop.
+// Markbook Companion: reports the active tab (title + URL) and the
+// list of open tabs to the Markbook desktop app on this same laptop.
 // Nothing leaves the machine: the only destination is 127.0.0.1:17321.
 const ENDPOINT = 'http://127.0.0.1:17321/api/tabs';
 

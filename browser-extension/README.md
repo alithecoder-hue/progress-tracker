@@ -1,6 +1,6 @@
-# Progress Tracker Companion (Chrome extension)
+# Markbook Companion (Chrome extension)
 
-This tiny extension tells the Progress Tracker desktop app which browser tab
+This tiny extension tells the Markbook desktop app which browser tab
 you are actually on — exact page/video title + URL, plus how many tabs are
 open. That is how the app knows whether a YouTube video is a programming
 tutorial (learning 📚) or Shorts scrolling (wasting 👀), and keeps your daily
@@ -11,7 +11,7 @@ Nothing is sent to the internet.
 
 ## Install (1 minute)
 
-1. Make sure the Progress Tracker app is running.
+1. Make sure the Markbook app is running.
 2. In Chrome, open `chrome://extensions`
 3. Turn on **Developer mode** (top-right toggle).
 4. Click **Load unpacked** and select this `browser-extension` folder
