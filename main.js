@@ -1351,6 +1351,8 @@ function linkHandler(req, res) {
       gnomeExtensionInstalled: fs.existsSync(path.join(app.getPath('home'), '.local/share/gnome-shell/extensions/markbook-widget@ali/extension.js')),
       voiceModelMB: (() => { try { return Math.round(fs.statSync(voiceModelPath()).size / 1048576); } catch (e) { return 0; } })(),
       whisperBin: fs.existsSync(path.join(__dirname, 'voice', 'whisper-cli')),
+      desktopIcons: (() => { try { return fs.readdirSync(desktopDir()).filter((f) => f.endsWith('.desktop')); } catch (e) { return []; } })(),
+      roomIcons: (() => { try { return fs.readdirSync(roomStoreDir()); } catch (e) { return []; } })(),
       tts: (() => { const { execSync } = require('child_process'); for (const c of ['espeak-ng','espeak','spd-say','festival']) { try { execSync('command -v ' + c, { shell: '/bin/bash' }); return c; } catch (e) {} } return null; })(),
       lastVoice }));
     return;
