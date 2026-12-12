@@ -327,12 +327,12 @@ function petMusicCheck() {
 }
 // ---- pet knows its home: rooms mapped to screen positions ----
 const PET_ROOMS = {
-  kitchen:  { x: 0.06, y: 0.62, label: 'Kitchen' },
-  living:   { x: 0.38, y: 0.68, label: 'Living room' },
-  study:    { x: 0.72, y: 0.30, label: 'Study desk' },
-  bedroom:  { x: 0.80, y: 0.66, label: 'Bedroom' },
-  shelves:  { x: 0.16, y: 0.28, label: 'Icon shelves' },
-  door:     { x: 0.50, y: 0.66, label: 'Front door' }
+  kitchen:  { x: 0.08, y: 0.58, depth: 0.78, label: 'Kitchen' },
+  living:   { x: 0.40, y: 0.72, depth: 1.0, label: 'Living room rug' },
+  study:    { x: 0.70, y: 0.34, depth: 0.62, label: 'Study desk' },
+  bedroom:  { x: 0.82, y: 0.60, depth: 0.8, label: 'Bedroom' },
+  shelves:  { x: 0.15, y: 0.34, depth: 0.62, label: 'Icon shelves' },
+  door:     { x: 0.52, y: 0.60, depth: 0.82, label: 'Front door' }
 };
 let petRoom = 'living';
 function petGoTo(room, announce) {
@@ -341,6 +341,10 @@ function petGoTo(room, announce) {
   const { screen } = require('electron');
   const area = screen.getPrimaryDisplay().workArea;
   const start = avatarWin.getBounds();
+  const baseScale = loadWidgetState().petScale || 1;
+  const depth = PET_ROOMS[room].depth || 1;
+  const targetW = Math.round(250 * baseScale * depth);
+  const targetH = Math.round(300 * baseScale * depth);
   const targetX = area.x + Math.round(area.width * PET_ROOMS[room].x);
   const targetY = area.y + Math.round(area.height * PET_ROOMS[room].y);
   const steps = 30;
@@ -350,8 +354,11 @@ function petGoTo(room, announce) {
     i++;
     const t = i / steps;
     const x = Math.round(start.x + (targetX - start.x) * t);
-    const y = Math.round(start.y + (targetY - start.y) * t) - Math.round(Math.abs(Math.sin(t * Math.PI * 7)) * 22);
-    avatarWin.setBounds({ x, y, width: start.width, height: start.height });
+    // walk along the floor: small steps, feet stay near the floor line
+    const y = Math.round(start.y + (targetY - start.y) * t) - Math.round(Math.abs(Math.sin(t * Math.PI * 10)) * 7);
+    const w = Math.round(start.width + (targetW - start.width) * t);
+    const h = Math.round(start.height + (targetH - start.height) * t);
+    avatarWin.setBounds({ x, y, width: w, height: h });
     if (i >= steps) {
       clearInterval(hop);
       try { avatarWin.webContents.send('pet:fetching', false); } catch (e) {}
@@ -1495,6 +1502,11 @@ app.whenReady().then(() => {
     setInterval(lowerWidget, 4000);
     setInterval(petRoutines, 60000); petRoutines();
     setInterval(() => { const r = petRoomByContext(); if (r !== petRoom) petGoTo(r, true); }, 5 * 60 * 1000);
+    setInterval(() => {
+      const rooms = ['kitchen', 'living', 'study', 'bedroom', 'shelves'];
+      const next = rooms[Math.floor(Math.random() * rooms.length)];
+      if (next !== petRoom) petGoTo(next, false);
+    }, 7 * 60 * 1000);
     setTimeout(() => petGoTo(petRoomByContext(), true), 4000);
     setInterval(petMusicCheck, 8000);
     const ctl = http.createServer((req, res) => {
