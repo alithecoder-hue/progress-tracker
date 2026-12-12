@@ -328,7 +328,7 @@ async function handleVoiceCommand(rawText) {
   }
   return { ok: false, reply: 'I heard: ' + text + '. Try: German done, add task call Ahmed, what is urgent, or journal colon your line.' };
 }
-ipcMain.handle('app:open-voice', () => { shell.openExternal('http://127.0.0.1:17321/voice'); return { ok: true }; });
+ipcMain.handle('app:open-voice', () => { shell.openExternal(WIDGET_ONLY ? 'http://127.0.0.1:17322/voice' : 'http://127.0.0.1:17321/voice'); return { ok: true }; });
 ipcMain.handle('app:install-gnome-extension', async () => {
   try {
     const src = path.join(__dirname, 'gnome-extension', 'markbook-widget@ali');
@@ -965,6 +965,23 @@ app.whenReady().then(() => {
     setInterval(lowerWidget, 4000);
     const ctl = http.createServer((req, res) => {
       const route = (req.url || '').split('?')[0];
+      if (req.method === 'GET' && route === '/voice') {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(VOICE_PAGE.replace("fetch('/api/voice-command'", "fetch('/api/voice-command'"));
+        return;
+      }
+      if (req.method === 'POST' && route === '/api/voice-command') {
+        let raw = '';
+        req.on('data', (c) => { raw += c; if (raw.length > 16384) req.destroy(); });
+        req.on('end', async () => {
+          let out;
+          try { out = await handleVoiceCommand((JSON.parse(raw || '{}')).text || ''); }
+          catch (e) { out = { ok: false, reply: 'Invalid voice command.' }; }
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify(out));
+        });
+        return;
+      }
       let out = { ok: true };
       if (route === '/toggle') {
         if (bigWidgetWin && bigWidgetWin.isVisible()) { bigWidgetWin.hide(); out = { ok: true, visible: false }; }
