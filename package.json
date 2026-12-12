@@ -1,0 +1,40 @@
+{
+  "author": "Ali",
+  "build": {
+    "appId": "com.ali.progresstracker",
+    "appImage": {
+      "artifactName": "Progress-Tracker-${version}.AppImage"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer/**/*",
+      "build/icon.png",
+      "package.json"
+    ],
+    "linux": {
+      "category": "Utility",
+      "description": "A personal progress tracker with streaks, focus timer, quests and reminders. Works fully offline.",
+      "icon": "build/icon.png",
+      "synopsis": "Daily, weekly, monthly and yearly progress tracker",
+      "target": [
+        "AppImage"
+      ]
+    },
+    "productName": "Progress Tracker"
+  },
+  "description": "Ali's personal daily, weekly, monthly and yearly progress tracker",
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^24.13.3"
+  },
+  "license": "MIT",
+  "main": "main.js",
+  "name": "progress-tracker",
+  "scripts": {
+    "dist": "electron-builder --linux AppImage",
+    "pack": "electron-builder --linux --dir",
+    "start": "electron ."
+  },
+  "version": "1.0.0"
+}

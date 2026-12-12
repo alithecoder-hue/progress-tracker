@@ -1,1 +1,47 @@
 # Progress Tracker
+
+A personal desktop progress tracker for Linux — daily, weekly, monthly and yearly goals in one calm dashboard. Built with Electron, works fully offline, no account needed. All data stays on your own machine.
+
+![Progress Tracker dashboard](docs/dashboard.png)
+
+## Features
+
+- **Dashboard** — today's tasks as pastel cards, Daily / Weekly / Monthly progress rings, category rankings, focus-vs-break bars, and a coach panel with a built-in focus timer (15 / 25 / 45 min)
+- **Daily / Weekly / Monthly pages** — add, edit and delete your own tasks at each level
+- **Check-in log** — completing a task records minutes taken, time of day, enjoyment (1–5 stars) and what felt hard or boring
+- **Skip with a reason** — no silent skipping; the pattern shows up in Review
+- **Year view** — 52-week grid with pace projection to December 31
+- **Review** — 26-week heatmap, streaks, Momentum Score (0–100), insights from your own logs, quests & trophies
+- **Reminders** — a desktop notification every 30 minutes while the app runs if today's tasks aren't done (quiet hours 21:30–09:00), tray icon, optional autostart on login
+- **Backup** — export / import your data as JSON
+
+Starter tasks included: YouTube video, Chess game and German 20 min (daily), GitHub push (weekly), one web-dev project and one YouTube course playlist (monthly). Change them to anything.
+
+## Run it (Linux)
+
+Download the AppImage from Releases (or build it below), then:
+
+```bash
+chmod +x Progress-Tracker-1.0.0.AppImage
+./Progress-Tracker-1.0.0.AppImage
+```
+
+No install needed. On some Ubuntu versions you may need FUSE support first: `sudo apt install libfuse2`.
+
+Your data is saved locally at `~/.config/progress-tracker/progress-tracker-data.json`.
+
+## Develop
+
+```bash
+npm install
+npm start          # run the app
+npm run dist       # build the Linux AppImage into dist/
+```
+
+## Tech
+
+Electron (main process in `main.js`, context-isolated preload bridge in `preload.js`, renderer in `renderer/` — plain HTML/CSS/JS, no framework). Persistence is a single JSON file written atomically via IPC, with a `localStorage` fallback so the UI also works opened in a browser.
+
+## License
+
+MIT

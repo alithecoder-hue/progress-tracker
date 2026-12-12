@@ -1,0 +1,690 @@
+'use strict';
+/* Progress Tracker — Ali. Local-first, offline. Electron userData JSON + localStorage fallback. */
+
+const $ = (s, el) => (el || document).querySelector(s);
+const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const COLORS = ['c-blue', 'c-lilac', 'c-peach', 'c-mint', 'c-rose', 'c-sun'];
+const CAT_COLORS = { YouTube: '#ff5c5c', German: '#8b6cf0', Chess: '#3d3a55', Coding: '#5ea8f2', GitHub: '#2c9e6b', 'Web Dev': '#ff7f5c', Health: '#2cbc8c', Study: '#f2a93b', Personal: '#e06ba8' };
+const catColor = (c) => CAT_COLORS[c] || '#8b6cf0';
+
+/* ---------- dates / periods ---------- */
+function dkey(d) { const x = new Date(d); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); }
+function todayKey() { return dkey(new Date()); }
+function addDays(key, n) { const d = new Date(key + 'T12:00:00'); d.setDate(d.getDate() + n); return dkey(d); }
+function isoWeekKey(d) {
+  const x = new Date(d); x.setHours(12, 0, 0, 0);
+  const day = (x.getDay() + 6) % 7; x.setDate(x.getDate() - day + 3);
+  const firstThu = new Date(x.getFullYear(), 0, 4); firstThu.setHours(12, 0, 0, 0);
+  const fday = (firstThu.getDay() + 6) % 7; firstThu.setDate(firstThu.getDate() - fday + 3);
+  const week = 1 + Math.round((x - firstThu) / (7 * 864e5));
+  return x.getFullYear() + '-W' + String(week).padStart(2, '0');
+}
+function monthKey(d) { const x = new Date(d); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0'); }
+function periodKey(level, date) {
+  const d = date || new Date();
+  if (level === 'weekly') return isoWeekKey(d);
+  if (level === 'monthly') return monthKey(d);
+  return dkey(d);
+}
+function periodLabel(level) {
+  const now = new Date();
+  if (level === 'daily') return now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  if (level === 'weekly') return 'Week ' + isoWeekKey(now).slice(6) + ' · ' + now.getFullYear() + ' — daily wins roll up here';
+  return now.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) + ' — the big monthly moves';
+}
+function timeOfDay(d) { const h = new Date(d).getHours(); return h < 5 ? 'Night' : h < 12 ? 'Morning' : h < 17 ? 'Afternoon' : h < 21 ? 'Evening' : 'Night'; }
+
+/* ---------- state ---------- */
+function seedState() {
+  const mk = (title, level, category, priority, points) => ({ id: uid() + title.length, title, level, category, priority, points, createdAt: new Date().toISOString() });
+  return {
+    version: 1,
+    tasks: [
+      mk('YouTube video', 'daily', 'YouTube', 'High', 30),
+      mk('Chess game', 'daily', 'Chess', 'Medium', 15),
+      mk('German 20 min', 'daily', 'German', 'High', 20),
+      mk('GitHub push', 'weekly', 'GitHub', 'High', 40),
+      mk('1 web-dev project', 'monthly', 'Web Dev', 'High', 150),
+      mk('1 YouTube course playlist', 'monthly', 'YouTube', 'Medium', 100)
+    ],
+    logs: [],       // {id,taskId,title,level,category,periodKey,date,status,minutes,enjoyment,note,reason,timeOfDay,at,points}
+    focus: [],      // {id,date,minutes,kind:'focus'|'break',at}
+    settings: { notifications: true, autostart: false },
+    createdAt: new Date().toISOString()
+  };
+}
+let state = seedState();
+let view = 'dashboard';
+let saveTimer = null;
+
+async function loadState() {
+  let raw = null;
+  try { if (window.desktop && window.desktop.loadData) raw = await window.desktop.loadData(); } catch (e) { /* fall through */ }
+  if (!raw) { try { raw = localStorage.getItem('progress-tracker-v1'); } catch (e) { /* ignore */ } }
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && Array.isArray(parsed.tasks)) state = Object.assign(seedState(), parsed);
+    } catch (e) { /* keep seed */ }
+  }
+  if (!state.settings) state.settings = { notifications: true, autostart: false };
+  if (!Array.isArray(state.logs)) state.logs = [];
+  if (!Array.isArray(state.focus)) state.focus = [];
+}
+function saveState() {
+  const json = JSON.stringify(state);
+  try { localStorage.setItem('progress-tracker-v1', json); } catch (e) { /* ignore */ }
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    if (window.desktop && window.desktop.saveData) window.desktop.saveData(json).catch(() => {});
+  }, 150);
+  pushReminderState();
+}
+function pushReminderState() {
+  if (window.desktop && window.desktop.updateReminder) {
+    const open = tasksFor('daily').filter((t) => !logFor(t)).map((t) => t.title);
+    window.desktop.updateReminder({ incomplete: open, enabled: !!state.settings.notifications });
+  }
+}
+
+/* ---------- derived data ---------- */
+function tasksFor(level) { return state.tasks.filter((t) => t.level === level); }
+function logFor(task, key) {
+  const pk = key || periodKey(task.level);
+  return state.logs.find((l) => l.taskId === task.id && l.periodKey === pk);
+}
+function levelStats(level) {
+  const tasks = tasksFor(level);
+  let done = 0, skipped = 0;
+  tasks.forEach((t) => { const l = logFor(t); if (l && l.status === 'done') done++; else if (l && l.status === 'skipped') skipped++; });
+  const total = tasks.length;
+  return { total, done, skipped, open: total - done - skipped, pct: total ? Math.round((done / total) * 100) : 0 };
+}
+function dayRatio(key) {
+  const daily = tasksFor('daily');
+  if (!daily.length) return 0;
+  const done = state.logs.filter((l) => l.level === 'daily' && l.periodKey === key && l.status === 'done').length;
+  return Math.min(1, done / daily.length);
+}
+function currentStreak() {
+  let streak = 0; let key = todayKey();
+  if (dayRatio(key) === 0) key = addDays(key, -1); // today not done yet doesn't break streak
+  while (dayRatio(key) > 0) { streak++; key = addDays(key, -1); if (streak > 3650) break; }
+  return streak;
+}
+function bestStreak() {
+  const days = new Set(state.logs.filter((l) => l.level === 'daily' && l.status === 'done').map((l) => l.periodKey));
+  let best = 0, run = 0, prev = null;
+  Array.from(days).sort().forEach((k) => {
+    run = (prev && addDays(prev, 1) === k) ? run + 1 : 1;
+    best = Math.max(best, run); prev = k;
+  });
+  return Math.max(best, currentStreak());
+}
+function momentumScore() {
+  let weighted = 0, weightSum = 0;
+  for (let i = 0; i < 7; i++) {
+    const w = 7 - i; weighted += dayRatio(addDays(todayKey(), -i)) * w; weightSum += w;
+  }
+  const base = weightSum ? (weighted / weightSum) * 100 : 0;
+  const streakBonus = Math.min(12, currentStreak() * 1.5);
+  const focusToday = state.focus.filter((f) => f.date === todayKey() && f.kind === 'focus').reduce((a, f) => a + f.minutes, 0);
+  const focusBonus = Math.min(8, focusToday / 10);
+  return Math.max(0, Math.min(100, Math.round(base * 0.85 + streakBonus + focusBonus)));
+}
+function totalPoints() { return state.logs.filter((l) => l.status === 'done').reduce((a, l) => a + (l.points || 10), 0); }
+function categoryRanks() {
+  const map = {};
+  state.tasks.forEach((t) => { if (!map[t.category]) map[t.category] = { category: t.category, points: 0, done: 0, tasks: 0 }; map[t.category].tasks++; });
+  state.logs.filter((l) => l.status === 'done').forEach((l) => {
+    if (!map[l.category]) map[l.category] = { category: l.category, points: 0, done: 0, tasks: 0 };
+    map[l.category].points += (l.points || 10); map[l.category].done++;
+  });
+  // include this-period potential so ranks look alive on day one
+  Object.values(map).forEach((r) => { r.potential = state.tasks.filter((t) => t.category === r.category).reduce((a, t) => a + (t.points || 10), 0); });
+  return Object.values(map).sort((a, b) => b.points - a.points || b.potential - a.potential);
+}
+function focusMinutesOn(key, kind) { return state.focus.filter((f) => f.date === key && f.kind === (kind || 'focus')).reduce((a, f) => a + f.minutes, 0); }
+function quests() {
+  const doneLogs = state.logs.filter((l) => l.status === 'done');
+  const focusTotal = state.focus.filter((f) => f.kind === 'focus').reduce((a, f) => a + f.minutes, 0);
+  const perfectDays = (() => { let n = 0; for (let i = 0; i < 365; i++) if (dayRatio(addDays(todayKey(), -i)) >= 1) n++; return n; })();
+  const defs = [
+    { icon: '🌱', name: 'First Step', desc: 'Complete your first task', value: doneLogs.length, goal: 1 },
+    { icon: '🔥', name: 'On Fire', desc: 'Reach a 7-day streak', value: bestStreak(), goal: 7 },
+    { icon: '💎', name: 'Unbreakable', desc: 'Reach a 30-day streak', value: bestStreak(), goal: 30 },
+    { icon: '⭐', name: 'Perfect Day', desc: 'Finish every daily task in one day', value: perfectDays, goal: 1 },
+    { icon: '🏆', name: 'Perfect Week', desc: '7 perfect days in total', value: perfectDays, goal: 7 },
+    { icon: '🎯', name: 'Deep Focus', desc: 'Log 500 focus minutes', value: focusTotal, goal: 500 },
+    { icon: '🚀', name: 'Momentum 80', desc: 'Reach a Momentum Score of 80', value: momentumScore(), goal: 80 },
+    { icon: '👑', name: 'Century Club', desc: 'Complete 100 tasks', value: doneLogs.length, goal: 100 }
+  ];
+  return defs.map((q) => Object.assign({}, q, { unlocked: q.value >= q.goal, pct: Math.min(100, Math.round((q.value / q.goal) * 100)) }));
+}
+
+/* ---------- toast / confetti / modal ---------- */
+let toastTimer = null;
+function toast(msg) {
+  const el = $('#toast'); el.textContent = msg; el.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, 3400);
+}
+function confetti() {
+  const wrap = document.createElement('div'); wrap.className = 'confetti';
+  const cols = ['#a88cff', '#ff7f5c', '#5ea8f2', '#ffc46b', '#2cbc8c', '#e06ba8'];
+  for (let i = 0; i < 70; i++) {
+    const p = document.createElement('i');
+    p.style.left = Math.random() * 100 + 'vw';
+    p.style.background = cols[i % cols.length];
+    p.style.animationDuration = (1.6 + Math.random() * 1.6) + 's';
+    p.style.animationDelay = (Math.random() * 0.35) + 's';
+    p.style.transform = 'rotate(' + Math.random() * 360 + 'deg)';
+    wrap.appendChild(p);
+  }
+  document.body.appendChild(wrap);
+  setTimeout(() => wrap.remove(), 3800);
+}
+function openModal(html) { $('#modalBox').innerHTML = html; $('#modalBackdrop').hidden = false; }
+function closeModal() { $('#modalBackdrop').hidden = true; $('#modalBox').innerHTML = ''; }
+$('#modalBackdrop').addEventListener('click', (e) => { if (e.target.id === 'modalBackdrop') closeModal(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+
+/* ---------- focus timer ---------- */
+const timer = { total: 25 * 60, left: 25 * 60, running: false, handle: null, preset: 25 };
+function fmtClock(s) { return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); }
+function timerTick() {
+  if (timer.left > 0) { timer.left--; const el = $('#timerClock'); if (el) el.textContent = fmtClock(timer.left); return; }
+  stopTimer();
+  state.focus.push({ id: uid(), date: todayKey(), minutes: timer.preset, kind: 'focus', at: new Date().toISOString() });
+  // a short earned break is logged too, so Tracker Detail shows focus vs break
+  state.focus.push({ id: uid(), date: todayKey(), minutes: Math.max(3, Math.round(timer.preset / 5)), kind: 'break', at: new Date().toISOString() });
+  saveState(); confetti(); toast('🎯 Focus session complete — ' + timer.preset + ' min logged. Take your break, Ali.');
+  timer.left = timer.total; render();
+}
+function stopTimer() { timer.running = false; clearInterval(timer.handle); timer.handle = null; }
+
+/* ---------- shared bits ---------- */
+function subhead(title, sub, showNew) {
+  const streak = currentStreak();
+  return '<div class="subhead"><div><h1>' + esc(title) + '</h1><p>' + esc(sub) + '</p></div>' +
+    '<div class="subhead-right"><div class="streak-chip"><span class="flame">🔥</span>' + streak + '-day streak · ' + totalPoints() + ' pts</div>' +
+    (showNew === false ? '' : '<button class="btn-dark" data-action="new-task">+ New Task</button>') + '</div></div>';
+}
+function ringSVG(pcts) {
+  const rings = [
+    { r: 96, color: '#a88cff', pct: pcts[0] },
+    { r: 74, color: '#ff7f5c', pct: pcts[1] },
+    { r: 52, color: '#5ea8f2', pct: pcts[2] }
+  ];
+  let out = '<svg class="rings-svg" viewBox="0 0 220 220">';
+  rings.forEach((ring) => {
+    const c = 2 * Math.PI * ring.r;
+    const filled = c * Math.max(0, Math.min(100, ring.pct)) / 100;
+    out += '<circle cx="110" cy="110" r="' + ring.r + '" fill="none" stroke="rgba(36,26,77,.09)" stroke-width="15"/>' +
+      '<circle cx="110" cy="110" r="' + ring.r + '" fill="none" stroke="' + ring.color + '" stroke-width="15" stroke-linecap="round" stroke-dasharray="' + filled.toFixed(1) + ' ' + c.toFixed(1) + '" transform="rotate(-90 110 110)"/>';
+  });
+  return out + '</svg>';
+}
+function coachMessage() {
+  const d = levelStats('daily'); const m = momentumScore(); const streak = currentStreak();
+  const open = tasksFor('daily').filter((t) => !logFor(t));
+  const hour = new Date().getHours();
+  if (d.total && d.done === d.total) return { them: 'All daily tasks done, Ali. 🏆 That is a perfect day — the rings do not lie. Rest guilt-free, tomorrow we go again.', me: 'Perfect day locked in ✅' };
+  if (d.done > 0) return { them: 'Good — ' + d.done + ' of ' + d.total + ' done and momentum is ' + m + '. One more small win: "' + (open[0] ? open[0].title : '') + '". Start the 15-min timer, no overthinking.', me: 'Momentum ' + m + ' · streak ' + streak + ' days 🔥' };
+  if (hour >= 18) return { them: 'Evening already, Ali, and the board is untouched. 👀 No shame spiral — just pick the easiest one ("' + (open[0] ? open[0].title : 'your first task') + '") and do 15 minutes. A small day beats a zero day.', me: 'Starting now, coach.' };
+  if (hour >= 12) return { them: 'Half the day is gone. Your future self is asking nicely: one task, then lunch tastes better. Start with "' + (open[0] ? open[0].title : '') + '".', me: 'On it 💪' };
+  return { them: 'Morning, Ali. ' + d.total + ' tasks, one day, zero excuses needed. First win before noon: "' + (open[0] ? open[0].title : '') + '". I will be here checking every 30 minutes. 😏', me: 'Let\'s build momentum ' + m + ' → 100' };
+}
+
+/* ---------- dashboard ---------- */
+function renderDashboard() {
+  const daily = tasksFor('daily');
+  const d = levelStats('daily'), w = levelStats('weekly'), mo = levelStats('monthly');
+  const ranks = categoryRanks().slice(0, 4);
+  const maxRank = Math.max(1, ...ranks.map((r) => Math.max(r.points, r.potential)));
+  const coach = coachMessage();
+  const now = new Date();
+  const timeStr = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+
+  // week bars Mon..Sun
+  const monday = new Date(); const dow = (monday.getDay() + 6) % 7; monday.setDate(monday.getDate() - dow);
+  const dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const weekData = dayNames.map((name, i) => {
+    const dt = new Date(monday); dt.setDate(monday.getDate() + i);
+    const key = dkey(dt);
+    return { name, key, focus: focusMinutesOn(key, 'focus'), brk: focusMinutesOn(key, 'break'), isToday: key === todayKey() };
+  });
+  const maxBar = Math.max(45, ...weekData.map((x) => Math.max(x.focus, x.brk)));
+  const barH = (v) => Math.max(12, Math.round((v / maxBar) * 150));
+
+  const cards = daily.length ? daily.map((t, i) => {
+    const log = logFor(t);
+    const done = log && log.status === 'done';
+    const skipped = log && log.status === 'skipped';
+    const pct = done ? 100 : skipped ? 100 : 8;
+    return '<article class="task-card ' + COLORS[i % COLORS.length] + (done ? ' done' : '') + '">' +
+      '<span class="priority-chip ' + t.priority.toLowerCase() + '">' + esc(t.priority) + ' Priority</span>' +
+      '<h3 class="task-title">' + esc(t.title) + '</h3>' +
+      '<div class="task-cat">' + esc(t.category) + ' · ' + (t.points || 10) + ' pts</div>' +
+      '<div class="task-avatars"><span style="background:' + catColor(t.category) + '">' + esc(t.category.slice(0, 1)) + '</span><span style="background:#241a4d">A</span></div>' +
+      '<div class="task-spacer"></div>' +
+      (done ? '<span class="status-tag done">✓ Done' + (log.minutes ? ' · ' + log.minutes + ' min' : '') + (log.enjoyment ? ' · ' + '★'.repeat(log.enjoyment) : '') + '</span>'
+        : skipped ? '<span class="status-tag skipped">Skipped — ' + esc(log.reason || '') + '</span>' : '') +
+      '<div class="task-foot" style="margin-top:12px"><div class="progress-track"><div class="progress-fill" style="width:' + pct + '%"></div></div><span class="task-count">' + (done ? '1/1' : '0/1') + '</span></div>' +
+      '<div class="task-actions">' +
+      (done || skipped
+        ? '<button class="btn-complete is-done" data-action="undo" data-id="' + t.id + '">↩ Undo</button>'
+        : '<button class="btn-complete" data-action="complete" data-id="' + t.id + '">✓ Complete</button><button class="btn-ghost" data-action="skip" data-id="' + t.id + '">Skip</button>') +
+      '</div></article>';
+  }).join('') : '<div class="empty"><div class="big">🌱</div><strong>No daily tasks yet</strong>Add your first one with + New Task.</div>';
+
+  $('#main').innerHTML =
+    subhead("Ali's Progress", 'Personal tracker · ' + periodLabel('daily')) +
+    '<section class="dash-top">' +
+      '<div class="panel white"><div class="panel-head"><h2>Today Task</h2><button class="see-all" data-action="goto" data-view="daily">See All</button></div>' +
+      '<div class="today-cards' + (daily.length > 3 ? ' many' : '') + '">' + cards + '</div></div>' +
+      '<div class="panel"><div class="panel-head"><h2>Progress</h2><span class="hint">Momentum ' + momentumScore() + '/100</span></div>' +
+      '<div class="rings-wrap"><div class="ring-legend">' +
+        '<div class="legend-item"><span class="dot" style="background:#a88cff"></span><label>Daily Done</label><div class="pct">' + d.pct + '%</div></div>' +
+        '<div class="legend-item"><span class="dot" style="background:#ff7f5c"></span><label>Weekly</label><div class="pct">' + w.pct + '%</div></div>' +
+        '<div class="legend-item"><span class="dot" style="background:#5ea8f2"></span><label>Monthly</label><div class="pct">' + mo.pct + '%</div></div>' +
+      '</div>' + ringSVG([d.pct, w.pct, mo.pct]) + '</div></div>' +
+    '</section>' +
+    '<section class="dash-bottom">' +
+      '<div class="panel"><div class="panel-head"><h2>Rank Performance</h2><button class="see-all" data-action="goto" data-view="review">See All</button></div>' +
+        (ranks.length ? ranks.map((r) => '<div class="rank-row"><div class="rank-avatar" style="background:' + catColor(r.category) + '">' + esc(r.category.slice(0, 1)) + '</div>' +
+          '<div class="rank-info"><strong>' + esc(r.category) + '</strong><span>' + r.done + ' completed · ' + r.tasks + ' task' + (r.tasks === 1 ? '' : 's') + '</span>' +
+          '<div class="rank-bar"><i style="width:' + Math.round((Math.max(r.points, r.potential * 0.25) / maxRank) * 100) + '%;background:' + catColor(r.category) + '"></i></div></div>' +
+          '<div class="rank-points">' + r.points + ' Point</div></div>').join('')
+          : '<div class="empty"><strong>No categories yet</strong>Complete a task to start ranking.</div>') +
+      '</div>' +
+      '<div class="panel"><div class="panel-head"><h2>Tracker Detail</h2><button class="see-all" data-action="goto" data-view="review">See All</button></div>' +
+        '<div class="chart-legend"><span><i style="background:#ff7f5c"></i>Focus Session</span><span><i style="background:#b9cddd"></i>Break Session</span></div>' +
+        '<div class="bars">' + weekData.map((x) =>
+          '<div class="bar-group" title="' + x.name + ': ' + x.focus + ' min focus, ' + x.brk + ' min break"><div class="bar-pair">' +
+          '<div class="bar focus" style="height:' + barH(x.focus) + 'px"><span class="bar-ghost"></span></div>' +
+          '<div class="bar break" style="height:' + barH(x.brk) + 'px"><span class="bar-ghost"></span></div>' +
+          '</div><span class="bar-day' + (x.isToday ? ' today' : '') + '">' + x.name + '</span></div>').join('') + '</div>' +
+        '<p style="text-align:center;color:var(--muted);font-size:13px;margin-top:6px">Today: <strong style="color:var(--ink)">' + focusMinutesOn(todayKey(), 'focus') + ' min</strong> focused</p>' +
+      '</div>' +
+      '<div class="panel"><div class="panel-head"><h2>Ali Coach</h2><button class="see-all" data-action="goto" data-view="review">See All</button></div>' +
+        '<div class="coach-who"><span class="mini-av" style="background:linear-gradient(140deg,#8b6cf0,#5ea8f2)">C</span>Coach<time>' + timeStr + '</time></div>' +
+        '<div class="coach-msg them">' + esc(coach.them) + '</div>' +
+        '<div class="coach-who" style="justify-content:flex-end">Ali<span class="mini-av" style="background:linear-gradient(140deg,#ffc46b,#ff8a5c)">A</span></div>' +
+        '<div class="coach-msg me">' + esc(coach.me) + '</div>' +
+        '<div class="timer-box"><div class="timer-top"><span>🎯 Focus Timer</span><span>' + focusMinutesOn(todayKey(), 'focus') + ' min today</span></div>' +
+        '<div class="timer-clock" id="timerClock">' + fmtClock(timer.left) + '</div>' +
+        '<div class="timer-presets">' + [15, 25, 45].map((m) => '<button data-action="timer-preset" data-min="' + m + '" class="' + (timer.preset === m ? 'sel' : '') + '">' + m + ' min</button>').join('') + '</div>' +
+        '<div class="timer-actions"><button class="start" data-action="timer-toggle" id="timerToggle">' + (timer.running ? '⏸ Pause' : '▶ Start Focus') + '</button>' +
+        '<button class="reset" data-action="timer-reset">Reset</button></div>' +
+        '<p class="timer-note">Finished sessions auto-log focus + break minutes to Tracker Detail.</p></div>' +
+      '</div>' +
+    '</section>' +
+    '<p class="footer-note">Saved on this laptop · works offline · reminders every 30 min (09:00–21:30) while the app runs</p>';
+}
+
+/* ---------- list pages ---------- */
+function renderList(level) {
+  const titles = { daily: 'Daily Tasks', weekly: 'Weekly Tasks', monthly: 'Monthly Tasks' };
+  const stats = levelStats(level);
+  const tasks = tasksFor(level);
+  const rows = tasks.length ? tasks.map((t) => {
+    const log = logFor(t);
+    const done = log && log.status === 'done';
+    const skipped = log && log.status === 'skipped';
+    const meta = done
+      ? '<span class="log-note">✓ Done ' + esc(log.timeOfDay || '') + (log.minutes ? ' · ' + log.minutes + ' min' : '') + (log.enjoyment ? ' · ' + '★'.repeat(log.enjoyment) : '') + (log.note ? ' · “' + esc(log.note) + '”' : '') + '</span>'
+      : skipped ? '<span>Skipped — ' + esc(log.reason || 'no reason') + '</span>'
+      : '<span>' + esc(t.category) + ' · ' + esc(t.priority) + ' priority · ' + (t.points || 10) + ' pts</span>';
+    return '<div class="list-row">' +
+      '<button class="check' + (done ? ' on' : skipped ? ' skipped' : '') + '" data-action="' + (log ? 'undo' : 'complete') + '" data-id="' + t.id + '" title="' + (log ? 'Undo' : 'Complete') + '">' +
+      (skipped ? '–' : '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg>') + '</button>' +
+      '<div class="list-info"><strong style="' + (done ? 'text-decoration:line-through' : '') + '">' + esc(t.title) + '</strong>' + meta + '</div>' +
+      (log ? '<button class="row-btn" data-action="undo" data-id="' + t.id + '">Undo</button>'
+           : '<button class="row-btn primary" data-action="complete" data-id="' + t.id + '">Complete</button><button class="row-btn" data-action="skip" data-id="' + t.id + '">Skip</button>') +
+      '<button class="row-btn" data-action="edit-task" data-id="' + t.id + '">Edit</button>' +
+      '<button class="row-btn danger" data-action="delete-task" data-id="' + t.id + '">Delete</button></div>';
+  }).join('') : '<div class="panel empty"><div class="big">🌱</div><strong>No ' + level + ' tasks yet</strong>Add one — small and specific beats big and vague.</div>';
+
+  $('#main').innerHTML =
+    subhead(titles[level], periodLabel(level)) +
+    '<div class="summary-strip">' +
+      '<div class="stat-card"><label>Completion</label><div class="value">' + stats.pct + '%</div><div class="sub">' + stats.done + ' of ' + stats.total + ' done this period</div></div>' +
+      '<div class="stat-card"><label>Open</label><div class="value">' + stats.open + '</div><div class="sub">' + stats.skipped + ' skipped with a reason</div></div>' +
+      '<div class="stat-card"><label>Streak</label><div class="value">🔥 ' + currentStreak() + '</div><div class="sub">Best: ' + bestStreak() + ' days</div></div>' +
+      '<div class="stat-card"><label>Momentum</label><div class="value">' + momentumScore() + '<span style="font-size:18px;color:var(--muted)">/100</span></div><div class="sub">Last 7 days, weighted to today</div></div>' +
+    '</div>' +
+    '<div class="panel white"><div class="panel-head"><h2>' + titles[level] + '</h2><button class="see-all" data-action="new-task" data-level="' + level + '">+ Add ' + level + ' task</button></div>' + rows + '</div>';
+}
+
+/* ---------- year ---------- */
+function renderYear() {
+  const now = new Date(); const year = now.getFullYear();
+  const jan1 = new Date(year, 0, 1);
+  const dayOfYear = Math.floor((now - jan1) / 864e5) + 1;
+  const yearPct = Math.round((dayOfYear / 365) * 100);
+  const currentWeek = parseInt(isoWeekKey(now).slice(6), 10);
+  // Monday of ISO week 1
+  const firstThu = new Date(year, 0, 4); const fday = (firstThu.getDay() + 6) % 7;
+  const week1Monday = new Date(firstThu); week1Monday.setDate(firstThu.getDate() - fday);
+  let cells = '';
+  let activeWeeks = 0, perfectWeeks = 0;
+  for (let wk = 1; wk <= 52; wk++) {
+    const monday = new Date(week1Monday); monday.setDate(week1Monday.getDate() + (wk - 1) * 7);
+    let sum = 0, counted = 0;
+    for (let i = 0; i < 7; i++) {
+      const dt = new Date(monday); dt.setDate(monday.getDate() + i);
+      if (dt <= now) { sum += dayRatio(dkey(dt)); counted++; }
+    }
+    const ratio = counted ? sum / counted : 0;
+    if (ratio > 0) activeWeeks++;
+    if (ratio >= 0.99) perfectWeeks++;
+    const lvl = ratio >= 0.85 ? 'l4' : ratio >= 0.6 ? 'l3' : ratio >= 0.35 ? 'l2' : ratio > 0 ? 'l1' : '';
+    cells += '<div class="week-cell ' + lvl + (wk === currentWeek ? ' current' : wk > currentWeek ? ' future' : '') + '" title="Week ' + wk + ' — ' + Math.round(ratio * 100) + '% of daily tasks"><span>W' + wk + '</span><small>' + (wk > currentWeek ? '·' : Math.round(ratio * 100) + '%') + '</small></div>';
+  }
+  const doneThisYear = state.logs.filter((l) => l.status === 'done' && l.date && l.date.startsWith(String(year))).length;
+  const pace = currentWeek ? Math.round((doneThisYear / currentWeek) * 52) : 0;
+  $('#main').innerHTML =
+    subhead(year + ' at a glance', '52 weeks. Fill them with colour, Ali — one day at a time.', false) +
+    '<div class="summary-strip">' +
+      '<div class="stat-card"><label>Year elapsed</label><div class="value">' + yearPct + '%</div><div class="sub">Day ' + dayOfYear + ' of 365 · Week ' + currentWeek + ' of 52</div></div>' +
+      '<div class="stat-card"><label>Active weeks</label><div class="value">' + activeWeeks + '</div><div class="sub">Weeks with at least one win</div></div>' +
+      '<div class="stat-card"><label>Perfect weeks</label><div class="value">⭐ ' + perfectWeeks + '</div><div class="sub">Every daily task, every day</div></div>' +
+      '<div class="stat-card"><label>Pace</label><div class="value">' + pace + '</div><div class="sub">Projected completions this year at current pace (' + doneThisYear + ' so far)</div></div>' +
+    '</div>' +
+    '<div class="panel white"><div class="panel-head"><h2>52-Week Grid</h2><span class="hint">Darker = more daily tasks done that week · outlined = this week</span></div>' +
+    '<div class="year-grid">' + cells + '</div></div>';
+}
+
+/* ---------- review ---------- */
+function renderReview() {
+  const doneLogs = state.logs.filter((l) => l.status === 'done');
+  const skippedLogs = state.logs.filter((l) => l.status === 'skipped');
+  const focusTotal = state.focus.filter((f) => f.kind === 'focus').reduce((a, f) => a + f.minutes, 0);
+  const enjoys = doneLogs.filter((l) => l.enjoyment);
+  const avgEnjoy = enjoys.length ? (enjoys.reduce((a, l) => a + l.enjoyment, 0) / enjoys.length).toFixed(1) : '—';
+  const byTime = {};
+  doneLogs.forEach((l) => { if (l.timeOfDay) byTime[l.timeOfDay] = (byTime[l.timeOfDay] || 0) + 1; });
+  const bestTime = Object.entries(byTime).sort((a, b) => b[1] - a[1])[0];
+  const byCat = {};
+  doneLogs.forEach((l) => { byCat[l.category] = (byCat[l.category] || 0) + 1; });
+  const topCat = Object.entries(byCat).sort((a, b) => b[1] - a[1])[0];
+  const hardNotes = doneLogs.filter((l) => l.note).slice(-3).reverse();
+  const skipReasons = skippedLogs.filter((l) => l.reason).slice(-3).reverse();
+  const completionRate = (doneLogs.length + skippedLogs.length) ? Math.round((doneLogs.length / (doneLogs.length + skippedLogs.length)) * 100) : 0;
+
+  // heatmap: last 26 weeks, columns = weeks, rows Mon..Sun
+  const today = new Date(); const dow = (today.getDay() + 6) % 7;
+  const startMonday = new Date(today); startMonday.setDate(today.getDate() - dow - 25 * 7);
+  let heat = '';
+  for (let col = 0; col < 26; col++) {
+    for (let row = 0; row < 7; row++) {
+      const dt = new Date(startMonday); dt.setDate(startMonday.getDate() + col * 7 + row);
+      const key = dkey(dt);
+      if (dt > today) { heat += '<div class="heat" style="opacity:.25"></div>'; continue; }
+      const r = dayRatio(key);
+      const cls = r >= 1 ? 'h4' : r >= 0.66 ? 'h3' : r >= 0.34 ? 'h2' : r > 0 ? 'h1' : '';
+      heat += '<div class="heat ' + cls + (key === todayKey() ? ' today' : '') + '" title="' + key + ' — ' + Math.round(r * 100) + '% daily done"></div>';
+    }
+  }
+
+  const questCards = quests().map((q) =>
+    '<div class="quest' + (q.unlocked ? ' unlocked' : '') + '"><div class="ico">' + q.icon + '</div><strong>' + esc(q.name) + (q.unlocked ? ' ✓' : '') + '</strong><p>' + esc(q.desc) + '</p>' +
+    '<div class="qprog"><i style="width:' + q.pct + '%"></i></div><p style="margin-top:7px">' + Math.min(q.value, q.goal) + ' / ' + q.goal + '</p></div>').join('');
+
+  $('#main').innerHTML =
+    subhead('Monthly Review', 'Honest numbers from your check-in logs — no sugar-coating.', false) +
+    '<div class="summary-strip">' +
+      '<div class="stat-card"><label>Momentum</label><div class="value">' + momentumScore() + '<span style="font-size:18px;color:var(--muted)">/100</span></div><div class="sub">Streak 🔥 ' + currentStreak() + ' · best ' + bestStreak() + '</div></div>' +
+      '<div class="stat-card"><label>Completed</label><div class="value">' + doneLogs.length + '</div><div class="sub">' + completionRate + '% of decided tasks · ' + totalPoints() + ' pts</div></div>' +
+      '<div class="stat-card"><label>Focus time</label><div class="value">' + Math.floor(focusTotal / 60) + 'h ' + (focusTotal % 60) + 'm</div><div class="sub">' + focusMinutesOn(todayKey(), 'focus') + ' min today</div></div>' +
+      '<div class="stat-card"><label>Avg enjoyment</label><div class="value">' + avgEnjoy + '<span style="font-size:18px;color:var(--muted)">/5 ★</span></div><div class="sub">From ' + enjoys.length + ' check-ins</div></div>' +
+    '</div>' +
+    '<div class="panel white" style="margin-bottom:22px"><div class="panel-head"><h2>Consistency Heatmap</h2><span class="hint">Last 26 weeks · each square is a day</span></div><div class="heatmap">' + heat + '</div></div>' +
+    '<div class="insight-grid" style="margin-bottom:22px">' +
+      '<div class="insight"><div class="ico">🕐</div><strong>Your power time</strong><p>' + (bestTime ? 'Most completions happen in the <b>' + esc(bestTime[0]) + '</b> (' + bestTime[1] + ' tasks). Protect that slot.' : 'Complete tasks at different times and your best slot will show here.') + '</p></div>' +
+      '<div class="insight"><div class="ico">🏅</div><strong>Strongest lane</strong><p>' + (topCat ? '<b>' + esc(topCat[0]) + '</b> leads with ' + topCat[1] + ' completions. Feed the winner, fix the weakest lane next.' : 'Your strongest category will appear after your first completions.') + '</p></div>' +
+      '<div class="insight"><div class="ico">🧗</div><strong>What felt hard / boring</strong><p>' + (hardNotes.length ? hardNotes.map((l) => '“' + esc(l.note) + '” <span style="color:var(--faint)">(' + esc(l.title) + ')</span>').join('<br>') : 'Notes from your check-ins will collect here so patterns become obvious.') + '</p></div>' +
+      '<div class="insight"><div class="ico">⏭️</div><strong>Skip patterns</strong><p>' + (skipReasons.length ? skipReasons.map((l) => '“' + esc(l.reason) + '” <span style="color:var(--faint)">(' + esc(l.title) + ')</span>').join('<br>') : 'No skips logged. Either perfect — or not started yet. 😏') + '</p></div>' +
+      '<div class="insight"><div class="ico">📈</div><strong>Coach verdict</strong><p>' + esc(coachMessage().them) + '</p></div>' +
+      '<div class="insight"><div class="ico">💾</div><strong>Your data, your laptop</strong><p>Everything is stored locally and works offline.<br><br><button class="row-btn primary" data-action="export">⬇ Export backup (JSON)</button> <button class="row-btn" data-action="import">⬆ Import backup</button></p></div>' +
+    '</div>' +
+    '<div class="panel"><div class="panel-head"><h2>Quests &amp; Trophies</h2><span class="hint">' + quests().filter((q) => q.unlocked).length + ' of ' + quests().length + ' unlocked</span></div><div class="quest-grid">' + questCards + '</div></div>';
+}
+
+/* ---------- render router ---------- */
+function render() {
+  $$('#nav button').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
+  $('#profileSub').textContent = 'Momentum ' + momentumScore() + ' · 🔥 ' + currentStreak();
+  $('#bellDot').classList.toggle('off', !state.settings.notifications);
+  if (view === 'dashboard') renderDashboard();
+  else if (view === 'year') renderYear();
+  else if (view === 'review') renderReview();
+  else renderList(view);
+  pushReminderState();
+}
+
+/* ---------- modals: task form / check-in / skip / settings ---------- */
+function taskFormModal(task, presetLevel) {
+  const t = task || { title: '', level: presetLevel || 'daily', category: 'Personal', priority: 'Medium', points: 20 };
+  const cats = Array.from(new Set(['YouTube', 'German', 'Chess', 'Coding', 'GitHub', 'Web Dev', 'Health', 'Study', 'Personal'].concat(state.tasks.map((x) => x.category))));
+  openModal(
+    '<h3>' + (task ? 'Edit task' : 'New task') + '</h3><p class="modal-sub">Small and specific wins. “German 20 min” beats “learn German”.</p>' +
+    '<form id="taskForm">' +
+    '<div class="field"><label>Task title</label><input name="title" required maxlength="80" placeholder="e.g. German 20 min" value="' + esc(t.title) + '"></div>' +
+    '<div class="field-row"><div class="field"><label>Level</label><select name="level">' +
+      ['daily', 'weekly', 'monthly'].map((l) => '<option value="' + l + '"' + (t.level === l ? ' selected' : '') + '>' + l[0].toUpperCase() + l.slice(1) + '</option>').join('') + '</select></div>' +
+    '<div class="field"><label>Category</label><input name="category" list="catList" maxlength="30" value="' + esc(t.category) + '"><datalist id="catList">' + cats.map((c) => '<option value="' + esc(c) + '">').join('') + '</datalist></div></div>' +
+    '<div class="field-row"><div class="field"><label>Priority</label><select name="priority">' +
+      ['High', 'Medium', 'Low'].map((p) => '<option' + (t.priority === p ? ' selected' : '') + '>' + p + '</option>').join('') + '</select></div>' +
+    '<div class="field"><label>Points</label><input name="points" type="number" min="1" max="500" value="' + (t.points || 20) + '"></div></div>' +
+    '<div class="modal-actions"><button type="button" class="btn-soft" data-action="close-modal">Cancel</button>' +
+    '<button type="submit" class="btn-dark">' + (task ? 'Save changes' : '+ Add task') + '</button></div></form>'
+  );
+  $('#taskForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const data = {
+      title: String(fd.get('title')).trim(),
+      level: String(fd.get('level')),
+      category: String(fd.get('category')).trim() || 'Personal',
+      priority: String(fd.get('priority')),
+      points: Math.max(1, Math.min(500, parseInt(fd.get('points'), 10) || 20))
+    };
+    if (!data.title) return;
+    if (task) Object.assign(task, data);
+    else state.tasks.push(Object.assign({ id: uid(), createdAt: new Date().toISOString() }, data));
+    saveState(); closeModal(); render();
+    toast(task ? '✏️ Task updated.' : '➕ Task added. Now go earn it, Ali.');
+  });
+  const input = $('#taskForm input[name=title]'); if (input) input.focus();
+}
+
+function checkinModal(task) {
+  let enjoyment = 4;
+  openModal(
+    '<h3>✓ ' + esc(task.title) + '</h3><p class="modal-sub">Quick check-in — this log powers your streaks, insights and Monthly Review.</p>' +
+    '<form id="checkinForm">' +
+    '<div class="field-row"><div class="field"><label>Time taken (minutes)</label><input name="minutes" type="number" min="0" max="1440" placeholder="e.g. 25"></div>' +
+    '<div class="field"><label>Time of day</label><select name="timeOfDay">' + ['Morning', 'Afternoon', 'Evening', 'Night'].map((x) => '<option' + (x === timeOfDay(new Date()) ? ' selected' : '') + '>' + x + '</option>').join('') + '</select></div></div>' +
+    '<div class="field"><label>How much did you enjoy it?</label><div class="stars" id="stars">' +
+      [1, 2, 3, 4, 5].map((n) => '<button type="button" data-star="' + n + '" class="' + (n <= enjoyment ? 'on' : '') + '">★</button>').join('') + '</div></div>' +
+    '<div class="field"><label>What felt hard or boring? (optional)</label><textarea name="note" maxlength="240" placeholder="Honest one-liner — future Ali will thank you"></textarea></div>' +
+    '<div class="modal-actions"><button type="button" class="btn-soft" data-action="close-modal">Cancel</button>' +
+    '<button type="submit" class="btn-dark">✓ Log completion +' + (task.points || 10) + ' pts</button></div></form>'
+  );
+  $$('#stars button').forEach((b) => b.addEventListener('click', () => {
+    enjoyment = parseInt(b.dataset.star, 10);
+    $$('#stars button').forEach((x) => x.classList.toggle('on', parseInt(x.dataset.star, 10) <= enjoyment));
+  }));
+  $('#checkinForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const minutes = parseInt(fd.get('minutes'), 10);
+    state.logs = state.logs.filter((l) => !(l.taskId === task.id && l.periodKey === periodKey(task.level)));
+    state.logs.push({
+      id: uid(), taskId: task.id, title: task.title, level: task.level, category: task.category,
+      periodKey: periodKey(task.level), date: todayKey(), status: 'done',
+      minutes: isNaN(minutes) ? null : minutes, enjoyment,
+      note: String(fd.get('note') || '').trim(), reason: '',
+      timeOfDay: String(fd.get('timeOfDay')), at: new Date().toISOString(), points: task.points || 10
+    });
+    saveState(); closeModal();
+    const stats = levelStats('daily');
+    if (task.level === 'daily' && stats.total && stats.done === stats.total) { confetti(); toast('🏆 PERFECT DAY, Ali! Every daily task done.'); }
+    else toast('✅ Logged +' + (task.points || 10) + ' pts · Momentum ' + momentumScore() + ' · 🔥 ' + currentStreak() + '-day streak');
+    render();
+  });
+}
+
+function skipModal(task) {
+  openModal(
+    '<h3>Skip “' + esc(task.title) + '”?</h3><p class="modal-sub">Skipping is allowed. Skipping silently is not — give a reason so the pattern stays honest.</p>' +
+    '<form id="skipForm"><div class="field"><label>Reason (required)</label>' +
+    '<textarea name="reason" required maxlength="240" placeholder="e.g. Sick today / exam prep took the whole evening"></textarea></div>' +
+    '<div class="modal-actions"><button type="button" class="btn-soft" data-action="close-modal">Never mind, I\'ll do it</button>' +
+    '<button type="submit" class="btn-dark">Skip with reason</button></div></form>'
+  );
+  $('#skipForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const reason = String(new FormData(e.target).get('reason') || '').trim();
+    if (!reason) return;
+    state.logs = state.logs.filter((l) => !(l.taskId === task.id && l.periodKey === periodKey(task.level)));
+    state.logs.push({
+      id: uid(), taskId: task.id, title: task.title, level: task.level, category: task.category,
+      periodKey: periodKey(task.level), date: todayKey(), status: 'skipped',
+      minutes: null, enjoyment: null, note: '', reason,
+      timeOfDay: timeOfDay(new Date()), at: new Date().toISOString(), points: 0
+    });
+    saveState(); closeModal(); render();
+    toast('⏭️ Skipped honestly. Tomorrow is a fresh board.');
+  });
+}
+
+function settingsModal() {
+  const s = state.settings;
+  openModal(
+    '<h3>Settings</h3><p class="modal-sub">Reminders tease you every 30 minutes while the app is running (quiet hours 21:30–09:00). Closing the window keeps it in the tray.</p>' +
+    '<div class="toggle-row"><div><strong>🔔 30-minute reminders</strong><span>Desktop notification if today\'s tasks are not done</span></div>' +
+    '<button class="switch' + (s.notifications ? ' on' : '') + '" id="swNotif" aria-label="Toggle notifications"></button></div>' +
+    '<div class="toggle-row"><div><strong>🚀 Start on login</strong><span>Open Progress Tracker automatically when Ubuntu starts</span></div>' +
+    '<button class="switch' + (s.autostart ? ' on' : '') + '" id="swAuto" aria-label="Toggle autostart"></button></div>' +
+    '<div class="toggle-row"><div><strong>💾 Backup</strong><span>Export or import all your data as one JSON file</span></div>' +
+    '<div style="display:flex;gap:8px"><button class="row-btn" data-action="export">Export</button><button class="row-btn" data-action="import">Import</button></div></div>' +
+    '<div class="modal-actions"><button class="btn-soft" data-action="test-notif">Test notification</button>' +
+    '<button class="btn-dark" data-action="close-modal">Done</button></div>'
+  );
+  $('#swNotif').addEventListener('click', (e) => {
+    state.settings.notifications = !state.settings.notifications;
+    e.currentTarget.classList.toggle('on', state.settings.notifications);
+    saveState(); render();
+    toast(state.settings.notifications ? '🔔 Reminders ON — I will be watching every 30 min.' : '🔕 Reminders OFF. You are on your own, Ali.');
+  });
+  $('#swAuto').addEventListener('click', async (e) => {
+    state.settings.autostart = !state.settings.autostart;
+    e.currentTarget.classList.toggle('on', state.settings.autostart);
+    saveState();
+    if (window.desktop && window.desktop.setAutostart) {
+      const ok = await window.desktop.setAutostart(state.settings.autostart);
+      toast(ok ? (state.settings.autostart ? '🚀 Autostart ON — see you at login.' : 'Autostart OFF.') : '⚠️ Could not change autostart on this system.');
+    } else {
+      toast('Autostart works in the installed desktop app.');
+    }
+  });
+}
+
+/* ---------- export / import ---------- */
+function exportData() {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'progress-tracker-backup-' + todayKey() + '.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  toast('⬇ Backup exported. Keep it somewhere safe.');
+}
+function importData(file) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(String(reader.result));
+      if (!parsed || !Array.isArray(parsed.tasks) || !Array.isArray(parsed.logs)) throw new Error('bad file');
+      state = Object.assign(seedState(), parsed);
+      saveState(); closeModal(); render();
+      toast('⬆ Backup imported. Welcome back, Ali.');
+    } catch (e) { toast('⚠️ That file is not a valid Progress Tracker backup.'); }
+  };
+  reader.readAsText(file);
+}
+
+/* ---------- actions ---------- */
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-action]');
+  if (!el) return;
+  const action = el.dataset.action;
+  const task = el.dataset.id ? state.tasks.find((t) => t.id === el.dataset.id) : null;
+  if (action === 'goto') { view = el.dataset.view; render(); }
+  else if (action === 'new-task') taskFormModal(null, el.dataset.level);
+  else if (action === 'edit-task' && task) taskFormModal(task);
+  else if (action === 'delete-task' && task) {
+    if (confirm('Delete "' + task.title + '"? Past logs stay in your history.')) {
+      state.tasks = state.tasks.filter((t) => t.id !== task.id);
+      saveState(); render(); toast('🗑️ Task deleted.');
+    }
+  }
+  else if (action === 'complete' && task) checkinModal(task);
+  else if (action === 'skip' && task) skipModal(task);
+  else if (action === 'undo' && task) {
+    state.logs = state.logs.filter((l) => !(l.taskId === task.id && l.periodKey === periodKey(task.level)));
+    saveState(); render(); toast('↩ Undone — task is open again.');
+  }
+  else if (action === 'close-modal') closeModal();
+  else if (action === 'export') exportData();
+  else if (action === 'import') $('#importFile').click();
+  else if (action === 'test-notif') {
+    if (window.desktop && window.desktop.testNotification) window.desktop.testNotification();
+    else toast('🔔 Notifications work in the installed desktop app.');
+  }
+  else if (action === 'timer-preset') {
+    stopTimer(); timer.preset = parseInt(el.dataset.min, 10);
+    timer.total = timer.left = timer.preset * 60; render();
+  }
+  else if (action === 'timer-toggle') {
+    if (timer.running) { stopTimer(); el.textContent = '▶ Start Focus'; }
+    else {
+      timer.running = true; el.textContent = '⏸ Pause';
+      timer.handle = setInterval(timerTick, 1000);
+      toast('🎯 Focus ' + timer.preset + ' min. Phone down, Ali.');
+    }
+  }
+  else if (action === 'timer-reset') { stopTimer(); timer.left = timer.total; render(); }
+});
+$('#nav').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-view]');
+  if (b) { view = b.dataset.view; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+});
+$('#btnSettings').addEventListener('click', settingsModal);
+$('#btnBell').addEventListener('click', settingsModal);
+$('#importFile').addEventListener('change', (e) => { if (e.target.files[0]) importData(e.target.files[0]); e.target.value = ''; });
+
+/* browser fallback reminders (desktop app uses Electron notifications) */
+setInterval(() => {
+  if (window.desktop) return;
+  const hour = new Date().getHours() + new Date().getMinutes() / 60;
+  if (!state.settings.notifications || hour < 9 || hour > 21.5) return;
+  const open = tasksFor('daily').filter((t) => !logFor(t));
+  if (open.length && 'Notification' in window && Notification.permission === 'granted') {
+    new Notification('Ali, momentum check 🔥', { body: open.length + ' task(s) open today. Start with: ' + open[0].title });
+  }
+}, 30 * 60 * 1000);
+
+/* ---------- init ---------- */
+(async function init() {
+  await loadState();
+  if (window.desktop && window.desktop.getAutostart) {
+    try { state.settings.autostart = await window.desktop.getAutostart(); } catch (e) { /* ignore */ }
+  }
+  saveState();
+  render();
+})();
