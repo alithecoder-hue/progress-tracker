@@ -1617,6 +1617,24 @@ app.whenReady().then(() => {
   startLinkServer();
   pollActivity();
   setInterval(pollActivity, 15000);
+  // Frequent reminder notifications instead of widget (Ali, 12 Dec)
+  const remind = async () => {
+    try {
+      const hour = new Date().getHours();
+      if (hour < 9 || hour >= 22) return;
+      const summary = await askRenderer('summary', {});
+      if (!summary || !summary.ok) return;
+      const open = summary.openToday || [];
+      const urgent = (summary.urgent || [])[0];
+      const body = open.length
+        ? open.length + ' tasks open: ' + open.slice(0, 3).join(', ') + (urgent ? ' · Next deadline: ' + urgent.title + ' (' + urgent.due + ')' : '')
+        : 'All daily tasks done. Momentum ' + summary.momentum + '/100. Keep the streak alive.';
+      new Notification({ title: 'Markbook reminder', body,
+        icon: path.join(__dirname, 'build', 'icon.png') }).show();
+    } catch (e) {}
+  };
+  setTimeout(remind, 90 * 1000);
+  setInterval(remind, 2 * 60 * 60 * 1000);
   ensureWidgetProcess(); // spawns pet process (avatar), widget window no longer opens
   try { globalShortcut.register('Control+Alt+M', openQuickAdd); } catch (e) { /* Wayland may refuse */ }
   dailyLocalBackup();
