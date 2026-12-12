@@ -55,6 +55,13 @@
     background: radial-gradient(ellipse, #7a3b2a, #54271b 70%); opacity: .9; }
   .desk { position: absolute; width: 21%; height: 3.2%; background: linear-gradient(180deg, #7a5230, #54371e); border-radius: 4px;
     box-shadow: 0 26px 0 -8px #3d2a1a, 0 30px 22px rgba(0,0,0,.45); }
+  .hotspot { position: absolute; cursor: pointer; border-radius: 14px; transition: background .2s, box-shadow .2s; }
+  .hotspot:hover { background: rgba(255,190,110,.10); box-shadow: inset 0 0 0 2px rgba(255,190,110,.35); }
+  .hotspot .tag { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%);
+    background: rgba(20,14,10,.85); color: #ffd6aa; font-size: 11px; padding: 3px 10px; border-radius: 999px;
+    opacity: 0; transition: opacity .2s; white-space: nowrap; }
+  .hotspot:hover .tag { opacity: 1; }
+  #scene { transition: transform .35s ease-out; }
   .clock { position: absolute; color: #ffd6aa; font-size: 15px; letter-spacing: .12em; opacity: .8; }
 </style>
 </head>
@@ -76,6 +83,11 @@
   <div class="rug" style="left:34%;bottom:6%"></div>
   <div class="clock" id="clock" style="left:47%;top:8%"></div>
   <div class="floor"></div>
+  <div class="hotspot" data-action="study" style="right:5%;top:26%;width:24%;height:30%"><span class="tag">Study desk — open VS Code</span></div>
+  <div class="hotspot" data-action="kitchen" style="right:4%;bottom:12%;width:24%;height:26%"><span class="tag">Kitchen — open terminal</span></div>
+  <div class="hotspot" data-action="living" style="left:22%;bottom:12%;width:26%;height:26%"><span class="tag">Sofa — play music</span></div>
+  <div class="hotspot" data-action="bedroom" style="left:4%;top:26%;width:24%;height:30%"><span class="tag">Bedroom — pet rests</span></div>
+  <div class="hotspot" data-action="door" style="left:45%;top:38%;width:11%;height:44%"><span class="tag">Door — open Files</span></div>
 </div>
 <script>
 document.querySelectorAll('.window').forEach((w) => {
@@ -110,6 +122,18 @@ async function loadIcons() {
   });
 }
 loadIcons(); setInterval(loadIcons, 30000);
+document.querySelectorAll('.hotspot').forEach((h) => {
+  h.addEventListener('click', () => {
+    if (window.desktop && window.desktop.homeAction) window.desktop.homeAction(h.dataset.action);
+  });
+});
+// 3D parallax: scene tilts gently with the mouse, like a game camera
+document.addEventListener('mousemove', (e) => {
+  const x = (e.clientX / window.innerWidth - .5) * -14;
+  const y = (e.clientY / window.innerHeight - .5) * -9;
+  document.getElementById('scene').style.transform =
+    'perspective(1100px) rotateY(' + x + 'deg) rotateX(' + y + 'deg) scale(1.04)';
+});
 </script>
 </body>
 </html>

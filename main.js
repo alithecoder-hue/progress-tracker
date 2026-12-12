@@ -424,7 +424,7 @@ function openHome() {
   const area = screen.getPrimaryDisplay().bounds;
   homeWin = new BrowserWindow({
     x: area.x, y: area.y, width: area.width, height: area.height,
-    frame: false, resizable: false, movable: false, focusable: false,
+    frame: false, resizable: false, movable: false, focusable: true,
     skipTaskbar: true, hasShadow: false, title: 'Markbook Home',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false }
   });
@@ -443,6 +443,16 @@ ipcMain.handle('home:icons', () => {
       return { name: f, path: full, kind };
     });
   } catch (e) { return []; }
+});
+ipcMain.handle('home:action', (_e, action) => {
+  const { spawn } = require('child_process');
+  const launch = (cmd, args) => { const c = spawn(cmd, args || [], { detached: true, stdio: 'ignore' }); c.on('error', () => {}); c.unref(); };
+  if (action === 'study') { petGoTo('study', true); launch('code'); }
+  else if (action === 'kitchen') { petGoTo('kitchen', true); launch('gnome-terminal'); }
+  else if (action === 'living') { petGoTo('living', true); shell.openExternal('https://www.youtube.com/results?search_query=lofi+beats'); }
+  else if (action === 'bedroom') { petGoTo('bedroom', true); }
+  else if (action === 'door') { petGoTo('door', true); launch('nautilus', [app.getPath('home')]); }
+  return { ok: true };
 });
 ipcMain.handle('home:open-icon', (_e, filePath) => {
   try { shell.openPath(String(filePath)); } catch (e) {}
