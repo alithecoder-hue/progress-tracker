@@ -403,9 +403,12 @@ function ensureVoiceModel(onProgress) {
   }).finally(() => { voiceModelDownloading = null; });
   return voiceModelDownloading;
 }
+let lastVoice = null;
 ipcMain.handle('voice:transcribe', async (event, wavBase64) => {
+  lastVoice = { at: new Date().toISOString(), stage: 'received', wavBytes: Math.round(String(wavBase64 || '').length * 0.75) };
   try {
-    const model = await ensureVoiceModel((pct) => {
+    lastVoice.stage = 'model';
+    const model = await ensureVoiceModel((pct) => { lastVoice.modelPct = pct;
       try { event.sender.send('voice:model-progress', pct); } catch (e) {}
     });
     const wav = path.join(app.getPath('temp'), 'markbook-voice-' + Date.now() + '.wav');
@@ -414,14 +417,21 @@ ipcMain.handle('voice:transcribe', async (event, wavBase64) => {
     const text = await new Promise((resolve) => {
       const { execFile } = require('child_process');
       execFile(bin, ['-m', model, '-f', wav, '-nt', '-np', '-l', 'en'],
-        { timeout: 60000 }, (err, stdout) => resolve(String(stdout || '').trim()));
+        { timeout: 60000 }, (err, stdout, stderr) => {
+          lastVoice.whisperError = err ? String(err.message).slice(0, 300) : null;
+          lastVoice.whisperStderr = String(stderr || '').slice(-300);
+          resolve(String(stdout || '').trim());
+        });
     });
     try { fs.unlinkSync(wav); } catch (e) {}
+    lastVoice.stage = 'transcribed'; lastVoice.rawText = text.slice(0, 200);
     const clean = text.replace(/\[[^\]]*\]/g, '').replace(/\s+/g, ' ').trim();
     if (!clean) return { ok: false, text: '', reply: 'I did not catch that. Try again, a bit closer to the mic.' };
     const result = await handleVoiceCommand(clean);
+    lastVoice.stage = 'done'; lastVoice.reply = result.reply;
     return { ok: result.ok, text: clean, reply: result.reply };
   } catch (e) {
+    lastVoice = Object.assign(lastVoice || {}, { stage: 'failed', error: e.message });
     return { ok: false, text: '', reply: 'Voice setup failed: ' + e.message };
   }
 });
@@ -927,7 +937,10 @@ function linkHandler(req, res) {
       xdotool: has('xdotool'), xprop: has('xprop'),
       widgetAlive: WIDGET_ONLY ? true : widgetProcessAlive(),
       extensionTabsSeen: !!(currentActivity && currentActivity.openTabs),
-      gnomeExtensionInstalled: fs.existsSync(path.join(app.getPath('home'), '.local/share/gnome-shell/extensions/markbook-widget@ali/extension.js')) });
+      gnomeExtensionInstalled: fs.existsSync(path.join(app.getPath('home'), '.local/share/gnome-shell/extensions/markbook-widget@ali/extension.js')),
+      voiceModelMB: (() => { try { return Math.round(fs.statSync(voiceModelPath()).size / 1048576); } catch (e) { return 0; } })(),
+      whisperBin: fs.existsSync(path.join(__dirname, 'voice', 'whisper-cli')),
+      lastVoice });
     return;
   }
   if (req.method === 'GET' && url === '/') {
