@@ -333,3 +333,5 @@ body{background:var(--paper);color:var(--ink);padding:0}
 .see-all:hover{background:var(--paper2)}
 .priority-chip{background:transparent;border:1px solid var(--line2)}
 .task-avatars span{border-radius:6px}
+.quest .ico{width:40px;height:40px;border:1px solid var(--line2);border-radius:8px;display:grid;place-items:center;font-family:var(--serif);font-weight:700;font-size:14px;background:#fffdf7;color:var(--ink);margin-bottom:10px}
+.quest.unlocked .ico{background:var(--ink);color:var(--paper)}

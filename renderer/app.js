@@ -159,14 +159,14 @@ function quests() {
   const focusTotal = state.focus.filter((f) => f.kind === 'focus').reduce((a, f) => a + f.minutes, 0);
   const perfectDays = (() => { let n = 0; for (let i = 0; i < 365; i++) if (dayRatio(addDays(todayKey(), -i)) >= 1) n++; return n; })();
   const defs = [
-    { icon: '', name: 'First Step', desc: 'Complete your first task', value: doneLogs.length, goal: 1 },
-    { icon: '', name: 'On Fire', desc: 'Reach a 7-day streak', value: bestStreak(), goal: 7 },
-    { icon: '', name: 'Unbreakable', desc: 'Reach a 30-day streak', value: bestStreak(), goal: 30 },
-    { icon: '', name: 'Perfect Day', desc: 'Finish every daily task in one day', value: perfectDays, goal: 1 },
-    { icon: '', name: 'Perfect Week', desc: '7 perfect days in total', value: perfectDays, goal: 7 },
-    { icon: '', name: 'Deep Focus', desc: 'Log 500 focus minutes', value: focusTotal, goal: 500 },
-    { icon: '', name: 'Momentum 80', desc: 'Reach a Momentum Score of 80', value: momentumScore(), goal: 80 },
-    { icon: '', name: 'Century Club', desc: 'Complete 100 tasks', value: doneLogs.length, goal: 100 }
+    { icon: 'FS', name: 'First Step', desc: 'Complete your first task', value: doneLogs.length, goal: 1 },
+    { icon: 'OF', name: 'On Fire', desc: 'Reach a 7-day streak', value: bestStreak(), goal: 7 },
+    { icon: 'U', name: 'Unbreakable', desc: 'Reach a 30-day streak', value: bestStreak(), goal: 30 },
+    { icon: 'PD', name: 'Perfect Day', desc: 'Finish every daily task in one day', value: perfectDays, goal: 1 },
+    { icon: 'PW', name: 'Perfect Week', desc: '7 perfect days in total', value: perfectDays, goal: 7 },
+    { icon: 'DF', name: 'Deep Focus', desc: 'Log 500 focus minutes', value: focusTotal, goal: 500 },
+    { icon: 'M8', name: 'Momentum 80', desc: 'Reach a Momentum Score of 80', value: momentumScore(), goal: 80 },
+    { icon: 'CC', name: 'Century Club', desc: 'Complete 100 tasks', value: doneLogs.length, goal: 100 }
   ];
   return defs.map((q) => Object.assign({}, q, { unlocked: q.value >= q.goal, pct: Math.min(100, Math.round((q.value / q.goal) * 100)) }));
 }
@@ -323,7 +323,7 @@ function renderDashboard() {
         '<div class="timer-box"><div class="timer-top"><span>Focus Timer</span><span>' + focusMinutesOn(todayKey(), 'focus') + ' min today</span></div>' +
         '<div class="timer-clock" id="timerClock">' + fmtClock(timer.left) + '</div>' +
         '<div class="timer-presets">' + [15, 25, 45].map((m) => '<button data-action="timer-preset" data-min="' + m + '" class="' + (timer.preset === m ? 'sel' : '') + '">' + m + ' min</button>').join('') + '</div>' +
-        '<div class="timer-actions"><button class="start" data-action="timer-toggle" id="timerToggle">' + (timer.running ? '⏸ Pause' : '▶ Start Focus') + '</button>' +
+        '<div class="timer-actions"><button class="start" data-action="timer-toggle" id="timerToggle">' + (timer.running ? '⏸ Pause' : 'Start Focus') + '</button>' +
         '<button class="reset" data-action="timer-reset">Reset</button></div>' +
         '<p class="timer-note">Finished sessions auto-log focus + break minutes to Tracker Detail.</p>' +
         '<div style="display:flex;gap:8px;margin-top:8px"><button class="btn-soft" style="flex:1" data-action="open-widget">Mini widget</button>' +
@@ -709,7 +709,7 @@ document.addEventListener('click', (e) => {
     timer.total = timer.left = timer.preset * 60; render();
   }
   else if (action === 'timer-toggle') {
-    if (timer.running) { stopTimer(); el.textContent = '▶ Start Focus'; }
+    if (timer.running) { stopTimer(); el.textContent = 'Start Focus'; }
     else {
       timer.running = true; el.textContent = '⏸ Pause';
       timer.handle = setInterval(timerTick, 1000);
@@ -757,7 +757,7 @@ function buyItem(id) {
   if (state.shop.owned.includes(id)) {
     state.shop.equipped = state.shop.equipped === id ? null : id;
     saveState(); render();
-    toast(state.shop.equipped ? item.icon + ' Equipped: ' + item.name : 'Unequipped ' + item.name);
+    toast(state.shop.equipped ? 'Equipped: ' + item.name : 'Unequipped ' + item.name);
     return;
   }
   if (pointsBalance() < item.cost) { toast('Need ' + item.cost + ' pts — you have ' + pointsBalance() + '. Earn more first, Ali.'); return; }
@@ -765,7 +765,7 @@ function buyItem(id) {
   state.shop.spent += item.cost;
   state.shop.equipped = id;
   saveState(); render(); confetti();
-  toast('Bought + equipped ' + item.icon + ' ' + item.name + ' (-' + item.cost + ' pts)');
+  toast('Bought and equipped ' + item.name + ' (-' + item.cost + ' pts)');
 }
 
 /* ---------- GitHub auto-detect ---------- */

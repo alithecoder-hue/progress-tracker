@@ -21,8 +21,8 @@ let reminderState = { incomplete: [], enabled: true };
 let reminderIndex = 0;
 
 const TEASES = [
-  (n, t) => ({ title: 'Ali, your future self is watching 👀', body: `${n} task${n > 1 ? 's' : ''} still open today. Start with: ${t}` }),
-  (n, t) => ({ title: 'Momentum check 🔥', body: `Don't break the chain. ${n} left today — "${t}" takes less time than scrolling.` }),
+  (n, t) => ({ title: 'Ali, your future self is watching ', body: `${n} task${n > 1 ? 's' : ''} still open today. Start with: ${t}` }),
+  (n, t) => ({ title: 'Momentum check ', body: `Don't break the chain. ${n} left today — "${t}" takes less time than scrolling.` }),
   (n, t) => ({ title: 'Small win available', body: `Tick off "${t}" and the day already counts. ${n} task${n > 1 ? 's' : ''} to go.` }),
   (n, t) => ({ title: 'Coach reminder 💪', body: `You said daily. I believed you. ${n} open: ${t} is first.` }),
   (n, t) => ({ title: 'Progress > perfection', body: `${n} task${n > 1 ? 's' : ''} left. Even 15 focused minutes on "${t}" moves the ring.` })
@@ -153,7 +153,7 @@ ipcMain.handle('widget:focus', (_e, minutes) => askRenderer('focus', { minutes }
 // complete, momentum/streak, Right Now activity, focus timer, coach line.
 // Draggable, resizable, themes/opacity/sections customizable in the widget;
 // size + position + prefs persist in userData.
-const WIDGET_SIZES = { s: [340, 430], square: [430, 430], wide: [620, 340], m: [420, 580], l: [540, 700] };
+const WIDGET_SIZES = { s: [340, 430], square: [430, 430], wide: [640, 430], m: [420, 580], l: [540, 700] };
 function widgetStateFile() { return path.join(app.getPath('userData'), 'big-widget-state.json'); }
 function loadWidgetState() {
   try { return JSON.parse(fs.readFileSync(widgetStateFile(), 'utf8')); } catch (e) { return {}; }
@@ -226,6 +226,35 @@ ipcMain.handle('big-widget:prefs', (_e, prefs) => {
     const locked = prefs.lock !== false;
     bigWidgetWin.setMovable(!locked);
     bigWidgetWin.setResizable(!locked);
+  }
+  return true;
+});
+ipcMain.handle('big-widget:position', (_e, corner) => {
+  if (!bigWidgetWin || bigWidgetWin.isDestroyed()) return false;
+  const area = screen.getPrimaryDisplay().workArea;
+  const b = bigWidgetWin.getBounds();
+  const m = 20;
+  const pos = {
+    'top-left': [area.x + m, area.y + m],
+    'top-right': [area.x + area.width - b.width - m, area.y + m],
+    'bottom-left': [area.x + m, area.y + area.height - b.height - m],
+    'bottom-right': [area.x + area.width - b.width - m, area.y + area.height - b.height - m],
+    center: [area.x + Math.round((area.width - b.width) / 2), area.y + Math.round((area.height - b.height) / 2)]
+  }[corner];
+  if (!pos) return false;
+  bigWidgetWin.setPosition(pos[0], pos[1]);
+  saveWidgetState({ x: pos[0], y: pos[1] });
+  return true;
+});
+ipcMain.handle('big-widget:fit', (_e, height) => {
+  if (!bigWidgetWin || bigWidgetWin.isDestroyed() || !height) return false;
+  const b = bigWidgetWin.getBounds();
+  const area = screen.getPrimaryDisplay().workArea;
+  const h = Math.max(280, Math.min(Math.round(height), area.height - 32));
+  if (Math.abs(h - b.height) > 4) {
+    const y = Math.min(b.y, area.y + area.height - h - 12);
+    bigWidgetWin.setBounds({ x: b.x, y: Math.max(area.y + 8, y), width: b.width, height: h });
+    saveWidgetState({ height: h, y: bigWidgetWin.getBounds().y });
   }
   return true;
 });
@@ -313,7 +342,7 @@ function maybeWasteNudge(act) {
     if (hour >= 9 && hour < 21.5) {
       wasteNudged = true;
       const n = new Notification({
-        title: 'Ali, honesty check 👀',
+        title: 'Ali, honesty check',
         body: Math.round(mins) + ' min on ' + (act.site || act.category) + ' and "' + open[0] + '" is still open today. Learning or scrolling?',
         icon: path.join(__dirname, 'build', 'icon.png')
       });
