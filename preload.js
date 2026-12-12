@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('desktop', {
   notify: (title, body) => ipcRenderer.invoke('app:notify', title, body),
   youtubeLatest: (channelId) => ipcRenderer.invoke('app:youtube-latest', channelId),
   quickAddSubmit: (payload) => ipcRenderer.invoke('app:quick-add-submit', payload),
+  voiceCommand: (text) => ipcRenderer.invoke('app:voice-command', text),
   bigWidgetVisible: () => ipcRenderer.invoke('big-widget:visible'),
   widgetWallpaper: () => ipcRenderer.invoke('big-widget:wallpaper'),
   widgetPosition: (corner) => ipcRenderer.invoke('big-widget:position', corner),

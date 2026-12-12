@@ -333,7 +333,8 @@ function renderDashboard() {
         '<button class="reset" data-action="timer-reset">Reset</button></div>' +
         '<p class="timer-note">Finished sessions auto-log focus + break minutes to Tracker Detail.</p>' +
         '<div style="display:flex;gap:8px;margin-top:8px"><button class="btn-soft" style="flex:1" data-action="open-widget">Mini widget</button>' +
-        '<button class="btn-soft" style="flex:1" data-action="open-big-widget">Show / hide widget</button></div></div>' +
+        '<button class="btn-soft" style="flex:1" data-action="open-big-widget">Show / hide widget</button>' +
+        '<button class="btn-soft" style="flex:1" data-action="voice">Talk to Markbook</button></div></div>' +
       '</div>' +
     '</section>' +
     '<p class="footer-note">Saved on this laptop · works offline · reminders every 30 min (09:00–21:30) while the app runs</p>';
@@ -829,6 +830,27 @@ document.addEventListener('click', (e) => {
     if (task && task.subtasks && task.subtasks[el.dataset.idx]) {
       task.subtasks[el.dataset.idx].done = !task.subtasks[el.dataset.idx].done;
       saveState(); render();
+    }
+  }
+  else if (action === 'voice') {
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Recognition) {
+      toast('Voice lives in the Markbook Companion extension: click its icon in Chrome and talk.');
+    } else {
+      const rec = new Recognition();
+      rec.lang = 'en-US';
+      toast('Listening… speak now.');
+      rec.onresult = async (e) => {
+        const text = e.results[0][0].transcript;
+        const r = window.desktop && window.desktop.voiceCommand ? await window.desktop.voiceCommand(text) : null;
+        if (r && r.reply) {
+          toast(r.reply);
+          try { const u = new SpeechSynthesisUtterance(r.reply); u.lang = 'en-US'; speechSynthesis.speak(u); } catch (err) {}
+        }
+        render();
+      };
+      rec.onerror = () => toast('Voice needs the Markbook Companion extension icon in Chrome.');
+      try { rec.start(); } catch (err) {}
     }
   }
   else if (action === 'install-shortcut') {

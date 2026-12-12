@@ -215,6 +215,109 @@ function openBigWidget() {
   bigWidgetWin.on('closed', () => { bigWidgetWin = null; });
   return true;
 }
+async function handleVoiceCommand(rawText) {
+  const text = String(rawText || '').trim();
+  const t = text.toLowerCase().replace(/[.!?]+$/, '');
+  if (!text) return { ok: false, reply: 'I did not hear anything.' };
+  const summary = await askRenderer('summary', {});
+  const open = (summary && summary.openToday) || [];
+  const urgent = (summary && summary.urgent) || [];
+  let m;
+  if (/^(what('s| is) (urgent|due)|urgent|deadlines?)$/.test(t) || t.includes('what is urgent') || t.includes("what's urgent")) {
+    if (!urgent.length) return { ok: true, reply: 'Nothing urgent. No deadlines coming up.' };
+    return { ok: true, reply: 'Urgent: ' + urgent.map((u) => u.title + ', due ' + u.due).join('. ') + '.' };
+  }
+  if (t.includes('what') && (t.includes('today') || t.includes('left') || t.includes('open'))) {
+    return { ok: true, reply: open.length
+      ? 'Still open today: ' + open.join(', ') + '. Momentum ' + summary.momentum + ', streak ' + summary.streak + ' days.'
+      : 'Everything for today is done. Momentum ' + summary.momentum + '.' };
+  }
+  if ((m = t.match(/^(?:mark |tick |complete |finish |done with |i did |i finished |i completed )(.+?)(?: done| complete| finished)?$/)) ||
+      (m = t.match(/^(.+?) (?:is )?done$/))) {
+    const r = await askRenderer('complete', { task: m[1].trim(), via: 'voice' });
+    return r && r.ok
+      ? { ok: true, reply: 'Done. ' + (r.completed || m[1]) + ' ticked off. ' + ((r.summary && r.summary.openToday.length) ? r.summary.openToday.length + ' left today.' : 'Perfect day.') }
+      : { ok: false, reply: 'I could not find a task matching ' + m[1] + '.' };
+  }
+  if ((m = t.match(/^(?:add|create|new) (?:a )?(?:task )?(?:called )?(.+)$/))) {
+    let title = m[1].trim();
+    let level = 'daily';
+    if (/\bweekly\b/.test(title)) { level = 'weekly'; title = title.replace(/\bweekly\b/, '').trim(); }
+    if (/\bmonthly\b/.test(title)) { level = 'monthly'; title = title.replace(/\bmonthly\b/, '').trim(); }
+    title = title.replace(/^(daily|task)\s+/, '');
+    const r = await askRenderer('add-task', { title, level, via: 'voice' });
+    return r && r.ok ? { ok: true, reply: 'Added ' + level + ' task: ' + title + '.' }
+      : { ok: false, reply: 'I could not add that task.' };
+  }
+  if ((m = t.match(/^skip (.+?)(?: because (.+))?$/))) {
+    const r = await askRenderer('skip', { task: m[1].trim(), reason: (m[2] || 'Skipped by voice').trim(), via: 'voice' });
+    return r && r.ok ? { ok: true, reply: 'Skipped ' + m[1] + '. Reason noted.' }
+      : { ok: false, reply: 'I could not skip ' + m[1] + '.' };
+  }
+  if ((m = text.match(/^(?:journal|note|diary)[: ]+(.+)$/i))) {
+    const r = await askRenderer('journal-set', { text: m[1].trim() });
+    return r && r.ok ? { ok: true, reply: 'Journal saved for today.' } : { ok: false, reply: 'Journal failed.' };
+  }
+  if (t.includes('show widget') || t.includes('open widget')) { openBigWidget(); return { ok: true, reply: 'Widget is on your desktop.' }; }
+  if (t.includes('hide widget')) { if (bigWidgetWin && !bigWidgetWin.isDestroyed()) bigWidgetWin.hide(); return { ok: true, reply: 'Widget hidden. Ask me to show it, or use the app.' }; }
+  const APPS = {
+    chrome: ['google-chrome', 'chromium', 'chromium-browser'], browser: ['google-chrome', 'chromium'],
+    firefox: ['firefox'], 'vs code': ['code'], vscode: ['code'], code: ['code'],
+    terminal: ['gnome-terminal', 'kitty', 'konsole'], files: ['nautilus', 'dolphin'],
+    spotify: ['spotify'], vlc: ['vlc'], calculator: ['gnome-calculator'],
+    settings: ['gnome-control-center'], telegram: ['telegram-desktop'], discord: ['discord']
+  };
+  const SITES = {
+    youtube: 'https://www.youtube.com', github: 'https://github.com', gmail: 'https://mail.google.com',
+    chatgpt: 'https://chatgpt.com', claude: 'https://claude.ai', duolingo: 'https://www.duolingo.com',
+    'chess.com': 'https://www.chess.com', chess: 'https://www.chess.com',
+    instagram: 'https://www.instagram.com', facebook: 'https://www.facebook.com',
+    'youtube studio': 'https://studio.youtube.com', 'google drive': 'https://drive.google.com',
+    drive: 'https://drive.google.com', calendar: 'https://calendar.google.com',
+    'du und du': 'https://www.youtube.com/channel/UCG_5juIoYxYsGVEZGHpqwcg'
+  };
+  const launch = (cmds) => new Promise((resolve) => {
+    const { spawn } = require('child_process');
+    let i = 0;
+    const tryNext = () => {
+      if (i >= cmds.length) return resolve(false);
+      const child = spawn(cmds[i], [], { detached: true, stdio: 'ignore' });
+      child.on('error', () => { i++; tryNext(); });
+      child.on('spawn', () => { child.unref(); resolve(true); });
+    };
+    tryNext();
+  });
+  if ((m = t.match(/^(?:open|launch|start|run) (.+)$/))) {
+    const what = m[1].trim().replace(/^(the|my) /, '');
+    if (SITES[what]) { shell.openExternal(SITES[what]); return { ok: true, reply: 'Opening ' + what + '.' }; }
+    if (APPS[what]) {
+      const ok = await launch(APPS[what]);
+      return ok ? { ok: true, reply: 'Opening ' + what + '.' }
+        : { ok: false, reply: 'I could not find ' + what + ' on this laptop.' };
+    }
+    if (/^[a-z0-9-]+\.[a-z]{2,}(\/|$)/.test(what)) {
+      shell.openExternal('https://' + what);
+      return { ok: true, reply: 'Opening ' + what + '.' };
+    }
+    return { ok: false, reply: 'I do not know how to open ' + what + ' yet. Try Chrome, VS Code, YouTube, GitHub or Duolingo.' };
+  }
+  if ((m = t.match(/^search (?:google |the web )?(?:for )?(.+)$/))) {
+    shell.openExternal('https://www.google.com/search?q=' + encodeURIComponent(m[1]));
+    return { ok: true, reply: 'Searching for ' + m[1] + '.' };
+  }
+  if ((m = t.match(/^(?:play|watch) (.+?)(?: on youtube)?$/))) {
+    shell.openExternal('https://www.youtube.com/results?search_query=' + encodeURIComponent(m[1]));
+    return { ok: true, reply: 'Opening YouTube results for ' + m[1] + '.' };
+  }
+  if (t.includes('momentum') || t.includes('streak') || t.includes('score')) {
+    return { ok: true, reply: 'Momentum ' + summary.momentum + ' out of 100. Streak ' + summary.streak + ' days. Today ' + summary.daily.done + ' of ' + summary.daily.total + ' done.' };
+  }
+  if (/^(hi|hello|hey|salam|assalam)/.test(t)) {
+    return { ok: true, reply: 'Salam Ali. ' + (open.length ? open.length + ' tasks open today. First: ' + open[0] + '.' : 'Today is complete. What next?') };
+  }
+  return { ok: false, reply: 'I heard: ' + text + '. Try: German done, add task call Ahmed, what is urgent, or journal colon your line.' };
+}
+ipcMain.handle('app:voice-command', (_e, text) => handleVoiceCommand(text));
 ipcMain.handle('app:notify', (_e, title, body) => {
   if (Notification.isSupported()) new Notification({ title: String(title || 'Markbook'), body: String(body || ''), icon: path.join(__dirname, 'build', 'icon.png') }).show();
   return true;
@@ -584,6 +687,18 @@ function linkHandler(req, res) {
       let payload = {};
       try { payload = raw ? JSON.parse(raw) : {}; } catch (e) { return send(400, { ok: false, error: 'invalid JSON' }); }
       askRenderer(actionRoutes[url], payload).then((r) => send(r && r.ok ? 200 : 400, r));
+    });
+    return;
+  }
+  if (req.method === 'POST' && url === '/api/voice-command') {
+    let raw = '';
+    req.on('data', (chunk) => { raw += chunk; if (raw.length > 16384) req.destroy(); });
+    req.on('end', async () => {
+      try {
+        const payload = JSON.parse(raw || '{}');
+        const result = await handleVoiceCommand(payload.text || '');
+        send(200, result);
+      } catch (e) { send(400, { ok: false, reply: 'Invalid voice command.' }); }
     });
     return;
   }

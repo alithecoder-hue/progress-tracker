@@ -66,3 +66,20 @@ MIT
 - **Daily local backup** to `~/Markbook-backups/` (last 14 kept).
 - **German word of the day** on the widget.
 - **Dark theme** for the main app (Settings).
+
+## Voice assistant
+
+Click the **Markbook Companion** extension icon in Chrome, tap **Start listening**, and talk.
+Markbook acts and speaks back. Examples:
+
+- "German done" / "Mark chess complete"
+- "Add task call Ahmed" / "Add weekly task review notes"
+- "Skip chess because I am tired"
+- "What is urgent?" / "What is left today?" / "Momentum?"
+- "Journal: today went well"
+- "Open Chrome" / "Open VS Code" / "Open YouTube" / "Open Duolingo" / "Open github.com"
+- "Search for Django tutorial" / "Play lofi beats"
+- "Show widget" / "Hide widget"
+
+There is also a microphone button on the widget and a **Talk to Markbook** button in the app;
+where the desktop app cannot transcribe by itself, it points you to the extension icon.
