@@ -19,6 +19,7 @@ let widgetWin = null;
 let bigWidgetWin = null;
 let appQuitting = false;
 const WIDGET_ONLY = process.argv.includes('--widget-only');
+if (WIDGET_ONLY) { try { app.setName('Markbook Widget'); } catch (e) {} }
 let currentActivity = null;
 let tray = null;
 let reminderTimer = null;
@@ -456,13 +457,21 @@ function widgetProcessAlive() {
 function ensureWidgetProcess() {
   if (WIDGET_ONLY) { openBigWidget(); return true; }
   if (widgetProcessAlive()) {
-    http.get('http://127.0.0.1:17322/show', () => {}).on('error', () => {});
+    widgetControl('version').then((r) => {
+      if (!r || r.version !== app.getVersion()) {
+        // stale widget from before an update: replace it
+        try { process.kill(parseInt(fs.readFileSync(widgetPidFile(), 'utf8'), 10)); } catch (e) {}
+        setTimeout(() => ensureWidgetProcess(), 800);
+      } else {
+        http.get('http://127.0.0.1:17322/show', () => {}).on('error', () => {});
+      }
+    });
     return true;
   }
   try {
     const { spawn } = require('child_process');
     const electronBin = path.join(__dirname, 'node_modules', '.bin', 'electron');
-    const child = spawn(electronBin, [__dirname, '--widget-only', '--no-sandbox'],
+    const child = spawn(electronBin, [__dirname, '--widget-only', '--no-sandbox', '--ozone-platform-hint=auto'],
       { detached: true, stdio: 'ignore', cwd: __dirname });
     child.unref();
     return true;
@@ -961,6 +970,7 @@ app.whenReady().then(() => {
         if (bigWidgetWin && bigWidgetWin.isVisible()) { bigWidgetWin.hide(); out = { ok: true, visible: false }; }
         else { openBigWidget(); if (bigWidgetWin) { bigWidgetWin.show(); lowerWidget(); } out = { ok: true, visible: true }; }
       } else if (route === '/show') { openBigWidget(); if (bigWidgetWin) { bigWidgetWin.show(); lowerWidget(); } out = { ok: true, visible: true }; }
+      else if (route === '/version') { out = { ok: true, version: app.getVersion() }; }
       else if (route === '/hide') { if (bigWidgetWin) bigWidgetWin.hide(); out = { ok: true, visible: false }; }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(out));

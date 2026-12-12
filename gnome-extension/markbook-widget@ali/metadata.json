@@ -1,1 +1,13 @@
-{"description":"Keeps the Markbook desktop widget below all windows, just above the wallpaper, on every workspace.","name":"Markbook Widget Layer","shell-version":["45","46","47","48","49"],"uuid":"markbook-widget@ali","version":1}
+{
+  "description": "Keeps the Markbook desktop widget below all windows, just above the wallpaper, on every workspace.",
+  "name": "Markbook Widget Layer",
+  "shell-version": [
+    "45",
+    "46",
+    "47",
+    "48",
+    "49"
+  ],
+  "uuid": "markbook-widget@ali",
+  "version": 2
+}

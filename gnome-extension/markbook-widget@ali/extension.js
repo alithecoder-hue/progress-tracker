@@ -13,8 +13,9 @@ export default class MarkbookWidgetExtension extends Extension {
                 if (!win) return;
                 const title = win.get_title() || '';
                 const wmClass = win.get_wm_class() || '';
-                if (title.includes('Markbook Widget') || wmClass.toLowerCase().includes('markbook-widget')) {
+                if (title.includes('Markbook Widget') || wmClass.toLowerCase().includes('markbook')) {
                     win.make_below();
+                    win.lower();
                     win.stick();
                     win.skip_taskbar = true;
                 }
@@ -35,7 +36,7 @@ export default class MarkbookWidgetExtension extends Extension {
         // Re-assert periodically in case something raises it
         this._timer = setInterval(() => {
             global.get_window_actors().forEach(actor => fix(actor.get_meta_window()));
-        }, 3000);
+        }, 1000);
     }
 
     disable() {
