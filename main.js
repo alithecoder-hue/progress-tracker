@@ -179,8 +179,10 @@ function openAvatar() {
   if (avatarWin && !avatarWin.isDestroyed()) { avatarWin.show(); return true; }
   const { screen } = require('electron');
   const area = screen.getPrimaryDisplay().workArea;
+  const scale = loadWidgetState().petScale || 1;
+  const w = Math.round(250 * scale); const h = Math.round(300 * scale);
   avatarWin = new BrowserWindow({
-    width: 250, height: 300, x: area.x + area.width - 266, y: area.y + area.height - 316,
+    width: w, height: h, x: area.x + area.width - w - 16, y: area.y + area.height - h - 16,
     frame: false, transparent: true, resizable: false, movable: true,
     alwaysOnTop: true, skipTaskbar: true, hasShadow: false, title: 'Markbook Avatar',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false }
@@ -190,6 +192,92 @@ function openAvatar() {
   avatarWin.on('close', (e) => { if (!appQuitting) { e.preventDefault(); avatarWin.hide(); } });
   return true;
 }
+// ---- pet home: room wallpaper, icon shelves, fetch ----
+function roomStoreDir() {
+  const dir = path.join(app.getPath('home'), '.local/share/markbook-room');
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+function desktopDir() { return path.join(app.getPath('home'), 'Desktop'); }
+function findIconFile(name, dirs) {
+  const q = String(name || '').toLowerCase().replace(/ icon$/, '').trim();
+  for (const dir of dirs) {
+    try {
+      const files = fs.readdirSync(dir).filter((f) => f.toLowerCase().includes(q));
+      if (files.length) return path.join(dir, files[0]);
+    } catch (e) {}
+  }
+  return null;
+}
+function animatePetFetch(done) {
+  if (!avatarWin || avatarWin.isDestroyed()) { done(); return; }
+  const { screen } = require('electron');
+  const area = screen.getPrimaryDisplay().workArea;
+  const start = avatarWin.getBounds();
+  const doorX = area.x + Math.round(area.width * 0.42);
+  const steps = 26;
+  let i = 0;
+  try { avatarWin.webContents.send('pet:fetching', true); } catch (e) {}
+  const hop = setInterval(() => {
+    i++;
+    const t = i / steps;
+    const x = Math.round(start.x + (doorX - start.x) * t);
+    const y = start.y - Math.round(Math.abs(Math.sin(t * Math.PI * 6)) * 26);
+    avatarWin.setBounds({ x, y, width: start.width, height: start.height });
+    if (i >= steps) {
+      clearInterval(hop);
+      setTimeout(() => {
+        let j = 0;
+        const back = setInterval(() => {
+          j++;
+          const t2 = j / steps;
+          const x2 = Math.round(doorX + (start.x - doorX) * t2);
+          const y2 = start.y - Math.round(Math.abs(Math.sin(t2 * Math.PI * 6)) * 26);
+          avatarWin.setBounds({ x: x2, y: y2, width: start.width, height: start.height });
+          if (j >= steps) {
+            clearInterval(back);
+            try { avatarWin.webContents.send('pet:fetching', false); } catch (e) {}
+            done();
+          }
+        }, 45);
+      }, 900);
+    }
+  }, 45);
+}
+function setPetSize(scale) {
+  const st = loadWidgetState();
+  st.petScale = Math.max(0.6, Math.min(2.2, scale));
+  saveWidgetState(st);
+  if (avatarWin && !avatarWin.isDestroyed()) {
+    const b = avatarWin.getBounds();
+    const w = Math.round(250 * st.petScale); const h = Math.round(300 * st.petScale);
+    avatarWin.setBounds({ x: b.x + b.width - w, y: b.y + b.height - h, width: w, height: h });
+  }
+  return st.petScale;
+}
+ipcMain.handle('app:pet-home', async () => {
+  try {
+    const src = path.join(__dirname, 'assets', 'pet-room.webp');
+    const dest = path.join(app.getPath('home'), 'Pictures', 'markbook-pet-room.webp');
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.copyFileSync(src, dest);
+    const { exec } = require('child_process');
+    await new Promise((resolve) => exec(
+      'gsettings set org.gnome.desktop.background picture-uri "file://' + dest + '" && ' +
+      'gsettings set org.gnome.desktop.background picture-uri-dark "file://' + dest + '" && ' +
+      'gsettings set org.gnome.desktop.background picture-options "zoom"',
+      () => resolve()));
+    return { ok: true, note: 'Wallpaper is now the pet room. Shelves are ready for your icons.' };
+  } catch (e) { return { ok: false, error: e.message }; }
+});
+ipcMain.handle('app:store-icons', () => {
+  try {
+    const store = roomStoreDir();
+    const files = fs.readdirSync(desktopDir()).filter((f) => f.endsWith('.desktop'));
+    files.forEach((f) => fs.renameSync(path.join(desktopDir(), f), path.join(store, f)));
+    return { ok: true, note: files.length + ' icon(s) stored in the pet room. Ask the pet to bring any back by name.' };
+  } catch (e) { return { ok: false, error: e.message }; }
+});
 function lowerWidget() {
   if (!bigWidgetWin || bigWidgetWin.isDestroyed()) return;
   // Ask the window manager to keep the widget in the BELOW layer:
@@ -319,6 +407,40 @@ async function handleVoiceCommand(rawText) {
   if ((m = text.match(/^(?:journal|note|diary)[: ]+(.+)$/i))) {
     const r = await askRenderer('journal-set', { text: m[1].trim() });
     return r && r.ok ? { ok: true, reply: 'Journal saved for today.' } : { ok: false, reply: 'Journal failed.' };
+  }
+  if ((m = t.match(/^(?:bring back|bring|fetch|get me|give me)(?: the)? (.+?)(?: icon)?$/)) && !/^(me|back)$/.test(m[1])) {
+    const name = m[1].trim();
+    const stored = findIconFile(name, [roomStoreDir()]);
+    const onDesktop = findIconFile(name, [desktopDir()]);
+    const inApps = findIconFile(name, [path.join(app.getPath('home'), '.local/share/applications'), '/usr/share/applications']);
+    const found = stored || onDesktop || inApps;
+    if (!found) return { ok: false, reply: 'I looked in the room and on the shelves. No ' + name + ' icon found.' };
+    animatePetFetch(() => {
+      try {
+        if (stored) fs.renameSync(stored, path.join(desktopDir(), path.basename(stored)));
+      } catch (e) {}
+      const { spawn } = require('child_process');
+      const child = spawn('gtk-launch', [path.basename(found).replace(/\.desktop$/, '')], { detached: true, stdio: 'ignore' });
+      child.on('error', () => {});
+      child.unref();
+    });
+    return { ok: true, reply: 'Going into the room to fetch ' + name + ' for you.' };
+  }
+  if ((m = t.match(/^store(?: the)? (.+?)(?: icon)?(?: in the room)?$/))) {
+    const f = findIconFile(m[1].trim(), [desktopDir()]);
+    if (!f) return { ok: false, reply: 'No ' + m[1] + ' icon on the desktop to store.' };
+    try { fs.renameSync(f, path.join(roomStoreDir(), path.basename(f))); } catch (e) { return { ok: false, reply: e.message }; }
+    return { ok: true, reply: 'Stored ' + m[1] + ' in the room. Ask me to bring it back anytime.' };
+  }
+  if (/make (the )?pet (bigger|larger)|pet bigger|grow/.test(t)) {
+    const cur = loadWidgetState().petScale || 1;
+    if (WIDGET_ONLY) setPetSize(cur + 0.3); else widgetControl('pet-bigger');
+    return { ok: true, reply: 'Growing bigger.' };
+  }
+  if (/make (the )?pet smaller|pet smaller|shrink/.test(t)) {
+    const cur = loadWidgetState().petScale || 1;
+    if (WIDGET_ONLY) setPetSize(cur - 0.3); else widgetControl('pet-smaller');
+    return { ok: true, reply: 'Shrinking down.' };
   }
   if (t.includes('show avatar') || t.includes('wake up')) { widgetControl('avatar-show'); if (WIDGET_ONLY) openAvatar(); return { ok: true, reply: 'I am here. Click me and talk.' }; }
   if (t.includes('hide avatar') || t.includes('go to sleep')) { widgetControl('avatar-hide'); return { ok: true, reply: 'Sleeping. Say wake up when you need me.' }; }
@@ -1208,6 +1330,8 @@ app.whenReady().then(() => {
         else { openBigWidget(); if (bigWidgetWin) { bigWidgetWin.show(); lowerWidget(); } out = { ok: true, visible: true }; }
       } else if (route === '/show') { openBigWidget(); if (bigWidgetWin) { bigWidgetWin.show(); lowerWidget(); } out = { ok: true, visible: true }; }
       else if (route === '/diag') { out = { ok: true, version: app.getVersion(), lastVoice, voiceModelMB: (() => { try { return Math.round(fs.statSync(voiceModelPath()).size / 1048576); } catch (e) { return 0; } })() }; }
+      else if (route === '/pet-bigger') { setPetSize((loadWidgetState().petScale || 1) + 0.3); out = { ok: true }; }
+      else if (route === '/pet-smaller') { setPetSize((loadWidgetState().petScale || 1) - 0.3); out = { ok: true }; }
       else if (route === '/avatar-show') { openAvatar(); out = { ok: true, visible: true }; }
       else if (route === '/avatar-hide') { if (avatarWin && !avatarWin.isDestroyed()) avatarWin.hide(); out = { ok: true, visible: false }; }
       else if (route === '/version') { out = { ok: true, version: app.getVersion() }; }

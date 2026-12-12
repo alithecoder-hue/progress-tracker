@@ -696,7 +696,9 @@ function settingsModal() {
     '<label style="font-size:12px">YouTube <input id="budgetYt" type="number" min="0" max="600" style="width:64px" value="' + ((state.settings.budgets || {})['youtube.com'] || 90) + '"></label></div></div>' +
     '<div class="toggle-row"><div><strong>Desktop shortcut</strong><span>Add Markbook to your desktop and app menu — open it with a click, no terminal</span></div>' +
     '<button class="row-btn" data-action="install-shortcut">Create shortcut</button>' +
-    '<button class="row-btn" data-action="gnome-layer">Fix widget layer</button></div>' +
+    '<button class="row-btn" data-action="gnome-layer">Fix widget layer</button>' +
+    '<button class="row-btn" data-action="pet-home">Pet room wallpaper</button>' +
+    '<button class="row-btn" data-action="store-icons">Store desktop icons in room</button></div>' +
     '<div class="toggle-row"><div><strong>Backup</strong><span>Export or import all your data as one JSON file</span></div>' +
     '<div style="display:flex;gap:8px"><button class="row-btn" data-action="export">Export</button><button class="row-btn" data-action="import">Import</button></div></div>' +
     '<div class="modal-actions"><button class="btn-soft" data-action="test-notif">Test notification</button>' +
@@ -897,6 +899,12 @@ document.addEventListener('click', (e) => {
       window.desktop.installGnomeExtension().then((r) =>
         toast(r && r.ok ? r.note : 'Could not install: ' + ((r && r.error) || 'unknown')));
     } else toast('Desktop app only.');
+  }
+  else if (action === 'pet-home') {
+    if (window.desktop && window.desktop.petHome) window.desktop.petHome().then((r) => toast(r && r.ok ? r.note : 'Failed: ' + ((r && r.error) || 'unknown')));
+  }
+  else if (action === 'store-icons') {
+    if (window.desktop && window.desktop.storeIcons) window.desktop.storeIcons().then((r) => toast(r && r.ok ? r.note : 'Failed: ' + ((r && r.error) || 'unknown')));
   }
   else if (action === 'install-shortcut') {
     if (window.desktop && window.desktop.installShortcut) {
