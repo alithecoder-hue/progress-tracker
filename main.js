@@ -228,7 +228,18 @@ function openBigWidget() {
 }
 async function handleVoiceCommand(rawText) {
   const text = String(rawText || '').trim();
-  const t = text.toLowerCase().replace(/[.!?]+$/, '');
+  let t = text.toLowerCase().replace(/[.!?]+$/, '');
+  t = t.replace(/^(hey |ok |okay )?(markbook|mark book)[, ]+/, '')
+       .replace(/^(please |can you |could you |would you )/, '')
+       .replace(/\bplease\b/g, '')
+       .replace(/\bmark book\b/g, 'markbook')
+       .replace(/\bchrome browser\b/g, 'chrome')
+       .replace(/\bvs ?code\b/g, 'vs code')
+       .replace(/\byou tube\b/g, 'youtube')
+       .replace(/\bgit hub\b/g, 'github')
+       .replace(/\bduo lingo\b/g, 'duolingo')
+       .replace(/\bdo and do\b|\bdu and du\b/g, 'du und du')
+       .replace(/\s+/g, ' ').trim();
   if (!text) return { ok: false, reply: 'I did not hear anything.' };
   const summary = await askRenderer('summary', {});
   const open = (summary && summary.openToday) || [];
@@ -375,12 +386,12 @@ async function handleVoiceCommand(rawText) {
   return { ok: false, reply: 'I heard: ' + text + '. Try: German done, add task call Ahmed, what is urgent, or journal colon your line.' };
 }
 // ---- direct voice: offline whisper transcription, no Chrome ----
-const VOICE_MODEL_URL = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin';
-function voiceModelPath() { return path.join(app.getPath('userData'), 'ggml-base.en.bin'); }
+const VOICE_MODEL_URL = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.en.bin';
+function voiceModelPath() { return path.join(app.getPath('userData'), 'ggml-small.en.bin'); }
 let voiceModelDownloading = null;
 function ensureVoiceModel(onProgress) {
   const dest = voiceModelPath();
-  try { if (fs.existsSync(dest) && fs.statSync(dest).size > 100 * 1024 * 1024) return Promise.resolve(dest); } catch (e) {}
+  try { if (fs.existsSync(dest) && fs.statSync(dest).size > 400 * 1024 * 1024) return Promise.resolve(dest); } catch (e) {}
   if (voiceModelDownloading) return voiceModelDownloading;
   voiceModelDownloading = new Promise((resolve, reject) => {
     const https = require('https');
@@ -416,7 +427,8 @@ ipcMain.handle('voice:transcribe', async (event, wavBase64) => {
     const bin = path.join(__dirname, 'voice', 'whisper-cli');
     const text = await new Promise((resolve) => {
       const { execFile } = require('child_process');
-      execFile(bin, ['-m', model, '-f', wav, '-nt', '-np', '-l', 'en'],
+      execFile(bin, ['-m', model, '-f', wav, '-nt', '-np', '-l', 'en', '-bs', '5',
+          '--prompt', 'Markbook commands: open Chrome, open YouTube, open German A1 course, open VS Code, open terminal and run git pull, German done, chess done, add task, remind me tomorrow, what is urgent, what is left today, journal, volume up, lock screen, Du und Du, Duolingo, GitHub.'], 
         { timeout: 60000 }, (err, stdout, stderr) => {
           lastVoice.whisperError = err ? String(err.message).slice(0, 300) : null;
           lastVoice.whisperStderr = String(stderr || '').slice(-300);
@@ -434,6 +446,28 @@ ipcMain.handle('voice:transcribe', async (event, wavBase64) => {
     lastVoice = Object.assign(lastVoice || {}, { stage: 'failed', error: e.message });
     return { ok: false, text: '', reply: 'Voice setup failed: ' + e.message };
   }
+});
+ipcMain.handle('voice:speak', (_e, text) => {
+  const clean = String(text || '').replace(/["`$\\]/g, '').slice(0, 300);
+  if (!clean) return { ok: false };
+  const { spawn } = require('child_process');
+  const candidates = [
+    ['espeak-ng', ['-v', 'en', '-s', '165', clean]],
+    ['espeak', ['-v', 'en', '-s', '165', clean]],
+    ['spd-say', ['-r', '-10', clean]],
+    ['festival', ['--tts']]
+  ];
+  let i = 0;
+  const tryNext = () => {
+    if (i >= candidates.length) return;
+    const [cmd, args] = candidates[i++];
+    const child = spawn(cmd, args, { stdio: cmd === 'festival' ? ['pipe', 'ignore', 'ignore'] : 'ignore' });
+    child.on('error', tryNext);
+    if (cmd === 'festival' && child.stdin) { child.stdin.write(clean); child.stdin.end(); }
+    child.unref();
+  };
+  tryNext();
+  return { ok: true };
 });
 ipcMain.handle('app:open-voice', () => { shell.openExternal(WIDGET_ONLY ? 'http://127.0.0.1:17322/voice' : 'http://127.0.0.1:17321/voice'); return { ok: true }; });
 ipcMain.handle('app:install-gnome-extension', async () => {

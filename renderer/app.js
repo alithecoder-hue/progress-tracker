@@ -36,6 +36,7 @@ async function recordAndTranscribe(statusFn) {
   return window.desktop.transcribeVoice(btoa(binary));
 }
 function speakReply(text) {
+  if (window.desktop && window.desktop.speak) { window.desktop.speak(text); return; }
   try { const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) {}
 }
 
