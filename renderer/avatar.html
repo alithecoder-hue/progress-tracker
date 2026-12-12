@@ -25,6 +25,15 @@
   body.dancing .bob { animation: dance .42s ease-in-out infinite; }
   @keyframes dance { 0%,100% { transform: translateY(0) rotate(-5deg); } 50% { transform: translateY(-11px) rotate(5deg); } }
   body.dancing .tail { animation-duration: .35s; }
+  body.spinning .bob { animation: spin .8s ease-in-out 2; }
+  @keyframes spin { from { transform: rotate(0); } to { transform: rotate(360deg); } }
+  body.jumping .bob { animation: bigjump .55s ease-in-out 3; }
+  @keyframes bigjump { 0%,100% { transform: translateY(0) scaleY(1); } 40% { transform: translateY(-26px) scaleY(1.05); } 70% { transform: translateY(0) scaleY(.92); } }
+  .heart { position: absolute; color: #e95420; font-size: 18px; animation: floatUp 1.6s ease-out forwards; pointer-events: none; }
+  @keyframes floatUp { from { transform: translateY(0); opacity: 1; } to { transform: translateY(-70px); opacity: 0; } }
+  #zzz { position: absolute; top: 34px; right: 52px; font-weight: 700; color: #888; opacity: 0; }
+  body.sleeping #zzz { opacity: 1; animation: floatUp 2.6s ease-out infinite; }
+  body.sleeping .eye { animation: none; transform: scaleY(.08); }
   @keyframes hop { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-9px); } }
   @keyframes blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.08); } }
   body.listening .ring { opacity: 1; animation: pulse 1.1s ease-out infinite; }
@@ -38,7 +47,7 @@
 </head>
 <body>
 <div id="wrap">
-  <div id="bubble"></div>
+  <div id="bubble"></div><div id="zzz">Z z z</div>
   <svg id="avatar" viewBox="0 0 120 120" title="Click to talk to Markbook">
     <circle class="ring" cx="60" cy="60" r="54" fill="none" stroke="#e95420" stroke-width="3"/>
     <g class="bob">
@@ -164,6 +173,38 @@ if (window.desktop && window.desktop.onPetDance) window.desktop.onPetDance((v) =
   document.body.classList.toggle('dancing', !!v);
   if (v && !was) say('Music. Dancing.', 3500);
 });
+window.__petTrick = (kind) => {
+  const cls = kind === 'spin' ? 'spinning' : 'jumping';
+  document.body.classList.add(cls);
+  setTimeout(() => document.body.classList.remove(cls), 1800);
+};
+if (window.desktop && window.desktop.onPetTrick) window.desktop.onPetTrick((kind) => window.__petTrick(kind));
+// petting: double-click = hearts
+document.getElementById('avatar').addEventListener('dblclick', () => {
+  for (let i = 0; i < 6; i++) {
+    const h = document.createElement('div');
+    h.className = 'heart'; h.textContent = '\u2764';
+    h.style.left = (70 + Math.random() * 90) + 'px';
+    h.style.top = (120 + Math.random() * 40) + 'px';
+    document.getElementById('wrap').appendChild(h);
+    setTimeout(() => h.remove(), 1700);
+  }
+  say('Hehe. That tickles. You are my favourite human.', 4500);
+});
+// idle life: random stretch / yawn / compliment every ~25 min
+const idleLines = [
+  'Stretch break, Ali. Shoulders down, deep breath.',
+  'Water check. Drink some, champion.',
+  'You are doing better than you think.',
+  'Small steps daily. That is the whole secret.',
+  'I guard your deadlines while you work.',
+  'Blink. Look far away for 20 seconds. Eyes thank you.'
+];
+setInterval(() => {
+  const h = new Date().getHours();
+  document.body.classList.toggle('sleeping', h >= 23 || h < 7);
+  if (Math.random() < 0.35 && h >= 9 && h < 22) say(idleLines[Math.floor(Math.random() * idleLines.length)], 6000);
+}, 25 * 60 * 1000);
 say('Salam Ali. Click me and talk.', 5000);
 </script>
 </body>

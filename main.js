@@ -489,6 +489,29 @@ async function handleVoiceCommand(rawText) {
     if (WIDGET_ONLY) setPetSize(cur - 0.3); else widgetControl('pet-smaller');
     return { ok: true, reply: 'Shrinking down.' };
   }
+  if (/tell (me )?a joke|make me laugh/.test(t)) {
+    const jokes = [
+      'Why did the developer go broke? He used up all his cache.',
+      'I told my computer I needed a break. Now it will not stop sending me KitKat ads.',
+      'Why do programmers prefer dark mode? Because light attracts bugs.',
+      'German grammar walked into a bar. The bartender said: der, die, das - pick one already.',
+      'My streak and I have a relationship. It is complicated, but we meet daily.'
+    ];
+    return { ok: true, reply: jokes[Math.floor(Math.random() * jokes.length)] };
+  }
+  if (/do a trick|spin|jump/.test(t)) {
+    const kind = t.includes('jump') ? 'jump' : 'spin';
+    try { if (avatarWin && !avatarWin.isDestroyed()) avatarWin.webContents.send('pet:trick', kind); } catch (e) {}
+    widgetControl('pet-trick-' + kind);
+    return { ok: true, reply: kind === 'jump' ? 'Watch me jump.' : 'Spinning. Dizzy now.' };
+  }
+  if (/feed (the )?pet|give.*treat|good (boy|pet)/.test(t)) {
+    try { if (avatarWin && !avatarWin.isDestroyed()) avatarWin.webContents.send('pet:trick', 'jump'); } catch (e) {}
+    return { ok: true, reply: 'Yum. Treat accepted. Energy plus ten. Now back to your tasks, Ali.' };
+  }
+  if (/compliment|motivate me|i am tired|i feel lazy/.test(t)) {
+    return { ok: true, reply: 'Ali, listen. You built channels, apps and deadlines from nothing. Tired is allowed. Quitting is not. One small task now, then rest.' };
+  }
   if (t.includes('show avatar') || t.includes('wake up')) { widgetControl('avatar-show'); if (WIDGET_ONLY) openAvatar(); return { ok: true, reply: 'I am here. Click me and talk.' }; }
   if (t.includes('hide avatar') || t.includes('go to sleep')) { widgetControl('avatar-hide'); return { ok: true, reply: 'Sleeping. Say wake up when you need me.' }; }
   if (t.includes('show widget') || t.includes('open widget')) { saveWidgetState({ hidden: false }); ensureWidgetProcess(); return { ok: true, reply: 'Widget is on your desktop.' }; }
@@ -1379,6 +1402,8 @@ app.whenReady().then(() => {
         else { openBigWidget(); if (bigWidgetWin) { bigWidgetWin.show(); lowerWidget(); } out = { ok: true, visible: true }; }
       } else if (route === '/show') { openBigWidget(); if (bigWidgetWin) { bigWidgetWin.show(); lowerWidget(); } out = { ok: true, visible: true }; }
       else if (route === '/diag') { out = { ok: true, version: app.getVersion(), lastVoice, voiceModelMB: (() => { try { return Math.round(fs.statSync(voiceModelPath()).size / 1048576); } catch (e) { return 0; } })() }; }
+      else if (route === '/pet-trick-spin') { try { avatarWin.webContents.send('pet:trick', 'spin'); } catch (e) {} out = { ok: true }; }
+      else if (route === '/pet-trick-jump') { try { avatarWin.webContents.send('pet:trick', 'jump'); } catch (e) {} out = { ok: true }; }
       else if (route === '/pet-bigger') { setPetSize((loadWidgetState().petScale || 1) + 0.3); out = { ok: true }; }
       else if (route === '/pet-smaller') { setPetSize((loadWidgetState().petScale || 1) - 0.3); out = { ok: true }; }
       else if (route === '/avatar-show') { openAvatar(); out = { ok: true, visible: true }; }
