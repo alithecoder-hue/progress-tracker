@@ -489,6 +489,33 @@ async function handleVoiceCommand(rawText) {
     if (WIDGET_ONLY) setPetSize(cur - 0.3); else widgetControl('pet-smaller');
     return { ok: true, reply: 'Shrinking down.' };
   }
+  if ((m = t.match(/^(?:delete|trash|throw away|remove)(?: the)? (?:folder |file )?(.+)$/))) {
+    const name = m[1].trim();
+    const home = app.getPath('home');
+    const searchDirs = [desktopDir(), path.join(home, 'Downloads'), path.join(home, 'Documents'), home];
+    let target = null;
+    for (const dir of searchDirs) {
+      try {
+        const hit = fs.readdirSync(dir).find((f) => f.toLowerCase() === name || f.toLowerCase().includes(name));
+        if (hit) { target = path.join(dir, hit); break; }
+      } catch (e) {}
+    }
+    if (!target) return { ok: false, reply: 'I cannot find ' + name + ' on the desktop, Downloads, Documents or home. Tell me where it lives.' };
+    const base = path.basename(target);
+    try { if (avatarWin && !avatarWin.isDestroyed()) avatarWin.webContents.send('pet:carry', true); } catch (e) {}
+    widgetControl('pet-carry-on');
+    animatePetFetch(() => {
+      const { spawn } = require('child_process');
+      const child = spawn('gio', ['trash', target], { stdio: 'ignore' });
+      child.on('error', () => {});
+      child.on('close', () => {
+        try { if (avatarWin && !avatarWin.isDestroyed()) avatarWin.webContents.send('pet:carry', false); } catch (e) {}
+        widgetControl('pet-carry-off');
+      });
+      child.unref();
+    });
+    return { ok: true, reply: 'Carrying ' + base + ' to the trash on my back. It is heavy. You can restore it from Trash anytime.' };
+  }
   if (/tell (me )?a joke|make me laugh/.test(t)) {
     const jokes = [
       'Why did the developer go broke? He used up all his cache.',
@@ -1402,6 +1429,8 @@ app.whenReady().then(() => {
         else { openBigWidget(); if (bigWidgetWin) { bigWidgetWin.show(); lowerWidget(); } out = { ok: true, visible: true }; }
       } else if (route === '/show') { openBigWidget(); if (bigWidgetWin) { bigWidgetWin.show(); lowerWidget(); } out = { ok: true, visible: true }; }
       else if (route === '/diag') { out = { ok: true, version: app.getVersion(), lastVoice, voiceModelMB: (() => { try { return Math.round(fs.statSync(voiceModelPath()).size / 1048576); } catch (e) { return 0; } })() }; }
+      else if (route === '/pet-carry-on') { try { avatarWin.webContents.send('pet:carry', true); } catch (e) {} out = { ok: true }; }
+      else if (route === '/pet-carry-off') { try { avatarWin.webContents.send('pet:carry', false); } catch (e) {} out = { ok: true }; }
       else if (route === '/pet-trick-spin') { try { avatarWin.webContents.send('pet:trick', 'spin'); } catch (e) {} out = { ok: true }; }
       else if (route === '/pet-trick-jump') { try { avatarWin.webContents.send('pet:trick', 'jump'); } catch (e) {} out = { ok: true }; }
       else if (route === '/pet-bigger') { setPetSize((loadWidgetState().petScale || 1) + 0.3); out = { ok: true }; }
