@@ -567,7 +567,18 @@ function render() {
   $$('#nav button').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
   $('#profileSub').textContent = 'Momentum ' + momentumScore() + ' · ' + currentStreak();
   $('#bellDot').classList.toggle('off', !state.settings.notifications);
-  if (view === 'dashboard') renderDashboard();
+  if (view === 'dashboard') {
+    renderDashboard();
+    const main = document.getElementById('main') || document.querySelector('main');
+    if (main && !document.getElementById('newsPanel')) {
+      const panel = document.createElement('div');
+      panel.className = 'panel white';
+      panel.style.margin = '22px 0';
+      panel.innerHTML = '<div class="panel-head"><h2>Useful News</h2><span class="hint">Top tech stories, refreshed live</span></div><div id="newsPanel">Loading news…</div>';
+      main.appendChild(panel);
+    }
+    fillNews();
+  }
   else if (view === 'year') renderYear();
   else if (view === 'review') { renderReview(); fillActivityMap(); }
   else renderList(view);
@@ -1329,4 +1340,18 @@ async function fillActivityMap() {
     '<div style="position:relative;height:18px;margin-bottom:12px">' + hours + '</div>' +
     '<div>' + legend + '</div>' +
     '<p style="font-size:13px;opacity:.75;margin-top:6px">Hover any block to see exactly what was on screen. ' + entries.length + ' screen changes noted today.</p>';
+}
+
+async function fillNews() {
+  const el = document.getElementById('newsPanel');
+  if (!el || !window.desktop || !window.desktop.fetchNews) return;
+  const items = await window.desktop.fetchNews();
+  if (!items.length) { el.innerHTML = '<p style="font-size:14px;opacity:.75">News unavailable right now (offline?).</p>'; return; }
+  el.innerHTML = items.map((n) =>
+    '<div class="list-row"><div class="list-info"><strong style="white-space:normal">' + esc(n.title) + '</strong>' +
+    '<span>Hacker News · ' + (n.points || 0) + ' points</span></div>' +
+    '<button class="row-btn" data-news-url="' + esc(n.url) + '">Read</button></div>').join('');
+  el.querySelectorAll('[data-news-url]').forEach((b) => b.addEventListener('click', () => {
+    if (window.desktop.openExternal) window.desktop.openExternal(b.dataset.newsUrl);
+  }));
 }

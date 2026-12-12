@@ -1208,6 +1208,14 @@ function noteScreen(act) {
     fs.writeFileSync(screenJournalFile(), JSON.stringify(entries));
   } catch (e) {}
 }
+ipcMain.handle('open:external', (_e, url) => { try { shell.openExternal(String(url)); } catch (e) {} return { ok: true }; });
+ipcMain.handle('news:fetch', async () => {
+  try {
+    const res = await fetch('https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=8');
+    const data = await res.json();
+    return (data.hits || []).map((h) => ({ title: h.title, url: h.url || ('https://news.ycombinator.com/item?id=' + h.objectID), points: h.points }));
+  } catch (e) { return []; }
+});
 ipcMain.handle('screen:journal', () => readScreenJournal(2000));
 function readScreenJournal(limit) {
   try {
