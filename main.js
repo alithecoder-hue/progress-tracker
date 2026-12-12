@@ -429,7 +429,7 @@ function openHome() {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false }
   });
   homeWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false });
-  homeWin.loadFile(path.join(__dirname, 'renderer', 'home.html'));
+  homeWin.loadFile(path.join(__dirname, 'renderer', 'home3d.html'));
   homeWin.on('close', (e) => { if (!appQuitting) e.preventDefault(); });
   return true;
 }
