@@ -34,6 +34,14 @@
   #zzz { position: absolute; top: 34px; right: 52px; font-weight: 700; color: #888; opacity: 0; }
   body.sleeping #zzz { opacity: 1; animation: floatUp 2.6s ease-out infinite; }
   body.sleeping .eye { animation: none; transform: scaleY(.08); }
+  .prop { display: none; }
+  body[data-room="study"] #propLaptop { display: block; }
+  body[data-room="kitchen"] #propPan { display: block; }
+  body[data-room="living"] #propBook { display: block; }
+  body[data-room="shelves"] #propDuster { display: block; }
+  .typing { animation: typeBob .3s ease-in-out infinite alternate; transform-origin: center; }
+  @keyframes typeBob { from { transform: translateY(0); } to { transform: translateY(1.6px); } }
+  .steam { animation: floatUp 1.8s ease-out infinite; opacity: .7; }
   body.carrying .bob { animation: strain .9s ease-in-out infinite; }
   @keyframes strain { 0%,100% { transform: translateY(0) scaleY(.9) rotate(-3deg); } 50% { transform: translateY(-5px) scaleY(.96) rotate(3deg); } }
   body.carrying #mouth { d: path('M52 80 Q60 74 68 80'); }
@@ -105,6 +113,30 @@
       <!-- scarf -->
       <path d="M36 90 Q60 100 84 90 L84 99 Q60 109 36 99 Z" fill="url(#scarfGrad)"/>
       <path d="M74 97 L82 97 L80 110 L72 108 Z" fill="#c7431a"/>
+      <!-- props: what he is doing in each room -->
+      <g id="propLaptop" class="prop">
+        <rect x="34" y="88" width="52" height="34" rx="4" fill="#2b2f36"/>
+        <rect x="38" y="92" width="44" height="24" rx="2" fill="#7dd3fc"/>
+        <rect class="typing" x="42" y="96" width="26" height="3" rx="1.5" fill="#0c4a6e"/>
+        <rect class="typing" x="42" y="102" width="34" height="3" rx="1.5" fill="#0369a1"/>
+        <rect class="typing" x="42" y="108" width="20" height="3" rx="1.5" fill="#0284c7"/>
+        <rect x="30" y="120" width="60" height="5" rx="2" fill="#454b54"/>
+      </g>
+      <g id="propPan" class="prop">
+        <circle cx="60" cy="102" r="17" fill="#2b2f36"/>
+        <circle cx="60" cy="102" r="12" fill="#f59e0b"/>
+        <rect x="74" y="99" width="24" height="6" rx="3" fill="#454b54"/>
+        <path class="steam" d="M52 82 q3 -6 0 -12" stroke="#cbd5e1" stroke-width="3" fill="none" stroke-linecap="round"/>
+        <path class="steam" d="M64 82 q3 -6 0 -12" stroke="#cbd5e1" stroke-width="3" fill="none" stroke-linecap="round"/>
+      </g>
+      <g id="propBook" class="prop">
+        <path d="M60 96 C50 90 38 90 32 94 L32 114 C38 110 50 110 60 116 C70 110 82 110 88 114 L88 94 C82 90 70 90 60 96 Z" fill="#fff7e6" stroke="#d9c9a8" stroke-width="2"/>
+        <path d="M60 96 L60 116" stroke="#d9c9a8" stroke-width="2"/>
+      </g>
+      <g id="propDuster" class="prop">
+        <rect x="82" y="66" width="5" height="26" rx="2" fill="#8a6d3b" transform="rotate(24 84 79)"/>
+        <ellipse cx="96" cy="60" rx="10" ry="14" fill="#fda4af"/>
+      </g>
       <!-- check mark badge -->
       <circle cx="88" cy="42" r="11" fill="#3f8a5c"/>
       <path d="M82.5 42.5 L86.5 46.5 L94 38.5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
