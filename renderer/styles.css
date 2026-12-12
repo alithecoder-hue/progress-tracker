@@ -335,3 +335,18 @@ body{background:var(--paper);color:var(--ink);padding:0}
 .task-avatars span{border-radius:6px}
 .quest .ico{width:40px;height:40px;border:1px solid var(--line2);border-radius:8px;display:grid;place-items:center;font-family:var(--serif);font-weight:700;font-size:14px;background:#fffdf7;color:var(--ink);margin-bottom:10px}
 .quest.unlocked .ico{background:var(--ink);color:var(--paper)}
+body.dark{background:#1e1c18;color:#ece5d3}
+body.dark .panel,body.dark .panel.white,body.dark .stat-card,body.dark .task-card,body.dark .task-card.c-blue,body.dark .task-card.c-lilac,body.dark .task-card.c-peach,body.dark .task-card.c-mint,body.dark .task-card.c-rose,body.dark .task-card.c-sun{background:#2a2721;border-color:#3d392f;color:#ece5d3}
+body.dark .topbar{border-bottom-color:#ece5d3}
+body.dark .nav button{color:#b3ab97}
+body.dark .nav button.active{background:#ece5d3;color:#1e1c18}
+body.dark .btn-dark{background:#ece5d3;color:#1e1c18}
+body.dark .btn-complete{background:#ece5d3;color:#1e1c18}
+body.dark .btn-soft,body.dark .see-all{border-color:#4a463a;color:#ece5d3}
+body.dark .modal{background:#2a2721;color:#ece5d3;border-color:#4a463a}
+body.dark .field input,body.dark .field select,body.dark .field textarea{background:#1e1c18;color:#ece5d3;border-color:#4a463a}
+body.dark .coach-msg.them{background:#38342a}
+body.dark .coach-msg.me{background:#4a3a28}
+body.dark .subhead p,body.dark .hint{color:#9a9484}
+body.dark .quest .ico{background:#1e1c18;color:#ece5d3}
+body.dark .quest.unlocked .ico{background:#ece5d3;color:#1e1c18}

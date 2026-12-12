@@ -51,7 +51,8 @@ function seedState() {
     ],
     logs: [],       // {id,taskId,title,level,category,periodKey,date,status,minutes,enjoyment,note,reason,timeOfDay,at,points}
     focus: [],      // {id,date,minutes,kind:'focus'|'break',at}
-    settings: { notifications: true, autostart: false, githubUser: 'alithecoder-hue', githubAuto: true, activityTracking: true },
+    settings: { notifications: true, autostart: false, githubUser: 'alithecoder-hue', githubAuto: true, activityTracking: true, youtubeAuto: true, youtubeChannelId: 'UCG_5juIoYxYsGVEZGHpqwcg', theme: 'light', budgets: { 'instagram.com': 20, 'youtube.com': 90 } },
+    journal: {}, freezes: { earned: 0, used: [] },
     shop: { owned: [], equipped: null, spent: 0 },
     activity: [],
     createdAt: new Date().toISOString()
@@ -118,7 +119,8 @@ function dayRatio(key) {
 function currentStreak() {
   let streak = 0; let key = todayKey();
   if (dayRatio(key) === 0) key = addDays(key, -1); // today not done yet doesn't break streak
-  while (dayRatio(key) > 0) { streak++; key = addDays(key, -1); if (streak > 3650) break; }
+  const frozen = new Set(((state.freezes || {}).used) || []);
+  while (dayRatio(key) > 0 || frozen.has(key)) { streak++; key = addDays(key, -1); if (streak > 3650) break; }
   return streak;
 }
 function bestStreak() {
@@ -275,6 +277,10 @@ function renderDashboard() {
       '<h3 class="task-title">' + esc(t.title) + '</h3>' +
       '<div class="task-cat">' + esc(t.category) + ' · ' + (t.points || 10) + ' pts</div>' +
       '<div class="task-avatars"><span style="background:' + catColor(t.category) + '">' + esc(t.category.slice(0, 1)) + '</span><span style="background:#1c1a16">A</span></div>' +
+      ((t.subtasks || []).length ? '<div style="margin-top:10px;display:grid;gap:5px">' + t.subtasks.map((sub, idx) =>
+        '<label style="display:flex;gap:8px;align-items:center;font-size:13px;cursor:pointer;' + (sub.done ? 'opacity:.55;text-decoration:line-through' : '') + '">' +
+        '<input type="checkbox" data-action="toggle-subtask" data-task="' + t.id + '" data-idx="' + idx + '"' + (sub.done ? ' checked' : '') + '> ' + esc(sub.title) + '</label>').join('') + '</div>' : '') +
+      (t.due ? '<div style="margin-top:8px;font-size:12px;opacity:.75">Deadline ' + esc(t.due) + '</div>' : '') +
       '<div class="task-spacer"></div>' +
       (done ? '<span class="status-tag done">✓ Done' + (log.minutes ? ' · ' + log.minutes + ' min' : '') + (log.enjoyment ? ' · ' + '★'.repeat(log.enjoyment) : '') + '</span>'
         : skipped ? '<span class="status-tag skipped">Skipped — ' + esc(log.reason || '') + '</span>' : '') +
@@ -459,6 +465,20 @@ function renderReview() {
       '<div class="insight"><div class="ico"></div><strong>Coach verdict</strong><p>' + esc(coachMessage().them) + '</p></div>' +
       '<div class="insight"><div class="ico"></div><strong>Your data, your laptop</strong><p>Everything is stored locally and works offline.<br><br><button class="row-btn primary" data-action="export">Export backup (JSON)</button> <button class="row-btn" data-action="import">Import backup</button></p></div>' +
     '</div>' +
+    '<div class="panel white" style="margin-bottom:22px"><div class="panel-head"><h2>Weekly Report Card</h2><span class="hint">Last 7 days</span></div>' +
+    (() => {
+      const w = weeklyReport(); const f = freezeInfo();
+      return '<p style="font-size:15px;line-height:1.7">Tasks done <strong>' + w.tasksDone + '</strong> · average day <strong>' + w.avgRatio + '%</strong> · learning <strong>' + w.learningMinutes + 'm</strong> vs wasting <strong>' + w.wasteMinutes + 'm</strong> · focus <strong>' + w.focusMinutes + 'm</strong>.<br>' +
+        'Best day ' + (w.bestDay || '—') + ' · weakest ' + (w.worstDay || '—') + '.<br>' +
+        'Streak freezes available: <strong>' + f.available + '</strong> (earn 1 per 7 perfect days; used ' + f.used + ').' +
+        (f.available > 0 ? ' <button class="row-btn" data-action="use-freeze">Use freeze for yesterday</button>' : '') + '</p>';
+    })() + '</div>' +
+    '<div class="panel white" style="margin-bottom:22px"><div class="panel-head"><h2>One-Line Journal</h2><span class="hint">What did today teach you?</span></div>' +
+    '<div style="display:flex;gap:8px"><input id="journalInput" maxlength="280" placeholder="One honest line about today…" value="' + esc((state.journal || {})[todayKey()] || '') + '" style="flex:1;padding:11px 14px;border:1px solid var(--line2);border-radius:6px;background:#fff;color:inherit">' +
+    '<button class="btn-dark" data-action="save-journal">Save</button></div>' +
+    Object.entries(state.journal || {}).sort().reverse().slice(0, 7).map(([d, t]) =>
+      '<div class="list-row"><div class="list-info"><strong>' + esc(d) + '</strong><span>' + esc(t) + '</span></div></div>').join('') +
+    '</div>' +
     '<div class="panel white" style="margin-bottom:22px"><div class="panel-head"><h2>Browsing Honesty — Today</h2><span class="hint">Learning vs wasting, from your real tabs</span></div>' +
     (() => {
       const b = browsingToday();
@@ -488,7 +508,18 @@ function renderReview() {
 }
 
 /* ---------- render router ---------- */
+function normalizeState() {
+  state.journal = state.journal || {};
+  state.freezes = state.freezes || { earned: 0, used: [] };
+  state.settings = state.settings || {};
+  if (state.settings.youtubeAuto === undefined) state.settings.youtubeAuto = true;
+  state.settings.youtubeChannelId = state.settings.youtubeChannelId || 'UCG_5juIoYxYsGVEZGHpqwcg';
+  state.settings.theme = state.settings.theme || 'light';
+  state.settings.budgets = state.settings.budgets || { 'instagram.com': 20, 'youtube.com': 90 };
+  document.body.classList.toggle('dark', state.settings.theme === 'dark');
+}
 function render() {
+  normalizeState();
   $$('#nav button').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
   $('#profileSub').textContent = 'Momentum ' + momentumScore() + ' · ' + currentStreak();
   $('#bellDot').classList.toggle('off', !state.settings.notifications);
@@ -514,6 +545,7 @@ function taskFormModal(task, presetLevel) {
       ['High', 'Medium', 'Low'].map((p) => '<option' + (t.priority === p ? ' selected' : '') + '>' + p + '</option>').join('') + '</select></div>' +
     '<div class="field"><label>Points</label><input name="points" type="number" min="1" max="500" value="' + (t.points || 20) + '"></div></div>' +
     '<div class="field"><label>Deadline (optional — urgent tasks show on the desktop widget)</label><input name="due" type="date" value="' + esc(t.due || '') + '"></div>' +
+    '<div class="field"><label>Checklist steps (one per line)</label><textarea name="subtasks" rows="3" placeholder="Collect transcript\nAsk teacher for letter\nSubmit application">' + esc((t.subtasks || []).map((x) => x.title).join('\n')) + '</textarea></div>' +
     '<div class="modal-actions"><button type="button" class="btn-soft" data-action="close-modal">Cancel</button>' +
     '<button type="submit" class="btn-dark">' + (task ? 'Save changes' : '+ Add task') + '</button></div></form>'
   );
@@ -526,7 +558,9 @@ function taskFormModal(task, presetLevel) {
       category: String(fd.get('category')).trim() || 'Personal',
       priority: String(fd.get('priority')),
       points: Math.max(1, Math.min(500, parseInt(fd.get('points'), 10) || 20)),
-      due: String(fd.get('due') || '') || null
+      due: String(fd.get('due') || '') || null,
+      subtasks: String(fd.get('subtasks') || '').split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 12)
+        .map((title) => { const old = (t.subtasks || []).find((x) => x.title === title); return { title, done: !!(old && old.done) }; })
     };
     if (!data.title) return;
     if (task) Object.assign(task, data);
@@ -610,6 +644,15 @@ function settingsModal() {
     '<button class="switch' + (state.settings.activityTracking ? ' on' : '') + '" id="swActivity" aria-label="Toggle activity awareness"></button></div>' +
     '<div class="toggle-row"><div><strong>GitHub auto-detect</strong><span>Weekly GitHub task auto-completes when @' + esc(state.settings.githubUser || '') + ' pushes</span></div>' +
     '<button class="switch' + (state.settings.githubAuto ? ' on' : '') + '" id="swGithub" aria-label="Toggle GitHub auto-detect"></button></div>' +
+    '<div class="toggle-row"><div><strong>Dark theme</strong><span>Match the widget and your wallpaper</span></div>' +
+    '<button class="switch' + (state.settings.theme === 'dark' ? ' on' : '') + '" id="swTheme" aria-label="Toggle dark theme"></button></div>' +
+    '<div class="toggle-row"><div><strong>YouTube upload auto-detect</strong><span>Daily YouTube task completes when a video goes live on Du und Du today</span></div>' +
+    '<button class="switch' + (state.settings.youtubeAuto ? ' on' : '') + '" id="swYoutube" aria-label="Toggle YouTube auto-detect"></button></div>' +
+    '<div class="toggle-row"><div><strong>Screen-time budgets</strong><span>Daily minutes before Markbook warns you</span></div>' +
+    '<div style="display:flex;gap:8px;align-items:center"><label style="font-size:12px">Instagram <input id="budgetIg" type="number" min="0" max="600" style="width:64px" value="' + ((state.settings.budgets || {})['instagram.com'] || 20) + '"></label>' +
+    '<label style="font-size:12px">YouTube <input id="budgetYt" type="number" min="0" max="600" style="width:64px" value="' + ((state.settings.budgets || {})['youtube.com'] || 90) + '"></label></div></div>' +
+    '<div class="toggle-row"><div><strong>Desktop shortcut</strong><span>Add Markbook to your desktop and app menu — open it with a click, no terminal</span></div>' +
+    '<button class="row-btn" data-action="install-shortcut">Create shortcut</button></div>' +
     '<div class="toggle-row"><div><strong>Backup</strong><span>Export or import all your data as one JSON file</span></div>' +
     '<div style="display:flex;gap:8px"><button class="row-btn" data-action="export">Export</button><button class="row-btn" data-action="import">Import</button></div></div>' +
     '<div class="modal-actions"><button class="btn-soft" data-action="test-notif">Test notification</button>' +
@@ -635,6 +678,30 @@ function settingsModal() {
     toast(state.settings.githubAuto ? 'GitHub auto-detect ON.' : 'GitHub auto-detect OFF.');
     if (state.settings.githubAuto) checkGithubPush();
   });
+  const swTheme = $('#swTheme');
+  if (swTheme) swTheme.addEventListener('click', (e) => {
+    state.settings.theme = state.settings.theme === 'dark' ? 'light' : 'dark';
+    e.currentTarget.classList.toggle('on', state.settings.theme === 'dark');
+    saveState(); render();
+  });
+  const swYoutube = $('#swYoutube');
+  if (swYoutube) swYoutube.addEventListener('click', (e) => {
+    state.settings.youtubeAuto = !state.settings.youtubeAuto;
+    e.currentTarget.classList.toggle('on', state.settings.youtubeAuto);
+    saveState();
+    toast(state.settings.youtubeAuto ? 'YouTube auto-detect ON.' : 'YouTube auto-detect OFF.');
+    if (state.settings.youtubeAuto) checkYoutubeUpload();
+  });
+  const budgetWire = (id, site) => {
+    const el = $(id);
+    if (el) el.addEventListener('change', () => {
+      state.settings.budgets = state.settings.budgets || {};
+      state.settings.budgets[site] = Math.max(0, parseInt(el.value, 10) || 0);
+      saveState(); toast('Budget saved: ' + site + ' ' + state.settings.budgets[site] + ' min/day.');
+    });
+  };
+  budgetWire('#budgetIg', 'instagram.com');
+  budgetWire('#budgetYt', 'youtube.com');
   $('#swAuto').addEventListener('click', async (e) => {
     state.settings.autostart = !state.settings.autostart;
     e.currentTarget.classList.toggle('on', state.settings.autostart);
@@ -645,6 +712,46 @@ function settingsModal() {
     } else {
       toast('Autostart works in the installed desktop app.');
     }
+  });
+}
+
+
+/* ---------- YouTube upload auto-detect ---------- */
+async function checkYoutubeUpload() {
+  normalizeState();
+  if (!state.settings.youtubeAuto || !window.desktop || !window.desktop.youtubeLatest) return;
+  try {
+    const r = await window.desktop.youtubeLatest(state.settings.youtubeChannelId);
+    if (!r || !r.ok || !r.published) return;
+    const pubDate = new Date(r.published);
+    if (dkey(pubDate) !== todayKey()) return;
+    const task = state.tasks.find((t) => t.level === 'daily' && /youtube/i.test(t.title + ' ' + t.category));
+    if (task && ((logFor(task) || {}).status || 'open') === 'open') {
+      state.logs.push({ id: uid(), taskId: task.id, periodKey: periodKey('daily'), date: todayKey(),
+        status: 'done', minutes: 0, enjoyment: 0, note: 'Auto-detected upload: ' + (r.title || ''), via: 'youtube-auto', at: new Date().toISOString() });
+      saveState(); render();
+      toast('YouTube upload detected — daily task complete: ' + (r.title || 'new video'));
+    }
+  } catch (e) { /* offline is fine */ }
+}
+/* ---------- screen-time budgets ---------- */
+const budgetWarned = {};
+function checkBudgets() {
+  normalizeState();
+  const budgets = state.settings.budgets || {};
+  const today = browsingToday();
+  (today.topSites || []).forEach(({ site, minutes }) => {
+    const limit = budgets[site];
+    if (!limit) return;
+    [80, 100].forEach((pct) => {
+      const key = site + ':' + pct + ':' + todayKey();
+      if (minutes >= (limit * pct) / 100 && !budgetWarned[key]) {
+        budgetWarned[key] = true;
+        const msg = site + ': ' + minutes + ' of ' + limit + ' min budget used (' + pct + '%).';
+        toast(msg);
+        if (window.desktop && window.desktop.notify) window.desktop.notify('Screen-time budget', msg);
+      }
+    });
   });
 }
 
@@ -700,6 +807,37 @@ document.addEventListener('click', (e) => {
   else if (action === 'close-modal') closeModal();
   else if (action === 'export') exportData();
   else if (action === 'import') $('#importFile').click();
+  else if (action === 'save-journal') {
+    const input = $('#journalInput');
+    normalizeState();
+    state.journal[todayKey()] = String(input ? input.value : '').trim().slice(0, 280);
+    saveState(); render(); toast('Journal saved for today.');
+  }
+  else if (action === 'use-freeze') {
+    normalizeState();
+    const f = freezeInfo();
+    const yesterday = addDays(todayKey(), -1);
+    if (f.available <= 0) { toast('No streak freeze available yet.'); }
+    else if (f.frozenDays.includes(yesterday)) { toast('Yesterday is already frozen.'); }
+    else {
+      state.freezes.used.push(yesterday);
+      saveState(); render(); toast('Streak freeze used for ' + yesterday + '. Chain protected.');
+    }
+  }
+  else if (action === 'toggle-subtask') {
+    const task = state.tasks.find((t) => t.id === el.dataset.task);
+    if (task && task.subtasks && task.subtasks[el.dataset.idx]) {
+      task.subtasks[el.dataset.idx].done = !task.subtasks[el.dataset.idx].done;
+      saveState(); render();
+    }
+  }
+  else if (action === 'install-shortcut') {
+    if (window.desktop && window.desktop.installShortcut) {
+      window.desktop.installShortcut().then((r) => {
+        toast(r && r.ok ? 'Shortcut created. Markbook is now on your desktop and in the app menu.' : 'Could not create shortcut: ' + ((r && r.error) || 'unknown error'));
+      });
+    } else toast('Shortcuts work in the desktop app.');
+  }
   else if (action === 'test-notif') {
     if (window.desktop && window.desktop.testNotification) window.desktop.testNotification();
     else toast('Notifications work in the installed desktop app.');
@@ -824,6 +962,7 @@ function browsingToday() {
   };
 }
 function onActivityUpdate(act) {
+  setTimeout(checkBudgets, 500);
   if (!state.settings.activityTracking) { nowActivity = null; return; }
   const prev = nowActivity;
   if (prev && act && prev.category === act.category && prev.app === act.app) act.since = prev.since;
@@ -886,6 +1025,32 @@ function findTask(query) {
     || state.tasks.find((t) => (t.category || '').toLowerCase() === q)
     || null;
 }
+function freezeInfo() {
+  const perfect = (() => { let n = 0; for (let i = 0; i < 365; i++) if (dayRatio(addDays(todayKey(), -i)) >= 1) n++; return n; })();
+  const earned = Math.floor(perfect / 7);
+  const used = ((state.freezes || {}).used || []).length;
+  return { earned, used, available: Math.max(0, earned - used), frozenDays: (state.freezes || {}).used || [] };
+}
+function weeklyReport() {
+  const days = [];
+  for (let i = 6; i >= 0; i--) {
+    const key = addDays(todayKey(), -i);
+    const logs = state.logs.filter((l) => l.date === key && l.status === 'done');
+    const act = state.activity.filter((a) => a.date === key);
+    days.push({
+      date: key, done: logs.length, ratio: dayRatio(key),
+      learning: act.filter((a) => a.verdict === 'learning').reduce((n, a) => n + a.minutes, 0),
+      waste: act.filter((a) => a.verdict === 'waste').reduce((n, a) => n + a.minutes, 0),
+      focus: state.focus.filter((f) => f.date === key && f.kind === 'focus').reduce((n, f) => n + f.minutes, 0)
+    });
+  }
+  const sum = (k) => days.reduce((n, d) => n + d[k], 0);
+  const best = days.slice().sort((a, b) => b.ratio - a.ratio)[0];
+  const worst = days.slice().sort((a, b) => a.ratio - b.ratio)[0];
+  return { days, tasksDone: sum('done'), learningMinutes: sum('learning'), wasteMinutes: sum('waste'),
+    focusMinutes: sum('focus'), bestDay: best && best.date, worstDay: worst && worst.date,
+    avgRatio: Math.round((days.reduce((n, d) => n + d.ratio, 0) / 7) * 100) };
+}
 function coachSummary() {
   const since = addDays(todayKey(), -14);
   const recent = state.logs.filter((l) => l.date >= since);
@@ -909,15 +1074,40 @@ function coachSummary() {
     activityToday: activityToday(),
     mostSkippedLast14d: mostSkipped ? { title: mostSkipped[0], skips: mostSkipped[1] } : null,
     tasks: state.tasks.map((t) => ({ id: t.id, title: t.title, level: t.level, category: t.category, due: t.due || null, status: (logFor(t) || {}).status || 'open' })),
+    journalToday: (state.journal || {})[todayKey()] || '',
+    freezes: freezeInfo(),
+    weeklyReport: weeklyReport(),
     urgent: state.tasks
       .filter((t) => ((logFor(t) || {}).status || 'open') === 'open' && t.due)
       .sort((a, b) => String(a.due).localeCompare(String(b.due)))
       .slice(0, 6)
-      .map((t) => ({ title: t.title, level: t.level, category: t.category, due: t.due, status: 'open' }))
+      .map((t) => ({ title: t.title, level: t.level, category: t.category, due: t.due, status: 'open', subtasks: t.subtasks || [] }))
   };
 }
 function applyLinkAction(action, p) {
   if (action === 'summary') return coachSummary();
+  if (action === 'journal-set') {
+    normalizeState();
+    state.journal[todayKey()] = String(p.text || '').slice(0, 280);
+    saveState(); render();
+    return { ok: true, journalToday: state.journal[todayKey()] };
+  }
+  if (action === 'set-subtasks') {
+    const task = findTask(p.task);
+    if (!task) return { ok: false, error: 'task not found' };
+    task.subtasks = (p.subtasks || []).slice(0, 12).map((x) =>
+      typeof x === 'string' ? { title: x, done: false } : { title: String(x.title || ''), done: !!x.done });
+    saveState(); render();
+    return { ok: true, task: task.title, subtasks: task.subtasks, summary: coachSummary() };
+  }
+  if (action === 'complete-subtask') {
+    const task = findTask(p.task);
+    if (!task || !task.subtasks) return { ok: false, error: 'task/subtasks not found' };
+    const sub = task.subtasks.find((x) => x.title.toLowerCase().includes(String(p.step || '').toLowerCase()));
+    if (!sub) return { ok: false, error: 'step not found' };
+    sub.done = true; saveState(); render();
+    return { ok: true, task: task.title, step: sub.title, summary: coachSummary() };
+  }
   if (action === 'github-check') return checkGithubPush().then((r) => Object.assign(r, { summary: coachSummary() }));
   if (action === 'add-task') {
     const title = String(p.title || '').trim().slice(0, 80);
@@ -928,7 +1118,7 @@ function applyLinkAction(action, p) {
       category: String(p.category || 'Personal').slice(0, 30),
       priority: ['High', 'Medium', 'Low'].includes(p.priority) ? p.priority : 'Medium',
       points: Math.max(1, Math.min(500, parseInt(p.points, 10) || (level === 'daily' ? 20 : level === 'weekly' ? 40 : 100))),
-      due: p.due || null,
+      due: p.due || null, subtasks: (p.subtasks || []).map((x) => typeof x === 'string' ? { title: x, done: false } : x),
       createdAt: new Date().toISOString()
     };
     state.tasks.push(task);
@@ -990,4 +1180,6 @@ function applyLinkAction(action, p) {
   if (window.desktop && window.desktop.onActivity) window.desktop.onActivity(onActivityUpdate);
   checkGithubPush();
   setInterval(checkGithubPush, 30 * 60 * 1000);
+checkYoutubeUpload();
+setInterval(checkYoutubeUpload, 30 * 60 * 1000);
 })();

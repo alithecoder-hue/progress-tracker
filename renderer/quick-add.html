@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Quick add — Markbook</title>
+<style>
+  * { box-sizing: border-box; margin: 0; font-family: "Ubuntu", "Cantarell", system-ui, sans-serif; }
+  body { background: #242424; color: #f2f2f2; padding: 16px; }
+  h1 { font-size: 15px; font-weight: 600; margin-bottom: 10px; }
+  input, select { width: 100%; padding: 11px 12px; border-radius: 8px; border: 1px solid #4a4a4a;
+    background: #303030; color: #f2f2f2; font: inherit; margin-bottom: 10px; }
+  .row { display: flex; gap: 8px; }
+  button { flex: 1; padding: 11px; border-radius: 8px; border: 0; font: inherit; font-weight: 600; cursor: pointer; }
+  .add { background: #e95420; color: #fff; }
+  .cancel { background: #3a3a3a; color: #f2f2f2; }
+  .hint { font-size: 11.5px; opacity: .6; margin-top: 10px; }
+</style>
+</head>
+<body>
+<h1>Add a task</h1>
+<input id="title" placeholder="e.g. German 20 min" maxlength="80" autofocus>
+<div class="row">
+  <select id="level"><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select>
+  <input id="due" type="date" title="Deadline (optional)">
+</div>
+<div class="row">
+  <button class="cancel" id="cancel">Cancel</button>
+  <button class="add" id="add">Add task</button>
+</div>
+<p class="hint">Enter to add · Esc to close · Ctrl+Alt+M opens this anywhere</p>
+<script>
+  const $ = (s) => document.querySelector(s);
+  async function submit() {
+    const title = $('#title').value.trim();
+    if (!title) return;
+    if (window.desktop && window.desktop.quickAddSubmit) {
+      await window.desktop.quickAddSubmit({ title, level: $('#level').value, due: $('#due').value || null });
+    }
+  }
+  $('#add').addEventListener('click', submit);
+  $('#cancel').addEventListener('click', () => window.close());
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') submit();
+    if (e.key === 'Escape') window.close();
+  });
+</script>
+</body>
+</html>

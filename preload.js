@@ -17,10 +17,15 @@ contextBridge.exposeInMainWorld('desktop', {
   widgetPrefs: (prefs) => ipcRenderer.invoke('big-widget:prefs', prefs),
   widgetHide: () => ipcRenderer.invoke('big-widget:hide'),
   toggleBigWidget: () => ipcRenderer.invoke('big-widget:toggle'),
+  installShortcut: () => ipcRenderer.invoke('app:install-shortcut'),
+  notify: (title, body) => ipcRenderer.invoke('app:notify', title, body),
+  youtubeLatest: (channelId) => ipcRenderer.invoke('app:youtube-latest', channelId),
+  quickAddSubmit: (payload) => ipcRenderer.invoke('app:quick-add-submit', payload),
   bigWidgetVisible: () => ipcRenderer.invoke('big-widget:visible'),
   widgetWallpaper: () => ipcRenderer.invoke('big-widget:wallpaper'),
   widgetPosition: (corner) => ipcRenderer.invoke('big-widget:position', corner),
   widgetFit: (height) => ipcRenderer.invoke('big-widget:fit', height),
+  widgetJournal: (text) => ipcRenderer.invoke('big-widget:journal', text),
   onActivity: (handler) => ipcRenderer.on('activity:update', (_e, act) => handler(act)),
   // Muse link: main forwards coach actions (complete/skip/add/summary) here;
   // the renderer applies them to its state and replies with the result.

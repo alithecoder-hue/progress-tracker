@@ -52,3 +52,17 @@ Electron (main process in `main.js`, context-isolated preload bridge in `preload
 ## License
 
 MIT
+
+## Markbook 1.7 additions
+
+- **Click to open**: Settings → Create shortcut puts Markbook on the desktop and in the app menu (or run `./install-shortcut.sh`). Clicking again focuses the running app.
+- **Deadline checklists**: every task can carry steps; the widget shows step progress and the next step.
+- **YouTube auto-detect**: daily YouTube task completes when a video goes live on the configured channel today.
+- **Weekly report card** in Review, plus a Sunday coach report.
+- **Screen-time budgets** per site with 80%/100% warnings (Settings).
+- **Global quick-add**: Ctrl+Alt+M anywhere (where the desktop allows global shortcuts).
+- **Streak freeze**: earn one per 7 perfect days, spend it to protect a missed day.
+- **One-line journal** on the widget and in Review.
+- **Daily local backup** to `~/Markbook-backups/` (last 14 kept).
+- **German word of the day** on the widget.
+- **Dark theme** for the main app (Settings).

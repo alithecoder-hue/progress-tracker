@@ -1,8 +1,9 @@
-const { app, BrowserWindow, ipcMain, Notification, Tray, Menu, nativeImage, shell, screen, nativeTheme } = require('electron');
+const { app, BrowserWindow, ipcMain, Notification, Tray, Menu, nativeImage, shell, screen, nativeTheme, globalShortcut } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const http = require('http');
+const https = require('https');
 // Display name is Markbook; keep the original data folder so history is preserved.
 try { app.setPath('userData', path.join(os.homedir(), '.config', 'progress-tracker')); } catch (e) {}
 
@@ -110,13 +111,15 @@ function setAutostart(enabled) {
   try {
     if (enabled) {
       fs.mkdirSync(path.dirname(file), { recursive: true });
-      const exe = process.env.APPIMAGE || process.execPath;
+      const exe = process.env.APPIMAGE
+        ? '"' + process.env.APPIMAGE + '"'
+        : '"' + path.join(__dirname, 'node_modules', '.bin', 'electron') + '" "' + __dirname + '" --no-sandbox';
       const content = [
         '[Desktop Entry]',
         'Type=Application',
         'Name=Markbook',
         'Comment=Ali personal progress tracker',
-        `Exec="${exe}"`,
+        `Exec=${exe}`,
         'Terminal=false',
         'X-GNOME-Autostart-enabled=true',
         ''
@@ -212,6 +215,96 @@ function openBigWidget() {
   bigWidgetWin.on('closed', () => { bigWidgetWin = null; });
   return true;
 }
+ipcMain.handle('app:notify', (_e, title, body) => {
+  if (Notification.isSupported()) new Notification({ title: String(title || 'Markbook'), body: String(body || ''), icon: path.join(__dirname, 'build', 'icon.png') }).show();
+  return true;
+});
+ipcMain.handle('app:youtube-latest', (_e, channelId) => new Promise((resolve) => {
+  const id = String(channelId || '').replace(/[^A-Za-z0-9_-]/g, '');
+  if (!id) return resolve({ ok: false, error: 'no channel id' });
+  const req = https.get('https://www.youtube.com/feeds/videos.xml?channel_id=' + id, { headers: { 'User-Agent': 'Markbook/1.7' } }, (res) => {
+    let data = '';
+    res.on('data', (c) => { data += c; if (data.length > 200000) req.destroy(); });
+    res.on('end', () => {
+      const entry = data.split('<entry>')[1] || '';
+      const title = (entry.match(/<title>([^<]*)<\/title>/) || [])[1] || '';
+      const published = (entry.match(/<published>([^<]*)<\/published>/) || [])[1] || '';
+      const videoId = (entry.match(/<yt:videoId>([^<]*)<\/yt:videoId>/) || [])[1] || '';
+      resolve({ ok: !!published, title, published, videoId });
+    });
+  });
+  req.on('error', (e) => resolve({ ok: false, error: e.message }));
+  req.setTimeout(10000, () => { req.destroy(); resolve({ ok: false, error: 'timeout' }); });
+}));
+let quickAddWin = null;
+function openQuickAdd() {
+  if (quickAddWin && !quickAddWin.isDestroyed()) { quickAddWin.show(); quickAddWin.focus(); return; }
+  quickAddWin = new BrowserWindow({
+    width: 420, height: 300, frame: false, alwaysOnTop: true, resizable: false,
+    title: 'Quick add — Markbook', autoHideMenuBar: true,
+    icon: path.join(__dirname, 'build', 'icon.png'),
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
+  });
+  quickAddWin.loadFile(path.join(__dirname, 'renderer', 'quick-add.html'));
+  quickAddWin.on('closed', () => { quickAddWin = null; });
+}
+ipcMain.handle('app:quick-add-submit', async (_e, payload) => {
+  const r = await askRenderer('add-task', payload || {});
+  if (quickAddWin && !quickAddWin.isDestroyed()) quickAddWin.close();
+  if (Notification.isSupported()) new Notification({ title: 'Markbook', body: 'Task added: ' + ((payload || {}).title || ''), icon: path.join(__dirname, 'build', 'icon.png') }).show();
+  return r;
+});
+function dailyLocalBackup() {
+  try {
+    const src = path.join(app.getPath('userData'), 'progress-tracker-data.json');
+    if (!fs.existsSync(src)) return;
+    const dir = path.join(os.homedir(), 'Markbook-backups');
+    fs.mkdirSync(dir, { recursive: true });
+    const stamp = new Date().toISOString().slice(0, 10);
+    fs.copyFileSync(src, path.join(dir, 'markbook-' + stamp + '.json'));
+    const files = fs.readdirSync(dir).filter((f) => f.startsWith('markbook-')).sort();
+    while (files.length > 14) fs.unlinkSync(path.join(dir, files.shift()));
+  } catch (e) { /* backup is best-effort */ }
+}
+ipcMain.handle('app:install-shortcut', async () => {
+  try {
+    const home = os.homedir();
+    const appDir = __dirname;
+    const electronBin = path.join(appDir, 'node_modules', '.bin', 'electron');
+    const iconSrc = path.join(appDir, 'build', 'icon.png');
+    const iconDir = path.join(home, '.local', 'share', 'icons');
+    const iconDest = path.join(iconDir, 'markbook.png');
+    fs.mkdirSync(iconDir, { recursive: true });
+    if (fs.existsSync(iconSrc)) fs.copyFileSync(iconSrc, iconDest);
+    const entry = [
+      '[Desktop Entry]',
+      'Type=Application',
+      'Name=Markbook',
+      'Comment=Daily record, urgent deadlines and honest browsing track',
+      'Exec="' + electronBin + '" "' + appDir + '" --no-sandbox',
+      'Icon=' + iconDest,
+      'Terminal=false',
+      'Categories=Utility;Office;',
+      'StartupWMClass=Markbook',
+      ''
+    ].join('\n');
+    const appsDir = path.join(home, '.local', 'share', 'applications');
+    fs.mkdirSync(appsDir, { recursive: true });
+    const menuFile = path.join(appsDir, 'markbook.desktop');
+    fs.writeFileSync(menuFile, entry, { mode: 0o755 });
+    const desktopDir = path.join(home, 'Desktop');
+    let desktopFile = null;
+    if (fs.existsSync(desktopDir)) {
+      desktopFile = path.join(desktopDir, 'Markbook.desktop');
+      fs.writeFileSync(desktopFile, entry, { mode: 0o755 });
+      await run('gio', ['set', desktopFile, 'metadata::trusted', 'true']);
+    }
+    await run('update-desktop-database', [appsDir]);
+    return { ok: true, menuFile, desktopFile };
+  } catch (e) {
+    return { ok: false, error: String(e && e.message || e) };
+  }
+});
 ipcMain.handle('big-widget:open', () => openBigWidget());
 ipcMain.handle('big-widget:hide', () => { if (bigWidgetWin && !bigWidgetWin.isDestroyed()) bigWidgetWin.hide(); return true; });
 ipcMain.handle('big-widget:toggle', () => {
@@ -227,6 +320,7 @@ ipcMain.handle('big-widget:toggle', () => {
 });
 ipcMain.handle('big-widget:visible', () => !!(bigWidgetWin && !bigWidgetWin.isDestroyed() && bigWidgetWin.isVisible()));
 ipcMain.handle('big-widget:summary', () => askRenderer('summary', {}));
+ipcMain.handle('big-widget:journal', (_e, text) => askRenderer('journal-set', { text }));
 ipcMain.handle('big-widget:complete', (_e, title) => askRenderer('complete', { task: title, via: 'big-widget' }));
 ipcMain.handle('big-widget:size', (_e, size) => {
   const dims = WIDGET_SIZES[size];
@@ -481,7 +575,7 @@ function linkHandler(req, res) {
   }
   const actionRoutes = {
     '/api/complete': 'complete', '/api/skip': 'skip', '/api/undo': 'undo',
-    '/api/tasks': 'add-task', '/api/focus': 'focus', '/api/github-check': 'github-check'
+    '/api/tasks': 'add-task', '/api/journal': 'journal-set', '/api/subtasks': 'set-subtasks', '/api/complete-subtask': 'complete-subtask', '/api/focus': 'focus', '/api/github-check': 'github-check'
   };
   if (req.method === 'POST' && actionRoutes[url]) {
     let raw = '';
@@ -557,6 +651,15 @@ function startLinkServer() {
   }
 }
 
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (win) { win.show(); win.focus(); }
+    if (bigWidgetWin && !bigWidgetWin.isDestroyed()) bigWidgetWin.show();
+  });
+}
 app.whenReady().then(() => {
   createWindow();
   createTray();
@@ -564,6 +667,10 @@ app.whenReady().then(() => {
   pollActivity();
   setInterval(pollActivity, 15000);
   if ((loadWidgetState().prefs || {}).autoOpen !== false && !loadWidgetState().hidden) openBigWidget();
+  try { globalShortcut.register('Control+Alt+M', openQuickAdd); } catch (e) { /* Wayland may refuse */ }
+  dailyLocalBackup();
+  setTimeout(dailyLocalBackup, 60 * 1000);
+  setInterval(dailyLocalBackup, 6 * 60 * 60 * 1000);
   reminderTimer = setInterval(maybeRemind, 30 * 60 * 1000);
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -612,3 +719,5 @@ ipcMain.handle('notify:test', () => {
   }
   return false;
 });
+
+app.on('will-quit', () => { try { globalShortcut.unregisterAll(); } catch (e) {} });
