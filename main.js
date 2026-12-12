@@ -1617,6 +1617,40 @@ app.whenReady().then(() => {
   startLinkServer();
   pollActivity();
   setInterval(pollActivity, 15000);
+  // Always-on: autostart at login + tray background tracking
+  try { setAutostart(true); } catch (e) {}
+  // Track ALL Chrome profiles via their History files (extension covers one profile)
+  const seenHistory = new Set();
+  const pollChromeProfiles = async () => {
+    try {
+      const base = path.join(os.homedir(), '.config', 'google-chrome');
+      const profiles = fs.readdirSync(base).filter((d) => d === 'Default' || d.startsWith('Profile '));
+      for (const profile of profiles) {
+        const hist = path.join(base, profile, 'History');
+        if (!fs.existsSync(hist)) continue;
+        const tmp = path.join(os.tmpdir(), 'markbook-hist-' + profile.replace(/\s/g, '_') + '.db');
+        try { fs.copyFileSync(hist, tmp); } catch (e) { continue; }
+        const out = await run('sqlite3', [tmp,
+          "SELECT url, title, last_visit_time FROM urls ORDER BY last_visit_time DESC LIMIT 5;"]);
+        if (!out) continue;
+        out.split('\n').forEach((line) => {
+          const parts = line.split('|');
+          if (parts.length < 2) return;
+          const url = parts[0], title = parts[1];
+          const key = profile + '|' + url;
+          if (seenHistory.has(key)) return;
+          seenHistory.add(key);
+          let site = '';
+          try { site = new URL(url).hostname.replace(/^www\./, ''); } catch (e) {}
+          const cls = classifyActivity('Chrome', title, url);
+          noteScreen({ app: 'Chrome (' + profile + ')', title, site, url,
+            category: cls.category, verdict: cls.verdict, idleSeconds: 0 });
+        });
+      }
+    } catch (e) {}
+  };
+  pollChromeProfiles();
+  setInterval(pollChromeProfiles, 60000);
   // Frequent reminder notifications instead of widget (Ali, 12 Dec)
   const remind = async () => {
     try {
