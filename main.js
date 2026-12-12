@@ -451,6 +451,11 @@ ipcMain.handle('home:action', (_e, action) => {
   else if (action === 'kitchen') { petGoTo('kitchen', true); launch('gnome-terminal'); }
   else if (action === 'living') { petGoTo('living', true); shell.openExternal('https://www.youtube.com/results?search_query=lofi+beats'); }
   else if (action === 'bedroom') { petGoTo('bedroom', true); }
+  else if (action === 'app-chrome') launch('google-chrome');
+  else if (action === 'app-code') launch('code');
+  else if (action === 'app-files') launch('nautilus', [app.getPath('home')]);
+  else if (action === 'app-terminal') launch('gnome-terminal');
+  else if (action === 'app-music') shell.openExternal('https://www.youtube.com/results?search_query=lofi+beats');
   else if (action === 'door') { petGoTo('door', true); launch('nautilus', [app.getPath('home')]); }
   return { ok: true };
 });
