@@ -124,6 +124,14 @@ async function loadState() {
   if (!Array.isArray(state.logs)) state.logs = [];
   if (!Array.isArray(state.focus)) state.focus = [];
 }
+function normalizeState() {
+  (state.tasks || []).forEach((t) => {
+    if (!t.category) t.category = 'Personal';
+    if (!t.priority) t.priority = 'Medium';
+    if (!t.points) t.points = 10;
+    if (!t.level) t.level = 'daily';
+  });
+}
 function saveState() {
   const json = JSON.stringify(state);
   try { localStorage.setItem('progress-tracker-v1', json); } catch (e) { /* ignore */ }
@@ -321,8 +329,8 @@ function renderDashboard() {
     return '<article class="task-card ' + COLORS[i % COLORS.length] + (done ? ' done' : '') + '">' +
       '<span class="priority-chip ' + t.priority.toLowerCase() + '">' + esc(t.priority) + ' Priority</span>' +
       '<h3 class="task-title">' + esc(t.title) + '</h3>' +
-      '<div class="task-cat">' + esc(t.category) + ' · ' + (t.points || 10) + ' pts</div>' +
-      '<div class="task-avatars"><span style="background:' + catColor(t.category) + '">' + esc(t.category.slice(0, 1)) + '</span><span style="background:#1c1a16">A</span></div>' +
+      '<div class="task-cat">' + esc(t.category || 'Personal') + ' · ' + (t.points || 10) + ' pts</div>' +
+      '<div class="task-avatars"><span style="background:' + catColor(t.category) + '">' + esc(String(t.category || 'P').slice(0, 1)) + '</span><span style="background:#1c1a16">A</span></div>' +
       ((t.subtasks || []).length ? '<div style="margin-top:10px;display:grid;gap:5px">' + t.subtasks.map((sub, idx) =>
         '<label style="display:flex;gap:8px;align-items:center;font-size:13px;cursor:pointer;' + (sub.done ? 'opacity:.55;text-decoration:line-through' : '') + '">' +
         '<input type="checkbox" data-action="toggle-subtask" data-task="' + t.id + '" data-idx="' + idx + '"' + (sub.done ? ' checked' : '') + '> ' + esc(sub.title) + '</label>').join('') + '</div>' : '') +
@@ -352,7 +360,7 @@ function renderDashboard() {
     '</section>' +
     '<section class="dash-bottom">' +
       '<div class="panel"><div class="panel-head"><h2>Rank Performance</h2><button class="see-all" data-action="goto" data-view="review">See All</button></div>' +
-        (ranks.length ? ranks.map((r) => '<div class="rank-row"><div class="rank-avatar" style="background:' + catColor(r.category) + '">' + esc(r.category.slice(0, 1)) + '</div>' +
+        (ranks.length ? ranks.map((r) => '<div class="rank-row"><div class="rank-avatar" style="background:' + catColor(r.category) + '">' + esc(String(r.category || 'P').slice(0, 1)) + '</div>' +
           '<div class="rank-info"><strong>' + esc(r.category) + '</strong><span>' + r.done + ' completed · ' + r.tasks + ' task' + (r.tasks === 1 ? '' : 's') + '</span>' +
           '<div class="rank-bar"><i style="width:' + Math.round((Math.max(r.points, r.potential * 0.25) / maxRank) * 100) + '%;background:' + catColor(r.category) + '"></i></div></div>' +
           '<div class="rank-points">' + r.points + ' Point</div></div>').join('')
@@ -397,7 +405,7 @@ function renderList(level) {
     const meta = done
       ? '<span class="log-note">✓ Done ' + esc(log.timeOfDay || '') + (log.minutes ? ' · ' + log.minutes + ' min' : '') + (log.enjoyment ? ' · ' + '★'.repeat(log.enjoyment) : '') + (log.note ? ' · “' + esc(log.note) + '”' : '') + '</span>'
       : skipped ? '<span>Skipped — ' + esc(log.reason || 'no reason') + '</span>'
-      : '<span>' + esc(t.category) + ' · ' + esc(t.priority) + ' priority · ' + (t.points || 10) + ' pts</span>';
+      : '<span>' + esc(t.category || 'Personal') + ' · ' + esc(t.priority) + ' priority · ' + (t.points || 10) + ' pts</span>';
     return '<div class="list-row">' +
       '<button class="check' + (done ? ' on' : skipped ? ' skipped' : '') + '" data-action="' + (log ? 'undo' : 'complete') + '" data-id="' + t.id + '" title="' + (log ? 'Undo' : 'Complete') + '">' +
       (skipped ? '–' : '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg>') + '</button>' +
@@ -567,6 +575,7 @@ function normalizeState() {
 }
 function render() {
   normalizeState();
+  normalizeState();
   $$('#nav button').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
   $('#profileSub').textContent = 'Momentum ' + momentumScore() + ' · ' + currentStreak();
   $('#bellDot').classList.toggle('off', !state.settings.notifications);
@@ -602,7 +611,7 @@ function taskFormModal(task, presetLevel) {
     '<div class="field"><label>Task title</label><input name="title" required maxlength="80" placeholder="e.g. German 20 min" value="' + esc(t.title) + '"></div>' +
     '<div class="field-row"><div class="field"><label>Level</label><select name="level">' +
       ['daily', 'weekly', 'monthly'].map((l) => '<option value="' + l + '"' + (t.level === l ? ' selected' : '') + '>' + l[0].toUpperCase() + l.slice(1) + '</option>').join('') + '</select></div>' +
-    '<div class="field"><label>Category</label><input name="category" list="catList" maxlength="30" value="' + esc(t.category) + '"><datalist id="catList">' + cats.map((c) => '<option value="' + esc(c) + '">').join('') + '</datalist></div></div>' +
+    '<div class="field"><label>Category</label><input name="category" list="catList" maxlength="30" value="' + esc(t.category || 'Personal') + '"><datalist id="catList">' + cats.map((c) => '<option value="' + esc(c) + '">').join('') + '</datalist></div></div>' +
     '<div class="field-row"><div class="field"><label>Priority</label><select name="priority">' +
       ['High', 'Medium', 'Low'].map((p) => '<option' + (t.priority === p ? ' selected' : '') + '>' + p + '</option>').join('') + '</select></div>' +
     '<div class="field"><label>Points</label><input name="points" type="number" min="1" max="500" value="' + (t.points || 20) + '"></div></div>' +
