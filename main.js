@@ -1440,7 +1440,7 @@ function linkHandler(req, res) {
   }
   const actionRoutes = {
     '/api/complete': 'complete', '/api/skip': 'skip', '/api/undo': 'undo',
-    '/api/tasks': 'add-task', '/api/journal': 'journal-set', '/api/subtasks': 'set-subtasks', '/api/complete-subtask': 'complete-subtask', '/api/focus': 'focus', '/api/github-check': 'github-check'
+    '/api/tasks': 'add-task', '/api/fix-yearly': 'fix-yearly', '/api/journal': 'journal-set', '/api/subtasks': 'set-subtasks', '/api/complete-subtask': 'complete-subtask', '/api/focus': 'focus', '/api/github-check': 'github-check'
   };
   if (req.method === 'POST' && actionRoutes[url]) {
     let raw = '';
@@ -1561,7 +1561,7 @@ app.whenReady().then(() => {
         saveWidgetState(st);
       }
     } catch (e) {}
-    openBigWidget(); // professional widget is the interface; avatar removed at Ali's request
+    // widget removed at Ali's request: app window only
     setInterval(lowerWidget, 4000);
     setInterval(petRoutines, 60000); petRoutines();
     setInterval(() => { const r = petRoomByContext(); if (r !== petRoom) petGoTo(r, true); }, 5 * 60 * 1000);
@@ -1592,10 +1592,7 @@ app.whenReady().then(() => {
         return;
       }
       let out = { ok: true };
-      if (route === '/toggle') {
-        if (bigWidgetWin && bigWidgetWin.isVisible()) { bigWidgetWin.hide(); out = { ok: true, visible: false }; }
-        else { openBigWidget(); if (bigWidgetWin) { bigWidgetWin.show(); lowerWidget(); } out = { ok: true, visible: true }; }
-      } else if (route === '/show') { openBigWidget(); if (bigWidgetWin) { bigWidgetWin.show(); lowerWidget(); } out = { ok: true, visible: true }; }
+      if (route === '/toggle' || route === '/show') { out = { ok: true, visible: false }; }
       else if (route === '/diag') { out = { ok: true, version: app.getVersion(), lastVoice, voiceModelMB: (() => { try { return Math.round(fs.statSync(voiceModelPath()).size / 1048576); } catch (e) { return 0; } })() }; }
       else if (route === '/arrange-icons') { petArrangeIcons(); out = { ok: true }; }
       else if (route.startsWith('/pet-room-')) { petGoTo(route.replace('/pet-room-', ''), true); out = { ok: true }; }

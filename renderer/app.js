@@ -1231,6 +1231,13 @@ function applyLinkAction(action, p) {
     return { ok: true, task: task.title, step: sub.title, summary: coachSummary() };
   }
   if (action === 'github-check') return checkGithubPush().then((r) => Object.assign(r, { summary: coachSummary() }));
+  if (action === 'fix-yearly') {
+    const titles = p.titles || [];
+    let fixed = 0;
+    state.tasks.forEach((t) => { if (titles.includes(t.title)) { t.level = 'yearly'; fixed++; } });
+    saveState(); render();
+    return { ok: true, fixed };
+  }
   if (action === 'add-task') {
     const title = String(p.title || '').trim().slice(0, 90);
     if (!title) return { ok: false, error: 'title required' };
@@ -1238,7 +1245,7 @@ function applyLinkAction(action, p) {
       const existing = state.tasks.find((t) => t.link === p.link);
       if (existing) return { ok: true, created: false, task: existing.title };
     }
-    const level = ['daily', 'weekly', 'monthly'].includes(p.level) ? p.level : 'daily';
+    const level = ['daily', 'weekly', 'monthly', 'yearly'].includes(p.level) ? p.level : 'daily';
     const task = {
       id: uid(), title, level,
       category: String(p.category || 'Personal').slice(0, 30),
