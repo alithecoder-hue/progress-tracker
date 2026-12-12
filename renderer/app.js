@@ -309,7 +309,10 @@ function renderDashboard() {
   const maxBar = Math.max(45, ...weekData.map((x) => Math.max(x.focus, x.brk)));
   const barH = (v) => Math.max(12, Math.round((v / maxBar) * 150));
 
-  const cards = daily.length ? daily.map((t, i) => {
+  const dashDaily = daily.filter((t) => { const l = logFor(t); return !l || (l.status !== 'done' && l.status !== 'skipped'); })
+    .concat(daily.filter((t) => { const l = logFor(t); return l && (l.status === 'done' || l.status === 'skipped'); }))
+    .slice(0, 6);
+  const cards = dashDaily.length ? dashDaily.map((t, i) => {
     const log = logFor(t);
     const done = log && log.status === 'done';
     const skipped = log && log.status === 'skipped';
@@ -337,7 +340,7 @@ function renderDashboard() {
   $('#main').innerHTML =
     subhead("Ali's Markbook", 'Personal tracker · ' + periodLabel('daily')) + nowCardHTML() +
     '<section class="dash-top">' +
-      '<div class="panel white"><div class="panel-head"><h2>Today Task</h2><button class="see-all" data-action="goto" data-view="daily">See All</button></div>' +
+      '<div class="panel white"><div class="panel-head"><h2>Today Task</h2><button class="see-all" data-action="goto" data-view="daily">See All (' + daily.length + ')</button></div>' +
       '<div class="today-cards' + (daily.length > 3 ? ' many' : '') + '">' + cards + '</div></div>' +
       '<div class="panel"><div class="panel-head"><h2>Progress</h2><span class="hint">Momentum ' + momentumScore() + '/100</span></div>' +
       '<div class="rings-wrap"><div class="ring-legend">' +
@@ -374,8 +377,7 @@ function renderDashboard() {
         '<div class="timer-actions"><button class="start" data-action="timer-toggle" id="timerToggle">' + (timer.running ? '⏸ Pause' : 'Start Focus') + '</button>' +
         '<button class="reset" data-action="timer-reset">Reset</button></div>' +
         '<p class="timer-note">Finished sessions auto-log focus + break minutes to Tracker Detail.</p>' +
-        '<div style="display:flex;gap:8px;margin-top:8px"><button class="btn-soft" style="flex:1" data-action="open-widget">Mini widget</button>' +
-        '<button class="btn-soft" style="flex:1" data-action="open-big-widget">Show / hide widget</button>' +
+        '<div style="display:flex;gap:8px;margin-top:8px">' +
         '<button class="btn-soft" style="flex:1" data-action="voice">Talk to Markbook</button></div></div>' +
       '</div>' +
     '</section>' +
