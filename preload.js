@@ -42,6 +42,7 @@ contextBridge.exposeInMainWorld('desktop', {
   widgetFit: (height) => ipcRenderer.invoke('big-widget:fit', height),
   widgetJournal: (text) => ipcRenderer.invoke('big-widget:journal', text),
   onActivity: (handler) => ipcRenderer.on('activity:update', (_e, act) => handler(act)),
+  screenJournal: () => ipcRenderer.invoke('screen:journal'),
   // Muse link: main forwards coach actions (complete/skip/add/summary) here;
   // the renderer applies them to its state and replies with the result.
   onLinkAction: (handler) => {

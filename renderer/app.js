@@ -522,6 +522,7 @@ function renderReview() {
     Object.entries(state.journal || {}).sort().reverse().slice(0, 7).map(([d, t]) =>
       '<div class="list-row"><div class="list-info"><strong>' + esc(d) + '</strong><span>' + esc(t) + '</span></div></div>').join('') +
     '</div>' +
+    '<div class="panel white" style="margin-bottom:22px"><div class="panel-head"><h2>Daily Activity Map — Today</h2><span class="hint">Every screen change, coloured by activity</span></div><div id="activityMap">Reading screen journal…</div></div>' +
     '<div class="panel white" style="margin-bottom:22px"><div class="panel-head"><h2>Browsing Honesty — Today</h2><span class="hint">Learning vs wasting, from your real tabs</span></div>' +
     (() => {
       const b = browsingToday();
@@ -568,7 +569,7 @@ function render() {
   $('#bellDot').classList.toggle('off', !state.settings.notifications);
   if (view === 'dashboard') renderDashboard();
   else if (view === 'year') renderYear();
-  else if (view === 'review') renderReview();
+  else if (view === 'review') { renderReview(); fillActivityMap(); }
   else renderList(view);
   pushReminderState();
 }
@@ -1299,3 +1300,33 @@ function applyLinkAction(action, p) {
 checkYoutubeUpload();
 setInterval(checkYoutubeUpload, 30 * 60 * 1000);
 })();
+
+const ACT_COLORS = { Coding: '#2563eb', German: '#d97706', Chess: '#7c3aed', YouTube: '#dc2626',
+  Study: '#059669', 'AI Study': '#0891b2', Social: '#db2777', Idle: '#d8d2c2', Browsing: '#64748b', Other: '#a8a29e' };
+async function fillActivityMap() {
+  const el = document.getElementById('activityMap');
+  if (!el || !window.desktop || !window.desktop.screenJournal) return;
+  const entries = await window.desktop.screenJournal();
+  if (!entries.length) { el.innerHTML = '<p style="font-size:14px;opacity:.75">No screen activity noted yet today. Keep Markbook running and your day will paint itself here.</p>'; return; }
+  const totals = {};
+  let blocks = '';
+  entries.forEach((e, i) => {
+    const start = new Date(e.at);
+    const end = i + 1 < entries.length ? new Date(entries[i + 1].at) : new Date();
+    const mins = Math.max(0, (end - start) / 60000);
+    totals[e.category] = (totals[e.category] || 0) + mins;
+    const left = ((start.getHours() * 60 + start.getMinutes()) / 1440) * 100;
+    const width = Math.max(.25, (mins / 1440) * 100);
+    const color = ACT_COLORS[e.category] || ACT_COLORS.Other;
+    blocks += '<div title="' + esc(e.time + ' · ' + e.app + ' · ' + (e.title || e.category)) + '" style="position:absolute;left:' + left + '%;width:' + width + '%;top:0;bottom:0;background:' + color + ';border-radius:2px"></div>';
+  });
+  const hours = [0, 3, 6, 9, 12, 15, 18, 21, 24].map((h) =>
+    '<span style="position:absolute;left:' + (h / 24 * 100) + '%;transform:translateX(-50%);font-size:11px;opacity:.65">' + String(h).padStart(2, '0') + ':00</span>').join('');
+  const legend = Object.entries(totals).sort((a, b) => b[1] - a[1]).map(([cat, mins]) =>
+    '<span style="display:inline-flex;align-items:center;gap:6px;margin:0 14px 6px 0;font-size:13px"><span style="width:12px;height:12px;border-radius:3px;background:' + (ACT_COLORS[cat] || ACT_COLORS.Other) + '"></span>' + esc(cat) + ' <strong>' + Math.round(mins) + 'm</strong></span>').join('');
+  el.innerHTML =
+    '<div style="position:relative;height:44px;background:#efe9da;border-radius:8px;overflow:hidden;margin-bottom:6px">' + blocks + '</div>' +
+    '<div style="position:relative;height:18px;margin-bottom:12px">' + hours + '</div>' +
+    '<div>' + legend + '</div>' +
+    '<p style="font-size:13px;opacity:.75;margin-top:6px">Hover any block to see exactly what was on screen. ' + entries.length + ' screen changes noted today.</p>';
+}

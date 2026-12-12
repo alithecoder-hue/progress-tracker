@@ -1208,6 +1208,7 @@ function noteScreen(act) {
     fs.writeFileSync(screenJournalFile(), JSON.stringify(entries));
   } catch (e) {}
 }
+ipcMain.handle('screen:journal', () => readScreenJournal(2000));
 function readScreenJournal(limit) {
   try {
     const entries = JSON.parse(fs.readFileSync(screenJournalFile(), 'utf8'));
