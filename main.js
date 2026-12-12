@@ -1549,6 +1549,7 @@ app.whenReady().then(() => {
   setTimeout(dailyLocalBackup, 60 * 1000);
   setInterval(dailyLocalBackup, 6 * 60 * 60 * 1000);
   reminderTimer = setInterval(maybeRemind, 30 * 60 * 1000);
+  setInterval(() => { if (widgetProcessAlive()) ensureWidgetProcess(); }, 60000); // auto-update pet after pulls
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
     else if (win) win.show();
