@@ -1506,7 +1506,7 @@ app.whenReady().then(() => {
   } catch (e) {}
   if (WIDGET_ONLY) {
     try { fs.writeFileSync(path.join(app.getPath('userData'), 'widget.pid'), String(process.pid)); } catch (e) {}
-    openAvatar(); // widget retired at Ali's request: pet is the interface now
+    openBigWidget(); // professional widget is the interface; avatar removed at Ali's request
     setInterval(lowerWidget, 4000);
     setInterval(petRoutines, 60000); petRoutines();
     setInterval(() => { const r = petRoomByContext(); if (r !== petRoom) petGoTo(r, true); }, 5 * 60 * 1000);
@@ -1537,7 +1537,10 @@ app.whenReady().then(() => {
         return;
       }
       let out = { ok: true };
-      if (route === '/toggle' || route === '/show') { openAvatar(); out = { ok: true, visible: true }; }
+      if (route === '/toggle') {
+        if (bigWidgetWin && bigWidgetWin.isVisible()) { bigWidgetWin.hide(); out = { ok: true, visible: false }; }
+        else { openBigWidget(); if (bigWidgetWin) { bigWidgetWin.show(); lowerWidget(); } out = { ok: true, visible: true }; }
+      } else if (route === '/show') { openBigWidget(); if (bigWidgetWin) { bigWidgetWin.show(); lowerWidget(); } out = { ok: true, visible: true }; }
       else if (route === '/diag') { out = { ok: true, version: app.getVersion(), lastVoice, voiceModelMB: (() => { try { return Math.round(fs.statSync(voiceModelPath()).size / 1048576); } catch (e) { return 0; } })() }; }
       else if (route === '/arrange-icons') { petArrangeIcons(); out = { ok: true }; }
       else if (route.startsWith('/pet-room-')) { petGoTo(route.replace('/pet-room-', ''), true); out = { ok: true }; }
@@ -1547,7 +1550,7 @@ app.whenReady().then(() => {
       else if (route === '/pet-trick-jump') { try { avatarWin.webContents.send('pet:trick', 'jump'); } catch (e) {} out = { ok: true }; }
       else if (route === '/pet-bigger') { setPetSize((loadWidgetState().petScale || 1) + 0.3); out = { ok: true }; }
       else if (route === '/pet-smaller') { setPetSize((loadWidgetState().petScale || 1) - 0.3); out = { ok: true }; }
-      else if (route === '/avatar-show') { openAvatar(); out = { ok: true, visible: true }; }
+      else if (route === '/avatar-show') { out = { ok: true, visible: false }; }
       else if (route === '/avatar-hide') { if (avatarWin && !avatarWin.isDestroyed()) avatarWin.hide(); out = { ok: true, visible: false }; }
       else if (route === '/version') { out = { ok: true, version: app.getVersion() }; }
       else if (route === '/hide') { if (bigWidgetWin) bigWidgetWin.hide(); out = { ok: true, visible: false }; }
