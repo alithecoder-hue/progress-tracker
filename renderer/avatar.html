@@ -66,7 +66,19 @@
     <g class="bob">
       <!-- body: soft cream character with orange scarf -->
       <ellipse cx="60" cy="106" rx="30" ry="6" fill="rgba(0,0,0,.45)"/>
-      <path d="M28 96 C28 58 40 34 60 34 C80 34 92 58 92 96 C92 104 84 108 60 108 C36 108 28 104 28 96 Z" fill="#f3e9d7"/>
+      <defs>
+        <radialGradient id="bodyGrad" cx="38%" cy="28%" r="85%">
+          <stop offset="0%" stop-color="#fff8ea"/>
+          <stop offset="55%" stop-color="#f3e2c2"/>
+          <stop offset="100%" stop-color="#d9b98a"/>
+        </radialGradient>
+        <linearGradient id="scarfGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#ff7a3c"/>
+          <stop offset="100%" stop-color="#c7431a"/>
+        </linearGradient>
+      </defs>
+      <path d="M28 96 C28 58 40 34 60 34 C80 34 92 58 92 96 C92 104 84 108 60 108 C36 108 28 104 28 96 Z" fill="url(#bodyGrad)"/>
+      <ellipse cx="46" cy="52" rx="15" ry="10" fill="rgba(255,255,255,.55)"/>
       <path d="M28 96 C28 58 40 34 60 34 C80 34 92 58 92 96 C92 104 84 108 60 108 C36 108 28 104 28 96 Z" fill="none" stroke="#d9c9a8" stroke-width="2"/>
       <!-- ears -->
       <path d="M38 44 L32 24 L52 34 Z" fill="#f3e9d7" stroke="#d9c9a8" stroke-width="2"/>
@@ -91,7 +103,7 @@
       <!-- mouth -->
       <path id="mouth" d="M52 76 Q60 82 68 76" fill="none" stroke="#2b2118" stroke-width="3" stroke-linecap="round"/>
       <!-- scarf -->
-      <path d="M36 90 Q60 100 84 90 L84 99 Q60 109 36 99 Z" fill="#e95420"/>
+      <path d="M36 90 Q60 100 84 90 L84 99 Q60 109 36 99 Z" fill="url(#scarfGrad)"/>
       <path d="M74 97 L82 97 L80 110 L72 108 Z" fill="#c7431a"/>
       <!-- check mark badge -->
       <circle cx="88" cy="42" r="11" fill="#3f8a5c"/>
@@ -263,6 +275,27 @@ setInterval(() => {
   document.body.classList.toggle('sleeping', h >= 23 || h < 7);
   if (Math.random() < 0.35 && h >= 9 && h < 22) say(idleLines[Math.floor(Math.random() * idleLines.length)], 6000);
 }, 25 * 60 * 1000);
+const PROPS = {
+  study: 'Typing at the study desk…',
+  kitchen: 'Cooking something small…',
+  bedroom: 'Resting in the bedroom…',
+  living: 'Relaxing on the rug…',
+  shelves: 'Dusting the icon shelves…',
+  door: 'Watching the front door…'
+};
+if (window.desktop && window.desktop.onPetActivity) {
+  window.desktop.onPetActivity((room) => {
+    document.body.dataset.room = room;
+    document.getElementById('hint').textContent = PROPS[room] || 'Click me to talk';
+  });
+}
+// gentle 3D tilt following the mouse
+document.addEventListener('mousemove', (e) => {
+  const x = (e.clientX / window.innerWidth - .5) * 10;
+  const y = (e.clientY / window.innerHeight - .5) * -8;
+  document.getElementById('avatar').style.transform =
+    'perspective(500px) rotateY(' + x + 'deg) rotateX(' + y + 'deg)';
+});
 say('Salam Ali. Click me and talk.', 5000);
 </script>
 </body>

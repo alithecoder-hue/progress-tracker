@@ -362,6 +362,7 @@ function petGoTo(room, announce) {
     if (i >= steps) {
       clearInterval(hop);
       try { avatarWin.webContents.send('pet:fetching', false); } catch (e) {}
+      try { avatarWin.webContents.send('pet:activity', room); } catch (e) {}
       if (announce) petSay('I am in the ' + PET_ROOMS[room].label + '.', false);
     }
   }, 45);
@@ -1497,8 +1498,7 @@ app.whenReady().then(() => {
   } catch (e) {}
   if (WIDGET_ONLY) {
     try { fs.writeFileSync(path.join(app.getPath('userData'), 'widget.pid'), String(process.pid)); } catch (e) {}
-    openBigWidget();
-    openAvatar();
+    openAvatar(); // widget retired at Ali's request: pet is the interface now
     setInterval(lowerWidget, 4000);
     setInterval(petRoutines, 60000); petRoutines();
     setInterval(() => { const r = petRoomByContext(); if (r !== petRoom) petGoTo(r, true); }, 5 * 60 * 1000);
@@ -1557,7 +1557,7 @@ app.whenReady().then(() => {
   startLinkServer();
   pollActivity();
   setInterval(pollActivity, 15000);
-  if ((loadWidgetState().prefs || {}).autoOpen !== false && !loadWidgetState().hidden) ensureWidgetProcess();
+  ensureWidgetProcess(); // spawns pet process (avatar), widget window no longer opens
   try { globalShortcut.register('Control+Alt+M', openQuickAdd); } catch (e) { /* Wayland may refuse */ }
   dailyLocalBackup();
   setTimeout(dailyLocalBackup, 60 * 1000);
