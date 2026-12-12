@@ -2,6 +2,7 @@ const { app, BrowserWindow, ipcMain, Notification, Tray, Menu, nativeImage, shel
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
+const http = require('http');
 
 // Linux: the Chromium SUID sandbox helper needs root ownership + mode 4755,
 // which a plain `npm install` clone doesn't have — Electron then aborts with
@@ -123,9 +124,83 @@ function setAutostart(enabled) {
   }
 }
 
+// ---- Muse link -------------------------------------------------------------
+// A tiny HTTP API so Muse (on Ali's Tailscale network) can connect to the
+// running app directly: read today's progress and send coach notifications.
+// Bound ONLY to localhost and the Tailscale interface (100.64.0.0/10) —
+// never to the LAN or the public internet.
+const LINK_PORT = 17321;
+
+function linkHandler(req, res) {
+  const send = (code, obj) => {
+    const body = JSON.stringify(obj);
+    res.writeHead(code, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) });
+    res.end(body);
+  };
+  const url = (req.url || '/').split('?')[0];
+  if (req.method === 'GET' && url === '/') {
+    return send(200, {
+      app: 'progress-tracker',
+      status: 'running',
+      time: new Date().toISOString(),
+      incompleteToday: reminderState.incomplete || [],
+      remindersEnabled: !!reminderState.enabled
+    });
+  }
+  if (req.method === 'GET' && url === '/api/progress') {
+    try {
+      const f = dataFile();
+      const data = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null;
+      return send(200, { ok: true, data });
+    } catch (e) {
+      return send(500, { ok: false, error: e.message });
+    }
+  }
+  if (req.method === 'POST' && (url === '/api/notify' || url === '/api/show')) {
+    let raw = '';
+    req.on('data', (chunk) => { raw += chunk; if (raw.length > 8192) req.destroy(); });
+    req.on('end', () => {
+      let payload = {};
+      try { payload = raw ? JSON.parse(raw) : {}; } catch (e) { /* ignore */ }
+      if (url === '/api/show') {
+        if (win) { win.show(); win.focus(); }
+        return send(200, { ok: true, shown: !!win });
+      }
+      if (!Notification.isSupported()) return send(200, { ok: false, error: 'notifications not supported' });
+      const n = new Notification({
+        title: String(payload.title || 'Ali Coach').slice(0, 120),
+        body: String(payload.body || '').slice(0, 300),
+        icon: path.join(__dirname, 'build', 'icon.png')
+      });
+      n.on('click', () => { if (win) { win.show(); win.focus(); } });
+      n.show();
+      return send(200, { ok: true, notified: true });
+    });
+    return;
+  }
+  return send(404, { ok: false, error: 'not found', routes: ['GET /', 'GET /api/progress', 'POST /api/notify', 'POST /api/show'] });
+}
+
+function startLinkServer() {
+  const hosts = ['127.0.0.1'];
+  for (const ifaces of Object.values(os.networkInterfaces())) {
+    for (const iface of ifaces || []) {
+      if (iface.family !== 'IPv4' || iface.internal) continue;
+      const [a, b] = iface.address.split('.').map(Number);
+      if (a === 100 && b >= 64 && b <= 127) hosts.push(iface.address); // Tailscale CGNAT range
+    }
+  }
+  for (const host of hosts) {
+    const server = http.createServer(linkHandler);
+    server.on('error', (e) => console.log(`Muse link on ${host}:${LINK_PORT} failed:`, e.message));
+    server.listen(LINK_PORT, host, () => console.log(`Muse link listening on http://${host}:${LINK_PORT}`));
+  }
+}
+
 app.whenReady().then(() => {
   createWindow();
   createTray();
+  startLinkServer();
   reminderTimer = setInterval(maybeRemind, 30 * 60 * 1000);
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

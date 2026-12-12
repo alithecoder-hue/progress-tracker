@@ -14,6 +14,7 @@ A personal desktop progress tracker for Linux — daily, weekly, monthly and yea
 - **Review** — 26-week heatmap, streaks, Momentum Score (0–100), insights from your own logs, quests & trophies
 - **Reminders** — a desktop notification every 30 minutes while the app runs if today's tasks aren't done (quiet hours 21:30–09:00), tray icon, optional autostart on login
 - **Backup** — export / import your data as JSON
+- **Muse link** — a tiny local API (port 17321, bound only to localhost and your Tailscale interface, never the LAN/internet) so Muse can read today's progress and send coach notifications to the running app: `GET /`, `GET /api/progress`, `POST /api/notify`, `POST /api/show`
 
 Starter tasks included: YouTube video, Chess game and German 20 min (daily), GitHub push (weekly), one web-dev project and one YouTube course playlist (monthly). Change them to anything.
 
