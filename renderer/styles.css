@@ -254,3 +254,12 @@ input,select,textarea{font:inherit;color:var(--ink)}
   body{padding:12px}.today-cards{grid-template-columns:1fr}
   .rings-wrap{flex-direction:column}.profile-text{display:none}
 }
+
+/* Right Now activity card */
+.now-main { display: flex; align-items: center; gap: 10px; font-size: 18px; }
+.now-dot { width: 11px; height: 11px; border-radius: 50%; background: #2cbc8c; box-shadow: 0 0 0 4px rgba(44,188,140,.18); animation: nowPulse 1.8s infinite; }
+@keyframes nowPulse { 0%,100% { box-shadow: 0 0 0 3px rgba(44,188,140,.25); } 50% { box-shadow: 0 0 0 7px rgba(44,188,140,.08); } }
+.now-cat { background: #efeaff; color: #5b3df0; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; }
+.now-mins { margin-left: auto; color: var(--muted); font-size: 13px; font-weight: 600; }
+.now-title { color: var(--muted); font-size: 13px; margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.now-sub { color: var(--muted); font-size: 14px; margin-top: 8px; line-height: 1.5; }

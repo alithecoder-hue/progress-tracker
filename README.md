@@ -14,7 +14,11 @@ A personal desktop progress tracker for Linux — daily, weekly, monthly and yea
 - **Review** — 26-week heatmap, streaks, Momentum Score (0–100), insights from your own logs, quests & trophies
 - **Reminders** — a desktop notification every 30 minutes while the app runs if today's tasks aren't done (quiet hours 21:30–09:00), tray icon, optional autostart on login
 - **Backup** — export / import your data as JSON
-- **Muse link** — a tiny local API (port 17321, bound only to localhost and your Tailscale interface, never the LAN/internet) so Muse can read today's progress and send coach notifications to the running app: `GET /`, `GET /api/progress`, `POST /api/notify`, `POST /api/show`
+- **Muse link** — a tiny local API (port 17321, bound only to localhost and your Tailscale interface, never the LAN/internet) so Muse can read today's progress, complete/add/skip tasks from chat, and send coach notifications: `GET /`, `GET /api/summary`, `GET /api/now`, `POST /api/complete`, `POST /api/skip`, `POST /api/tasks`, `POST /api/notify`
+- **Activity awareness** — the dashboard's "Right Now" card recognises your current app (VS Code, Chrome, chess, German…) and auto-logs productive time as focus. Window titles stay in memory on your laptop; only app/category/minutes are stored. Toggle in Settings.
+- **GitHub auto-detect** — the weekly GitHub task auto-completes when you push (public events API, checked every 30 min)
+- **Mini focus widget** — always-on-top floating timer (dashboard button or tray menu) that logs sessions to the main app
+- **XP Shop** — spend earned points on avatar gear (cap, shades, sword, crown…) in Review
 
 Starter tasks included: YouTube video, Chess game and German 20 min (daily), GitHub push (weekly), one web-dev project and one YouTube course playlist (monthly). Change them to anything.
 

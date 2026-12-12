@@ -51,7 +51,9 @@ function seedState() {
     ],
     logs: [],       // {id,taskId,title,level,category,periodKey,date,status,minutes,enjoyment,note,reason,timeOfDay,at,points}
     focus: [],      // {id,date,minutes,kind:'focus'|'break',at}
-    settings: { notifications: true, autostart: false },
+    settings: { notifications: true, autostart: false, githubUser: 'alithecoder-hue', githubAuto: true, activityTracking: true },
+    shop: { owned: [], equipped: null, spent: 0 },
+    activity: [],
     createdAt: new Date().toISOString()
   };
 }
@@ -69,7 +71,12 @@ async function loadState() {
       if (parsed && Array.isArray(parsed.tasks)) state = Object.assign(seedState(), parsed);
     } catch (e) { /* keep seed */ }
   }
-  if (!state.settings) state.settings = { notifications: true, autostart: false };
+  if (!state.settings) state.settings = { notifications: true, autostart: false, githubUser: 'alithecoder-hue', githubAuto: true, activityTracking: true };
+  if (state.settings.githubUser === undefined) state.settings.githubUser = 'alithecoder-hue';
+  if (state.settings.githubAuto === undefined) state.settings.githubAuto = true;
+  if (state.settings.activityTracking === undefined) state.settings.activityTracking = true;
+  if (!state.shop) state.shop = { owned: [], equipped: null, spent: 0 };
+  if (!Array.isArray(state.activity)) state.activity = [];
   if (!Array.isArray(state.logs)) state.logs = [];
   if (!Array.isArray(state.focus)) state.focus = [];
 }
@@ -280,7 +287,7 @@ function renderDashboard() {
   }).join('') : '<div class="empty"><div class="big">🌱</div><strong>No daily tasks yet</strong>Add your first one with + New Task.</div>';
 
   $('#main').innerHTML =
-    subhead("Ali's Progress", 'Personal tracker · ' + periodLabel('daily')) +
+    subhead("Ali's Progress", 'Personal tracker · ' + periodLabel('daily')) + nowCardHTML() +
     '<section class="dash-top">' +
       '<div class="panel white"><div class="panel-head"><h2>Today Task</h2><button class="see-all" data-action="goto" data-view="daily">See All</button></div>' +
       '<div class="today-cards' + (daily.length > 3 ? ' many' : '') + '">' + cards + '</div></div>' +
@@ -311,14 +318,15 @@ function renderDashboard() {
       '<div class="panel"><div class="panel-head"><h2>Ali Coach</h2><button class="see-all" data-action="goto" data-view="review">See All</button></div>' +
         '<div class="coach-who"><span class="mini-av" style="background:linear-gradient(140deg,#8b6cf0,#5ea8f2)">C</span>Coach<time>' + timeStr + '</time></div>' +
         '<div class="coach-msg them">' + esc(coach.them) + '</div>' +
-        '<div class="coach-who" style="justify-content:flex-end">Ali<span class="mini-av" style="background:linear-gradient(140deg,#ffc46b,#ff8a5c)">A</span></div>' +
+        '<div class="coach-who" style="justify-content:flex-end">Ali<span class="mini-av" style="background:linear-gradient(140deg,#ffc46b,#ff8a5c)">' + equippedIcon() + '</span></div>' +
         '<div class="coach-msg me">' + esc(coach.me) + '</div>' +
         '<div class="timer-box"><div class="timer-top"><span>🎯 Focus Timer</span><span>' + focusMinutesOn(todayKey(), 'focus') + ' min today</span></div>' +
         '<div class="timer-clock" id="timerClock">' + fmtClock(timer.left) + '</div>' +
         '<div class="timer-presets">' + [15, 25, 45].map((m) => '<button data-action="timer-preset" data-min="' + m + '" class="' + (timer.preset === m ? 'sel' : '') + '">' + m + ' min</button>').join('') + '</div>' +
         '<div class="timer-actions"><button class="start" data-action="timer-toggle" id="timerToggle">' + (timer.running ? '⏸ Pause' : '▶ Start Focus') + '</button>' +
         '<button class="reset" data-action="timer-reset">Reset</button></div>' +
-        '<p class="timer-note">Finished sessions auto-log focus + break minutes to Tracker Detail.</p></div>' +
+        '<p class="timer-note">Finished sessions auto-log focus + break minutes to Tracker Detail.</p>' +
+        '<button class="btn-soft" style="width:100%;margin-top:8px" data-action="open-widget">🪟 Open mini focus widget</button></div>' +
       '</div>' +
     '</section>' +
     '<p class="footer-note">Saved on this laptop · works offline · reminders every 30 min (09:00–21:30) while the app runs</p>';
@@ -450,6 +458,14 @@ function renderReview() {
       '<div class="insight"><div class="ico">📈</div><strong>Coach verdict</strong><p>' + esc(coachMessage().them) + '</p></div>' +
       '<div class="insight"><div class="ico">💾</div><strong>Your data, your laptop</strong><p>Everything is stored locally and works offline.<br><br><button class="row-btn primary" data-action="export">⬇ Export backup (JSON)</button> <button class="row-btn" data-action="import">⬆ Import backup</button></p></div>' +
     '</div>' +
+    '<div class="panel white" style="margin-bottom:22px"><div class="panel-head"><h2>🛍️ XP Shop</h2><span class="hint">Balance: ' + pointsBalance() + ' pts · earned ' + totalPoints() + '</span></div>' +
+    '<div class="quest-grid">' + SHOP_ITEMS.map((i) => {
+      const owned = state.shop.owned.includes(i.id);
+      const equipped = state.shop.equipped === i.id;
+      return '<div class="quest' + (owned ? ' unlocked' : '') + '"><div class="ico">' + i.icon + '</div><strong>' + esc(i.name) + (equipped ? ' ✓ equipped' : '') + '</strong><p>' + esc(i.desc) + '</p>' +
+        '<button class="row-btn' + (owned ? '' : ' primary') + '" style="margin-top:10px" data-action="buy-item" data-id="' + i.id + '">' +
+        (equipped ? 'Unequip' : owned ? 'Equip' : 'Buy · ' + i.cost + ' pts') + '</button></div>';
+    }).join('') + '</div></div>' +
     '<div class="panel"><div class="panel-head"><h2>Quests &amp; Trophies</h2><span class="hint">' + quests().filter((q) => q.unlocked).length + ' of ' + quests().length + ' unlocked</span></div><div class="quest-grid">' + questCards + '</div></div>';
 }
 
@@ -570,6 +586,10 @@ function settingsModal() {
     '<button class="switch' + (s.notifications ? ' on' : '') + '" id="swNotif" aria-label="Toggle notifications"></button></div>' +
     '<div class="toggle-row"><div><strong>🚀 Start on login</strong><span>Open Progress Tracker automatically when Ubuntu starts</span></div>' +
     '<button class="switch' + (s.autostart ? ' on' : '') + '" id="swAuto" aria-label="Toggle autostart"></button></div>' +
+    '<div class="toggle-row"><div><strong>🧠 Activity awareness</strong><span>Knows your current app (VS Code, Chrome…) and auto-logs focus. Titles never leave this laptop.</span></div>' +
+    '<button class="switch' + (state.settings.activityTracking ? ' on' : '') + '" id="swActivity" aria-label="Toggle activity awareness"></button></div>' +
+    '<div class="toggle-row"><div><strong>🐙 GitHub auto-detect</strong><span>Weekly GitHub task auto-completes when @' + esc(state.settings.githubUser || '') + ' pushes</span></div>' +
+    '<button class="switch' + (state.settings.githubAuto ? ' on' : '') + '" id="swGithub" aria-label="Toggle GitHub auto-detect"></button></div>' +
     '<div class="toggle-row"><div><strong>💾 Backup</strong><span>Export or import all your data as one JSON file</span></div>' +
     '<div style="display:flex;gap:8px"><button class="row-btn" data-action="export">Export</button><button class="row-btn" data-action="import">Import</button></div></div>' +
     '<div class="modal-actions"><button class="btn-soft" data-action="test-notif">Test notification</button>' +
@@ -580,6 +600,20 @@ function settingsModal() {
     e.currentTarget.classList.toggle('on', state.settings.notifications);
     saveState(); render();
     toast(state.settings.notifications ? '🔔 Reminders ON — I will be watching every 30 min.' : '🔕 Reminders OFF. You are on your own, Ali.');
+  });
+  $('#swActivity').addEventListener('click', (e) => {
+    state.settings.activityTracking = !state.settings.activityTracking;
+    e.currentTarget.classList.toggle('on', state.settings.activityTracking);
+    if (!state.settings.activityTracking) nowActivity = null;
+    saveState(); render();
+    toast(state.settings.activityTracking ? '🧠 Activity awareness ON.' : '🧠 Activity awareness OFF — I see nothing.');
+  });
+  $('#swGithub').addEventListener('click', (e) => {
+    state.settings.githubAuto = !state.settings.githubAuto;
+    e.currentTarget.classList.toggle('on', state.settings.githubAuto);
+    saveState();
+    toast(state.settings.githubAuto ? '🐙 GitHub auto-detect ON.' : '🐙 GitHub auto-detect OFF.');
+    if (state.settings.githubAuto) checkGithubPush();
   });
   $('#swAuto').addEventListener('click', async (e) => {
     state.settings.autostart = !state.settings.autostart;
@@ -639,6 +673,9 @@ document.addEventListener('click', (e) => {
     state.logs = state.logs.filter((l) => !(l.taskId === task.id && l.periodKey === periodKey(task.level)));
     saveState(); render(); toast('↩ Undone — task is open again.');
   }
+  else if (action === 'buy-item') buyItem(el.dataset.id);
+  else if (action === 'open-widget') { if (window.desktop && window.desktop.openWidget) window.desktop.openWidget(); else toast('Mini widget works in the desktop app.'); }
+  else if (action === 'github-check') { toast('🐙 Checking GitHub…'); checkGithubPush().then((r) => { if (r.ok && !r.pushedThisWeek) toast('No push this week yet, Ali. The weekly task is waiting.'); else if (!r.ok) toast('⚠️ GitHub check failed: ' + r.error); }); }
   else if (action === 'close-modal') closeModal();
   else if (action === 'export') exportData();
   else if (action === 'import') $('#importFile').click();
@@ -679,6 +716,220 @@ setInterval(() => {
   }
 }, 30 * 60 * 1000);
 
+/* ---------- XP shop ---------- */
+const SHOP_ITEMS = [
+  { id: 'cap', icon: '🧢', name: 'Focus Cap', cost: 100, desc: 'For deep-work days' },
+  { id: 'shades', icon: '🕶️', name: 'Momentum Shades', cost: 200, desc: '7-day streak energy' },
+  { id: 'sword', icon: '⚔️', name: 'Streak Sword', cost: 350, desc: 'Cuts through excuses' },
+  { id: 'shield', icon: '🛡️', name: 'Consistency Shield', cost: 500, desc: 'Protects the chain' },
+  { id: 'crown', icon: '👑', name: 'Perfect Week Crown', cost: 800, desc: 'Royalty of routine' },
+  { id: 'rocket', icon: '🚀', name: 'Momentum Rocket', cost: 1200, desc: 'To the yearly goal' }
+];
+function pointsBalance() { return totalPoints() - ((state.shop && state.shop.spent) || 0); }
+function equippedIcon() {
+  const item = SHOP_ITEMS.find((i) => i.id === (state.shop && state.shop.equipped));
+  return item ? item.icon : 'A';
+}
+function buyItem(id) {
+  const item = SHOP_ITEMS.find((i) => i.id === id);
+  if (!item) return;
+  if (state.shop.owned.includes(id)) {
+    state.shop.equipped = state.shop.equipped === id ? null : id;
+    saveState(); render();
+    toast(state.shop.equipped ? item.icon + ' Equipped: ' + item.name : 'Unequipped ' + item.name);
+    return;
+  }
+  if (pointsBalance() < item.cost) { toast('💸 Need ' + item.cost + ' pts — you have ' + pointsBalance() + '. Earn more first, Ali.'); return; }
+  state.shop.owned.push(id);
+  state.shop.spent += item.cost;
+  state.shop.equipped = id;
+  saveState(); render(); confetti();
+  toast('🛍️ Bought + equipped ' + item.icon + ' ' + item.name + ' (-' + item.cost + ' pts)');
+}
+
+/* ---------- GitHub auto-detect ---------- */
+async function checkGithubPush() {
+  if (!state.settings.githubAuto || !state.settings.githubUser) return { ok: false, error: 'disabled' };
+  const task = state.tasks.find((t) => t.level === 'weekly' && (/github/i.test(t.title) || /github/i.test(t.category || '')));
+  if (!task) return { ok: false, error: 'no weekly GitHub task' };
+  try {
+    const res = await fetch('https://api.github.com/users/' + encodeURIComponent(state.settings.githubUser) + '/events/public?per_page=30');
+    if (!res.ok) return { ok: false, error: 'github api ' + res.status };
+    const events = await res.json();
+    const push = events.find((e) => e.type === 'PushEvent' && isoWeekKey(new Date(e.created_at)) === isoWeekKey(new Date()));
+    if (!push) return { ok: true, pushedThisWeek: false };
+    state.githubLastPush = { repo: push.repo && push.repo.name, at: push.created_at };
+    const existing = logFor(task);
+    if (!existing || existing.status !== 'done') {
+      state.logs = state.logs.filter((l) => !(l.taskId === task.id && l.periodKey === periodKey(task.level)));
+      state.logs.push({
+        id: uid(), taskId: task.id, title: task.title, level: task.level, category: task.category,
+        periodKey: periodKey(task.level), date: dkey(new Date(push.created_at)), status: 'done',
+        minutes: null, enjoyment: null, note: 'Auto-detected push to ' + ((push.repo && push.repo.name) || 'GitHub'),
+        reason: '', timeOfDay: timeOfDay(new Date(push.created_at)), at: new Date().toISOString(),
+        points: task.points || 10, via: 'github-auto'
+      });
+      saveState(); render();
+      toast('🐙 GitHub push detected (' + (push.repo && push.repo.name) + ') — weekly task auto-completed +' + (task.points || 10) + ' pts');
+    } else { saveState(); }
+    return { ok: true, pushedThisWeek: true, repo: push.repo && push.repo.name, at: push.created_at };
+  } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+}
+
+/* ---------- activity awareness (what Ali is doing now) ---------- */
+let nowActivity = null; // {app, title, category, since, idleSeconds, source}
+let activityFocusBank = 0; // productive minutes not yet logged as focus
+const PRODUCTIVE = ['Coding', 'Study', 'German', 'Chess', 'YouTube Work', 'Writing'];
+function activityToday() {
+  const byCat = {};
+  state.activity.filter((a) => a.date === todayKey()).forEach((a) => { byCat[a.category] = (byCat[a.category] || 0) + a.minutes; });
+  return byCat;
+}
+function onActivityUpdate(act) {
+  if (!state.settings.activityTracking) { nowActivity = null; return; }
+  const prev = nowActivity;
+  if (prev && act && prev.category === act.category && prev.app === act.app) act.since = prev.since;
+  nowActivity = act;
+  if (prev && act && prev.category !== act.category) {
+    const mins = Math.round((Date.now() - prev.since) / 60000);
+    if (mins >= 1 && prev.category !== 'Idle' && prev.category !== 'Unknown') {
+      state.activity.push({ id: uid(), date: todayKey(), app: prev.app, category: prev.category, minutes: mins, at: new Date().toISOString() });
+      if (state.activity.length > 2000) state.activity = state.activity.slice(-2000);
+      if (PRODUCTIVE.includes(prev.category)) {
+        activityFocusBank += mins;
+        if (activityFocusBank >= 5) {
+          state.focus.push({ id: uid(), date: todayKey(), minutes: activityFocusBank, kind: 'focus', at: new Date().toISOString(), via: 'activity' });
+          activityFocusBank = 0;
+        }
+      }
+      saveState();
+    }
+  }
+  if (view === 'dashboard' && (!prev || prev.category !== act.category || prev.app !== act.app)) render();
+}
+function nowCardHTML() {
+  if (!state.settings.activityTracking) return '';
+  const a = nowActivity;
+  const today = activityToday();
+  const top = Object.entries(today).sort((x, y) => y[1] - x[1]).slice(0, 3);
+  let body;
+  if (!a || a.category === 'Unknown') {
+    body = '<p class="now-sub">Watching your active window… open VS Code, Chrome or a terminal and I will recognise it. (On Wayland some windows stay hidden — then I fall back to running apps.)</p>';
+  } else if (a.category === 'Idle') {
+    body = '<p class="now-sub">💤 Idle for ' + Math.round((a.idleSeconds || 0) / 60) + ' min. Breaks count too — come back fresh.</p>';
+  } else {
+    const mins = Math.max(0, Math.round((Date.now() - a.since) / 60000));
+    const open = tasksFor('daily').filter((t) => !logFor(t));
+    let hint = '';
+    if (a.category === 'Coding' && open.some((t) => /github|web|code/i.test(t.title + t.category))) hint = 'This feeds your coding goals — push when done and GitHub ticks itself. 🐙';
+    else if (a.category === 'German' && open.some((t) => /german/i.test(t.title))) hint = 'German task is open today — 20 min here and tell Muse "German done". 🇩🇪';
+    else if (a.category === 'Chess' && open.some((t) => /chess/i.test(t.title))) hint = 'One finished game = Chess task done. ♟️';
+    else if (a.category === 'YouTube' && open.length) hint = 'Careful, Ali — ' + open.length + ' task(s) still open today: ' + open[0].title + ' first? 👀';
+    else if (PRODUCTIVE.includes(a.category)) hint = 'Productive lane — this time auto-logs as focus. 🎯';
+    body = '<div class="now-main"><span class="now-dot"></span><strong>' + esc(a.app) + '</strong><span class="now-cat">' + esc(a.category) + '</span>' +
+      '<span class="now-mins">' + mins + ' min</span></div>' +
+      (a.title ? '<p class="now-title">' + esc(String(a.title).slice(0, 90)) + '</p>' : '') +
+      (hint ? '<p class="now-sub">' + esc(hint) + '</p>' : '');
+  }
+  return '<section class="panel white now-card" style="margin-bottom:22px"><div class="panel-head"><h2>🧠 Right Now</h2>' +
+    '<span class="hint">' + (top.length ? 'Today: ' + top.map(([c, m]) => esc(c) + ' ' + m + 'm').join(' · ') : 'Activity stays on this laptop') + '</span></div>' + body + '</section>';
+}
+
+/* ---------- Muse link (coach actions from chat) ---------- */
+function findTask(query) {
+  if (!query) return null;
+  const q = String(query).trim().toLowerCase();
+  return state.tasks.find((t) => t.id === query)
+    || state.tasks.find((t) => t.title.toLowerCase() === q)
+    || state.tasks.find((t) => t.title.toLowerCase().includes(q) || q.includes(t.title.toLowerCase()))
+    || state.tasks.find((t) => (t.category || '').toLowerCase() === q)
+    || null;
+}
+function coachSummary() {
+  const since = addDays(todayKey(), -14);
+  const recent = state.logs.filter((l) => l.date >= since);
+  const skipCount = {};
+  recent.filter((l) => l.status === 'skipped').forEach((l) => { skipCount[l.title] = (skipCount[l.title] || 0) + 1; });
+  const mostSkipped = Object.entries(skipCount).sort((a, b) => b[1] - a[1])[0] || null;
+  const doneToday = state.logs.filter((l) => l.date === todayKey() && l.status === 'done')
+    .map((l) => ({ title: l.title, minutes: l.minutes, enjoyment: l.enjoyment, points: l.points }));
+  return {
+    ok: true,
+    date: todayKey(),
+    daily: levelStats('daily'), weekly: levelStats('weekly'), monthly: levelStats('monthly'),
+    openToday: tasksFor('daily').filter((t) => !logFor(t)).map((t) => t.title),
+    doneToday,
+    streak: currentStreak(), bestStreak: bestStreak(),
+    momentum: momentumScore(), totalPoints: totalPoints(),
+    focusMinutesToday: focusMinutesOn(todayKey(), 'focus'),
+    pointsBalance: pointsBalance(), equipped: state.shop ? state.shop.equipped : null, githubLastPush: state.githubLastPush || null,
+    now: nowActivity ? { app: nowActivity.app, title: nowActivity.title, category: nowActivity.category, minutes: Math.round((Date.now() - nowActivity.since) / 60000), idleSeconds: nowActivity.idleSeconds || 0 } : null,
+    activityToday: activityToday(),
+    mostSkippedLast14d: mostSkipped ? { title: mostSkipped[0], skips: mostSkipped[1] } : null,
+    tasks: state.tasks.map((t) => ({ id: t.id, title: t.title, level: t.level, category: t.category, status: (logFor(t) || {}).status || 'open' }))
+  };
+}
+function applyLinkAction(action, p) {
+  if (action === 'summary') return coachSummary();
+  if (action === 'github-check') return checkGithubPush().then((r) => Object.assign(r, { summary: coachSummary() }));
+  if (action === 'add-task') {
+    const title = String(p.title || '').trim().slice(0, 80);
+    if (!title) return { ok: false, error: 'title required' };
+    const level = ['daily', 'weekly', 'monthly'].includes(p.level) ? p.level : 'daily';
+    const task = {
+      id: uid(), title, level,
+      category: String(p.category || 'Personal').slice(0, 30),
+      priority: ['High', 'Medium', 'Low'].includes(p.priority) ? p.priority : 'Medium',
+      points: Math.max(1, Math.min(500, parseInt(p.points, 10) || (level === 'daily' ? 20 : level === 'weekly' ? 40 : 100))),
+      createdAt: new Date().toISOString()
+    };
+    state.tasks.push(task);
+    saveState(); render();
+    toast('➕ Muse added: ' + title);
+    return { ok: true, added: task, summary: coachSummary() };
+  }
+  if (action === 'focus') {
+    const minutes = Math.max(1, Math.min(1440, parseInt(p.minutes, 10) || 0));
+    if (!minutes) return { ok: false, error: 'minutes required' };
+    state.focus.push({ id: uid(), date: todayKey(), minutes, kind: p.kind === 'break' ? 'break' : 'focus', at: new Date().toISOString() });
+    saveState(); render();
+    return { ok: true, focusMinutesToday: focusMinutesOn(todayKey(), 'focus') };
+  }
+  const task = findTask(p.task || p.title || p.id);
+  if (!task) return { ok: false, error: 'task not found', tasks: state.tasks.map((t) => t.title) };
+  if (action === 'undo') {
+    state.logs = state.logs.filter((l) => !(l.taskId === task.id && l.periodKey === periodKey(task.level)));
+    saveState(); render(); toast('↩ Muse undid: ' + task.title);
+    return { ok: true, undone: task.title, summary: coachSummary() };
+  }
+  if (action === 'complete' || action === 'skip') {
+    if (action === 'skip' && !String(p.reason || '').trim()) return { ok: false, error: 'skip reason required' };
+    const minutes = parseInt(p.minutes, 10);
+    state.logs = state.logs.filter((l) => !(l.taskId === task.id && l.periodKey === periodKey(task.level)));
+    state.logs.push({
+      id: uid(), taskId: task.id, title: task.title, level: task.level, category: task.category,
+      periodKey: periodKey(task.level), date: todayKey(),
+      status: action === 'complete' ? 'done' : 'skipped',
+      minutes: action === 'complete' && !isNaN(minutes) ? minutes : null,
+      enjoyment: action === 'complete' ? Math.max(1, Math.min(5, parseInt(p.enjoyment, 10) || 4)) : null,
+      note: String(p.note || '').slice(0, 240),
+      reason: action === 'skip' ? String(p.reason).slice(0, 240) : '',
+      timeOfDay: timeOfDay(new Date()), at: new Date().toISOString(),
+      points: action === 'complete' ? (task.points || 10) : 0,
+      via: 'muse-chat'
+    });
+    saveState(); render();
+    const stats = levelStats('daily');
+    if (action === 'complete' && task.level === 'daily' && stats.total && stats.done === stats.total) {
+      confetti(); toast('🏆 PERFECT DAY, Ali! Every daily task done.');
+    } else {
+      toast(action === 'complete' ? '✅ Muse logged: ' + task.title + ' +' + (task.points || 10) + ' pts' : '⏭️ Muse skipped: ' + task.title);
+    }
+    return { ok: true, task: task.title, status: action === 'complete' ? 'done' : 'skipped', summary: coachSummary() };
+  }
+  return { ok: false, error: 'unknown action: ' + action };
+}
+
 /* ---------- init ---------- */
 (async function init() {
   await loadState();
@@ -687,4 +938,8 @@ setInterval(() => {
   }
   saveState();
   render();
+  if (window.desktop && window.desktop.onLinkAction) window.desktop.onLinkAction(applyLinkAction);
+  if (window.desktop && window.desktop.onActivity) window.desktop.onActivity(onActivityUpdate);
+  checkGithubPush();
+  setInterval(checkGithubPush, 30 * 60 * 1000);
 })();

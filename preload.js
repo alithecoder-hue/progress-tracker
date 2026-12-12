@@ -7,5 +7,18 @@ contextBridge.exposeInMainWorld('desktop', {
   updateReminder: (state) => ipcRenderer.send('reminder:update', state),
   setAutostart: (enabled) => ipcRenderer.invoke('autostart:set', enabled),
   getAutostart: () => ipcRenderer.invoke('autostart:get'),
-  testNotification: () => ipcRenderer.invoke('notify:test')
+  testNotification: () => ipcRenderer.invoke('notify:test'),
+  openWidget: () => ipcRenderer.invoke('widget:open'),
+  logFocus: (minutes) => ipcRenderer.invoke('widget:focus', minutes),
+  onActivity: (handler) => ipcRenderer.on('activity:update', (_e, act) => handler(act)),
+  // Muse link: main forwards coach actions (complete/skip/add/summary) here;
+  // the renderer applies them to its state and replies with the result.
+  onLinkAction: (handler) => {
+    ipcRenderer.on('link:action', async (_e, msg) => {
+      let result;
+      try { result = await handler(msg.action, msg.payload || {}); }
+      catch (err) { result = { ok: false, error: String(err && err.message || err) }; }
+      ipcRenderer.send('link:result', { id: msg.id, result });
+    });
+  }
 });

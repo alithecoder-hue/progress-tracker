@@ -12,6 +12,8 @@ const http = require('http');
 if (process.platform === 'linux') app.commandLine.appendSwitch('no-sandbox');
 
 let win = null;
+let widgetWin = null;
+let currentActivity = null;
 let tray = null;
 let reminderTimer = null;
 let reminderState = { incomplete: [], enabled: true };
@@ -66,6 +68,7 @@ function createTray() {
     tray.setToolTip('Progress Tracker — Ali');
     const menu = Menu.buildFromTemplate([
       { label: 'Open Progress Tracker', click: () => { if (win) { win.show(); win.focus(); } } },
+      { label: 'Mini focus widget', click: () => openWidget() },
       { type: 'separator' },
       { label: 'Quit', click: () => { app.isQuitting = true; app.quit(); } }
     ]);
@@ -124,12 +127,113 @@ function setAutostart(enabled) {
   }
 }
 
+// ---- mini focus widget ------------------------------------------------------
+function openWidget() {
+  if (widgetWin && !widgetWin.isDestroyed()) { widgetWin.show(); widgetWin.focus(); return true; }
+  widgetWin = new BrowserWindow({
+    width: 300, height: 280, alwaysOnTop: true, resizable: false,
+    title: 'Focus Widget', autoHideMenuBar: true,
+    icon: path.join(__dirname, 'build', 'icon.png'),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true, nodeIntegration: false, sandbox: true
+    }
+  });
+  widgetWin.loadFile(path.join(__dirname, 'renderer', 'widget.html'));
+  widgetWin.on('closed', () => { widgetWin = null; });
+  return true;
+}
+ipcMain.handle('widget:open', () => openWidget());
+ipcMain.handle('widget:focus', (_e, minutes) => askRenderer('focus', { minutes }));
+
+// ---- activity awareness -----------------------------------------------------
+// Knows what Ali is doing right now: active window via xdotool (X11/XWayland),
+// idle time via GNOME Mutter D-Bus, running-app fallback. Category + app are
+// logged locally by the renderer; window titles are only held in memory and
+// shown in the app / Muse link, never written to the activity history.
+const { execFile } = require('child_process');
+function run(cmd, args) {
+  return new Promise((resolve) => {
+    execFile(cmd, args, { timeout: 4000 }, (err, stdout) => resolve(err ? null : String(stdout).trim()));
+  });
+}
+function categorize(appName, title) {
+  const t = ((appName || '') + ' ' + (title || '')).toLowerCase();
+  if (/code|vscode|codium|intellij|pycharm|webstorm/.test(t)) return 'Coding';
+  if (/chess\.com|lichess|chess/.test(t)) return 'Chess';
+  if (/duolingo|german|deutsch|anki/.test(t)) return 'German';
+  if (/youtube studio|studio\.youtube/.test(t)) return 'YouTube Work';
+  if (/youtube/.test(t)) return 'YouTube';
+  if (/github/.test(t)) return 'Coding';
+  if (/terminal|konsole|gnome-terminal|kitty|alacritty/.test(t)) return 'Coding';
+  if (/docs\.google|notion|obsidian|libreoffice|writer/.test(t)) return 'Writing';
+  if (/classroom|moodle|coursera|udemy|university|lecture|course/.test(t)) return 'Study';
+  if (/chrome|chromium|firefox|brave|edge/.test(t)) return 'Browsing';
+  if (/spotify|music/.test(t)) return 'Music';
+  if (/files|nautilus|dolphin/.test(t)) return 'Files';
+  if (/progress tracker|electron/.test(t)) return 'Progress Tracker';
+  return appName ? 'Other' : 'Unknown';
+}
+async function pollActivity() {
+  let title = null, appName = null, source = 'unknown';
+  const winId = await run('xdotool', ['getactivewindow']);
+  if (winId) {
+    title = await run('xdotool', ['getwindowname', winId]);
+    appName = await run('xdotool', ['getwindowclassname', winId]);
+    if (title || appName) source = 'active-window';
+  }
+  let idleSeconds = 0;
+  const idleRaw = await run('gdbus', ['call', '--session', '--dest', 'org.gnome.Mutter.IdleMonitor',
+    '--object-path', '/org/gnome/Mutter/IdleMonitor/Core', '--method', 'org.gnome.Mutter.IdleMonitor.GetIdletime']);
+  if (idleRaw) {
+    const m = idleRaw.match(/(\d+)/);
+    if (m) idleSeconds = Math.round(parseInt(m[1], 10) / 1000);
+  } else {
+    const xp = await run('xprintidle', []);
+    if (xp) idleSeconds = Math.round(parseInt(xp, 10) / 1000) || 0;
+  }
+  if (!appName && !title) {
+    // Wayland hides other windows: fall back to known running apps.
+    const ps = await run('ps', ['-eo', 'comm=']);
+    if (ps) {
+      const known = ['code', 'codium', 'chrome', 'chromium', 'firefox', 'brave', 'gnome-terminal', 'kitty', 'spotify'];
+      const found = known.find((k) => new RegExp('(^|\n)' + k + '(\n|$)').test(ps));
+      if (found) { appName = found; source = 'running-apps'; }
+    }
+  }
+  const pretty = { code: 'VS Code', codium: 'VSCodium', chrome: 'Chrome', chromium: 'Chromium', firefox: 'Firefox', brave: 'Brave', 'gnome-terminal': 'Terminal', kitty: 'Terminal', spotify: 'Spotify' };
+  const displayApp = pretty[(appName || '').toLowerCase()] || appName || 'Unknown';
+  let category = categorize(appName, title);
+  if (idleSeconds >= 300) category = 'Idle';
+  const prev = currentActivity;
+  const since = prev && prev.app === displayApp && prev.category === category ? prev.since : Date.now();
+  currentActivity = { app: displayApp, title: title || '', category, since, idleSeconds, source, at: new Date().toISOString() };
+  if (win && !win.isDestroyed()) win.webContents.send('activity:update', currentActivity);
+  return currentActivity;
+}
+
 // ---- Muse link -------------------------------------------------------------
 // A tiny HTTP API so Muse (on Ali's Tailscale network) can connect to the
 // running app directly: read today's progress and send coach notifications.
 // Bound ONLY to localhost and the Tailscale interface (100.64.0.0/10) —
 // never to the LAN or the public internet.
 const LINK_PORT = 17321;
+let linkSeq = 0;
+const linkPending = new Map();
+
+function askRenderer(action, payload) {
+  return new Promise((resolve) => {
+    if (!win || win.isDestroyed()) return resolve({ ok: false, error: 'app window not ready' });
+    const id = ++linkSeq;
+    const timer = setTimeout(() => { linkPending.delete(id); resolve({ ok: false, error: 'renderer timeout' }); }, 5000);
+    linkPending.set(id, (result) => { clearTimeout(timer); resolve(result); });
+    win.webContents.send('link:action', { id, action, payload: payload || {} });
+  });
+}
+ipcMain.on('link:result', (_e, msg) => {
+  const done = msg && linkPending.get(msg.id);
+  if (done) { linkPending.delete(msg.id); done(msg.result); }
+});
 
 function linkHandler(req, res) {
   const send = (code, obj) => {
@@ -144,7 +248,8 @@ function linkHandler(req, res) {
       status: 'running',
       time: new Date().toISOString(),
       incompleteToday: reminderState.incomplete || [],
-      remindersEnabled: !!reminderState.enabled
+      remindersEnabled: !!reminderState.enabled,
+      now: currentActivity
     });
   }
   if (req.method === 'GET' && url === '/api/progress') {
@@ -155,6 +260,28 @@ function linkHandler(req, res) {
     } catch (e) {
       return send(500, { ok: false, error: e.message });
     }
+  }
+  if (req.method === 'GET' && url === '/api/now') {
+    pollActivity().then((a) => send(200, { ok: true, now: a, minutes: a ? Math.round((Date.now() - a.since) / 60000) : 0 }));
+    return;
+  }
+  if (req.method === 'GET' && url === '/api/summary') {
+    askRenderer('summary', {}).then((r) => send(r && r.ok ? 200 : 503, r));
+    return;
+  }
+  const actionRoutes = {
+    '/api/complete': 'complete', '/api/skip': 'skip', '/api/undo': 'undo',
+    '/api/tasks': 'add-task', '/api/focus': 'focus', '/api/github-check': 'github-check'
+  };
+  if (req.method === 'POST' && actionRoutes[url]) {
+    let raw = '';
+    req.on('data', (chunk) => { raw += chunk; if (raw.length > 8192) req.destroy(); });
+    req.on('end', () => {
+      let payload = {};
+      try { payload = raw ? JSON.parse(raw) : {}; } catch (e) { return send(400, { ok: false, error: 'invalid JSON' }); }
+      askRenderer(actionRoutes[url], payload).then((r) => send(r && r.ok ? 200 : 400, r));
+    });
+    return;
   }
   if (req.method === 'POST' && (url === '/api/notify' || url === '/api/show')) {
     let raw = '';
@@ -178,7 +305,7 @@ function linkHandler(req, res) {
     });
     return;
   }
-  return send(404, { ok: false, error: 'not found', routes: ['GET /', 'GET /api/progress', 'POST /api/notify', 'POST /api/show'] });
+  return send(404, { ok: false, error: 'not found', routes: ['GET /', 'GET /api/progress', 'GET /api/summary', 'POST /api/complete', 'POST /api/skip', 'POST /api/undo', 'POST /api/tasks', 'POST /api/focus', 'POST /api/github-check', 'GET /api/now', 'POST /api/notify', 'POST /api/show'] });
 }
 
 function startLinkServer() {
@@ -201,6 +328,8 @@ app.whenReady().then(() => {
   createWindow();
   createTray();
   startLinkServer();
+  pollActivity();
+  setInterval(pollActivity, 15000);
   reminderTimer = setInterval(maybeRemind, 30 * 60 * 1000);
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

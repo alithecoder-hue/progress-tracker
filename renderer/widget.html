@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Focus Widget</title>
+<style>
+  * { box-sizing: border-box; margin: 0; font-family: "Segoe UI", system-ui, sans-serif; }
+  body { background: linear-gradient(150deg, #2a1e5c, #241a4d); color: #fff; height: 100vh; padding: 16px; -webkit-app-region: drag; user-select: none; }
+  .label { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; opacity: .75; display: flex; justify-content: space-between; }
+  .clock { font-size: 52px; font-weight: 800; text-align: center; margin: 8px 0 4px; font-variant-numeric: tabular-nums; }
+  .task { text-align: center; font-size: 13px; opacity: .85; min-height: 18px; }
+  .presets, .actions { display: flex; gap: 8px; margin-top: 12px; -webkit-app-region: no-drag; }
+  button { flex: 1; border: 0; border-radius: 12px; padding: 9px 0; font-weight: 700; cursor: pointer; background: rgba(255,255,255,.14); color: #fff; }
+  button.sel { background: #ff7f5c; }
+  button.start { background: #ff7f5c; font-size: 15px; }
+  button:hover { filter: brightness(1.12); }
+</style>
+</head>
+<body>
+  <div class="label"><span>🎯 Focus</span><span id="done">0 min today</span></div>
+  <div class="clock" id="clock">25:00</div>
+  <div class="task" id="task">Phone down, Ali. One task.</div>
+  <div class="presets" id="presets">
+    <button data-min="15">15</button><button data-min="25" class="sel">25</button><button data-min="45">45</button>
+  </div>
+  <div class="actions">
+    <button class="start" id="toggle">▶ Start</button>
+    <button id="reset">Reset</button>
+  </div>
+<script>
+  let preset = 25, left = 25 * 60, running = false, handle = null, today = 0;
+  const clock = document.getElementById('clock');
+  const toggle = document.getElementById('toggle');
+  const fmt = (s) => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+  function draw() { clock.textContent = fmt(left); document.getElementById('done').textContent = today + ' min today'; }
+  function stop() { running = false; clearInterval(handle); toggle.textContent = '▶ Start'; }
+  document.getElementById('presets').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    document.querySelectorAll('#presets button').forEach((x) => x.classList.toggle('sel', x === b));
+    preset = parseInt(b.dataset.min, 10); left = preset * 60; stop(); draw();
+  });
+  toggle.addEventListener('click', () => {
+    if (running) { stop(); return; }
+    running = true; toggle.textContent = '⏸ Pause';
+    handle = setInterval(async () => {
+      left--; draw();
+      if (left <= 0) {
+        stop(); left = preset * 60; today += preset; draw();
+        document.getElementById('task').textContent = '✅ Session logged +' + preset + ' min. Break, then again.';
+        if (window.desktop && window.desktop.logFocus) { try { await window.desktop.logFocus(preset); } catch (e) {} }
+      }
+    }, 1000);
+  });
+  document.getElementById('reset').addEventListener('click', () => { stop(); left = preset * 60; draw(); });
+  draw();
+</script>
+</body>
+</html>
