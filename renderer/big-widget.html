@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Progress Widget</title>
+<style>
+  * { box-sizing: border-box; margin: 0; font-family: "Segoe UI", system-ui, sans-serif; }
+  html, body { height: 100%; background: transparent; overflow: hidden; }
+  body { padding: 10px; }
+  .card {
+    height: 100%; border-radius: 28px; padding: 20px; overflow-y: auto;
+    background: linear-gradient(160deg, rgba(238,240,252,.96), rgba(216,224,248,.96));
+    color: #241a4d; box-shadow: 0 18px 50px rgba(36,26,77,.35);
+    border: 1px solid rgba(255,255,255,.7);
+  }
+  body.dark .card { background: linear-gradient(160deg, rgba(42,30,92,.97), rgba(24,16,54,.97)); color: #f2efff; border-color: rgba(255,255,255,.14); }
+  body.glass .card { background: rgba(240,242,255,.55); backdrop-filter: blur(18px); }
+  .head { display: flex; align-items: center; gap: 10px; -webkit-app-region: drag; cursor: move; }
+  .head h1 { font-size: 19px; flex: 1; }
+  .head .sub { font-size: 12px; opacity: .7; }
+  .icon-btn { -webkit-app-region: no-drag; border: 0; width: 32px; height: 32px; border-radius: 10px; cursor: pointer;
+    background: rgba(36,26,77,.08); color: inherit; font-size: 15px; }
+  body.dark .icon-btn { background: rgba(255,255,255,.12); }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 16px 0; }
+  .stat { border-radius: 18px; padding: 12px; text-align: center; }
+  .stat b { font-size: 24px; display: block; }
+  .stat span { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; opacity: .75; }
+  .s1 { background: #d9e9ff; } .s2 { background: #e6deff; } .s3 { background: #ffe0d2; }
+  body.dark .s1, body.dark .s2, body.dark .s3 { background: rgba(255,255,255,.1); }
+  h2 { font-size: 14px; text-transform: uppercase; letter-spacing: .08em; opacity: .8; margin: 14px 0 8px; }
+  .task { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 16px; margin-bottom: 8px;
+    background: rgba(255,255,255,.65); }
+  body.dark .task { background: rgba(255,255,255,.08); }
+  .task .t { flex: 1; font-weight: 600; font-size: 15px; }
+  .task.done .t { text-decoration: line-through; opacity: .55; }
+  .task .pts { font-size: 12px; opacity: .7; }
+  .check { -webkit-app-region: no-drag; width: 34px; height: 34px; border-radius: 12px; border: 0; cursor: pointer;
+    background: #241a4d; color: #fff; font-size: 16px; }
+  body.dark .check { background: #ff7f5c; }
+  .task.done .check { background: #2cbc8c; }
+  .now, .coach { border-radius: 18px; padding: 13px 15px; font-size: 14px; line-height: 1.5; background: rgba(255,255,255,.65); }
+  body.dark .now, body.dark .coach { background: rgba(255,255,255,.08); }
+  .now b { font-size: 16px; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #2cbc8c; margin-right: 7px; }
+  .timer { display: flex; align-items: center; gap: 10px; }
+  .timer .clock { font-size: 34px; font-weight: 800; font-variant-numeric: tabular-nums; flex: 1; }
+  .timer button { -webkit-app-region: no-drag; border: 0; border-radius: 13px; padding: 10px 16px; font-weight: 700; cursor: pointer; }
+  .start { background: #ff7f5c; color: #fff; }
+  .ghost { background: rgba(36,26,77,.09); color: inherit; }
+  body.dark .ghost { background: rgba(255,255,255,.12); }
+  .settings { display: none; border-radius: 18px; padding: 14px; margin-top: 12px; background: rgba(255,255,255,.7); font-size: 14px; }
+  body.dark .settings { background: rgba(255,255,255,.09); }
+  .settings.open { display: block; }
+  .settings label { display: flex; justify-content: space-between; align-items: center; padding: 7px 0; gap: 10px; }
+  .settings select, .settings input[type=range] { -webkit-app-region: no-drag; }
+  .seg { display: flex; gap: 6px; }
+  .seg button { -webkit-app-region: no-drag; border: 0; border-radius: 10px; padding: 6px 12px; cursor: pointer; background: rgba(36,26,77,.09); color: inherit; font-weight: 700; }
+  .seg button.sel { background: #241a4d; color: #fff; }
+  .empty { opacity: .7; font-size: 14px; padding: 8px 2px; }
+  ::-webkit-scrollbar { width: 0; }
+</style>
+</head>
+<body>
+<div class="card" id="card">
+  <div class="head">
+    <div style="flex:1"><h1>🧠 Ali's Progress</h1><div class="sub" id="dateLine">Loading…</div></div>
+    <button class="icon-btn" id="btnRefresh" title="Refresh">↻</button>
+    <button class="icon-btn" id="btnSettings" title="Customize widget">⚙️</button>
+    <button class="icon-btn" id="btnClose" title="Hide widget">✕</button>
+  </div>
+
+  <div class="stats" id="secStats">
+    <div class="stat s1"><b id="stDaily">–</b><span>Today</span></div>
+    <div class="stat s2"><b id="stMomentum">–</b><span>Momentum</span></div>
+    <div class="stat s3"><b id="stStreak">–</b><span>Streak 🔥</span></div>
+  </div>
+
+  <div id="secNow">
+    <h2>Right now</h2>
+    <div class="now" id="nowBox">Watching your active window…</div>
+  </div>
+
+  <div id="secTasks">
+    <h2>Today's tasks</h2>
+    <div id="taskList"><div class="empty">Loading tasks…</div></div>
+  </div>
+
+  <div id="secTimer">
+    <h2>Focus timer</h2>
+    <div class="timer">
+      <div class="clock" id="clock">25:00</div>
+      <button class="ghost" data-preset="15">15</button>
+      <button class="ghost" data-preset="25">25</button>
+      <button class="ghost" data-preset="45">45</button>
+      <button class="start" id="btnTimer">▶</button>
+    </div>
+  </div>
+
+  <div id="secCoach">
+    <h2>Coach</h2>
+    <div class="coach" id="coachBox">…</div>
+  </div>
+
+  <div class="settings" id="settingsBox">
+    <strong>Customize widget</strong>
+    <label>Size
+      <span class="seg" id="sizeSeg">
+        <button data-size="s">S</button><button data-size="m">M</button><button data-size="l">L</button>
+      </span>
+    </label>
+    <label>Theme
+      <select id="themeSel">
+        <option value="light">Light pastel</option>
+        <option value="dark">Dark navy</option>
+        <option value="glass">Glass</option>
+      </select>
+    </label>
+    <label>Opacity <input type="range" id="opacityRange" min="55" max="100" value="100"></label>
+    <label>Always on top <input type="checkbox" id="chkTop" checked></label>
+    <label>Open on app start <input type="checkbox" id="chkAutoOpen"></label>
+    <label>Show Right Now <input type="checkbox" id="chkNow" checked></label>
+    <label>Show tasks <input type="checkbox" id="chkTasks" checked></label>
+    <label>Show timer <input type="checkbox" id="chkTimer" checked></label>
+    <label>Show coach <input type="checkbox" id="chkCoach" checked></label>
+    <p style="opacity:.7;font-size:12px;margin-top:6px">Drag the header to move it anywhere on your desktop. Size, position and choices are remembered.</p>
+  </div>
+</div>
+
+<script>
+  const $ = (s) => document.querySelector(s);
+  let prefs = { size: 'm', theme: 'light', opacity: 100, top: true, autoOpen: false, now: true, tasks: true, timer: true, coach: true };
+  try { prefs = Object.assign(prefs, JSON.parse(localStorage.getItem('big-widget-prefs') || '{}')); } catch (e) {}
+  function savePrefs() {
+    try { localStorage.setItem('big-widget-prefs', JSON.stringify(prefs)); } catch (e) {}
+    if (window.desktop && window.desktop.widgetPrefs) window.desktop.widgetPrefs(prefs);
+  }
+  function applyPrefs() {
+    document.body.className = prefs.theme === 'light' ? '' : prefs.theme;
+    $('#card').style.opacity = prefs.opacity / 100;
+    $('#themeSel').value = prefs.theme;
+    $('#opacityRange').value = prefs.opacity;
+    $('#chkTop').checked = !!prefs.top;
+    $('#chkAutoOpen').checked = !!prefs.autoOpen;
+    $('#chkNow').checked = !!prefs.now;
+    $('#chkTasks').checked = !!prefs.tasks;
+    $('#chkTimer').checked = !!prefs.timer;
+    $('#chkCoach').checked = !!prefs.coach;
+    $('#secNow').style.display = prefs.now ? '' : 'none';
+    $('#secTasks').style.display = prefs.tasks ? '' : 'none';
+    $('#secTimer').style.display = prefs.timer ? '' : 'none';
+    $('#secCoach').style.display = prefs.coach ? '' : 'none';
+    document.querySelectorAll('#sizeSeg button').forEach((b) => b.classList.toggle('sel', b.dataset.size === prefs.size));
+  }
+
+  let summary = null;
+  function coachText(s) {
+    if (!s) return 'Open the main app and I will coach from your real data.';
+    const open = s.openToday || [];
+    if (!open.length && s.daily.total) return '🏆 Perfect day, Ali. Every daily task done. Protect the streak tomorrow.';
+    if (s.mostSkippedLast14d && s.mostSkippedLast14d.skips >= 2 && open.includes(s.mostSkippedLast14d.title))
+      return '👀 "' + s.mostSkippedLast14d.title + '" is your most-skipped task (' + s.mostSkippedLast14d.skips + 'x in 14 days). Do that one first today.';
+    if (open.length) return '🎯 ' + open.length + ' open today. Start with "' + open[0] + '" — smallest win first, momentum follows.';
+    return 'Add a daily task in the main app and the chain begins.';
+  }
+  function render() {
+    const s = summary;
+    $('#dateLine').textContent = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+    if (!s || !s.ok) { $('#taskList').innerHTML = '<div class="empty">Main app not answering yet…</div>'; return; }
+    $('#stDaily').textContent = s.daily.done + '/' + s.daily.total;
+    $('#stMomentum').textContent = s.momentum;
+    $('#stStreak').textContent = s.streak;
+    const daily = (s.tasks || []).filter((t) => t.level === 'daily');
+    $('#taskList').innerHTML = daily.length ? daily.map((t) =>
+      '<div class="task' + (t.status === 'done' ? ' done' : '') + '"><div class="t">' + t.title.replace(/</g, '&lt;') + '</div>' +
+      '<span class="pts">' + (t.status === 'done' ? 'done' : t.status) + '</span>' +
+      (t.status === 'open' ? '<button class="check" data-complete="' + t.title.replace(/"/g, '&quot;') + '" title="Complete">✓</button>' : '<button class="check" disabled>✓</button>') +
+      '</div>').join('') : '<div class="empty">No daily tasks yet.</div>';
+    const n = s.now;
+    $('#nowBox').innerHTML = !n || n.category === 'Unknown'
+      ? 'Watching your active window… open VS Code or Chrome.'
+      : n.category === 'Idle'
+        ? '💤 Idle ' + Math.round((n.idleSeconds || 0) / 60) + ' min — break mode.'
+        : '<span class="dot"></span><b>' + String(n.app).replace(/</g, '&lt;') + '</b> · ' + n.category + ' · ' + n.minutes + ' min' +
+          (n.title ? '<div style="opacity:.7;font-size:12px;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + String(n.title).replace(/</g, '&lt;') + '</div>' : '');
+    $('#coachBox').textContent = coachText(s);
+  }
+  async function refresh() {
+    if (window.desktop && window.desktop.widgetSummary) {
+      try { summary = await window.desktop.widgetSummary(); } catch (e) { summary = null; }
+    }
+    render();
+  }
+  document.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-complete]');
+    if (b && window.desktop && window.desktop.widgetComplete) {
+      b.textContent = '…'; b.disabled = true;
+      const r = await window.desktop.widgetComplete(b.dataset.complete);
+      if (r && r.summary) summary = r.summary;
+      render();
+    }
+    const p = e.target.closest('[data-preset]');
+    if (p) { preset = parseInt(p.dataset.preset, 10); left = preset * 60; stopTimer(); drawClock(); }
+  });
+  $('#btnRefresh').addEventListener('click', refresh);
+  $('#btnSettings').addEventListener('click', () => $('#settingsBox').classList.toggle('open'));
+  $('#btnClose').addEventListener('click', () => { if (window.desktop && window.desktop.widgetHide) window.desktop.widgetHide(); });
+  document.querySelectorAll('#sizeSeg button').forEach((b) => b.addEventListener('click', () => {
+    prefs.size = b.dataset.size; applyPrefs(); savePrefs();
+    if (window.desktop && window.desktop.widgetSize) window.desktop.widgetSize(prefs.size);
+  }));
+  $('#themeSel').addEventListener('change', (e) => { prefs.theme = e.target.value; applyPrefs(); savePrefs(); });
+  $('#opacityRange').addEventListener('input', (e) => { prefs.opacity = parseInt(e.target.value, 10); applyPrefs(); });
+  $('#opacityRange').addEventListener('change', savePrefs);
+  [['chkTop', 'top'], ['chkAutoOpen', 'autoOpen'], ['chkNow', 'now'], ['chkTasks', 'tasks'], ['chkTimer', 'timer'], ['chkCoach', 'coach']]
+    .forEach(([id, key]) => $('#' + id).addEventListener('change', (e) => { prefs[key] = e.target.checked; applyPrefs(); savePrefs(); }));
+
+  let preset = 25, left = 25 * 60, running = false, handle = null;
+  const fmt = (s) => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+  function drawClock() { $('#clock').textContent = fmt(left); }
+  function stopTimer() { running = false; clearInterval(handle); $('#btnTimer').textContent = '▶'; }
+  $('#btnTimer').addEventListener('click', () => {
+    if (running) { stopTimer(); return; }
+    running = true; $('#btnTimer').textContent = '⏸';
+    handle = setInterval(async () => {
+      left--; drawClock();
+      if (left <= 0) {
+        stopTimer(); left = preset * 60; drawClock();
+        if (window.desktop && window.desktop.logFocus) { try { await window.desktop.logFocus(preset); } catch (e) {} }
+        refresh();
+      }
+    }, 1000);
+  });
+
+  applyPrefs();
+  refresh();
+  setInterval(refresh, 15000);
+</script>
+</body>
+</html>

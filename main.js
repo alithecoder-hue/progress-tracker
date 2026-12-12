@@ -13,6 +13,7 @@ if (process.platform === 'linux') app.commandLine.appendSwitch('no-sandbox');
 
 let win = null;
 let widgetWin = null;
+let bigWidgetWin = null;
 let currentActivity = null;
 let tray = null;
 let reminderTimer = null;
@@ -69,6 +70,7 @@ function createTray() {
     const menu = Menu.buildFromTemplate([
       { label: 'Open Progress Tracker', click: () => { if (win) { win.show(); win.focus(); } } },
       { label: 'Mini focus widget', click: () => openWidget() },
+      { label: 'Big desktop widget', click: () => openBigWidget() },
       { type: 'separator' },
       { label: 'Quit', click: () => { app.isQuitting = true; app.quit(); } }
     ]);
@@ -145,6 +147,72 @@ function openWidget() {
 }
 ipcMain.handle('widget:open', () => openWidget());
 ipcMain.handle('widget:focus', (_e, minutes) => askRenderer('focus', { minutes }));
+
+// ---- big desktop widget -----------------------------------------------------
+// Phone-style home-screen widget for the desktop: today tasks with one-tap
+// complete, momentum/streak, Right Now activity, focus timer, coach line.
+// Draggable, resizable, themes/opacity/sections customizable in the widget;
+// size + position + prefs persist in userData.
+const WIDGET_SIZES = { s: [340, 460], m: [420, 580], l: [520, 720] };
+function widgetStateFile() { return path.join(app.getPath('userData'), 'big-widget-state.json'); }
+function loadWidgetState() {
+  try { return JSON.parse(fs.readFileSync(widgetStateFile(), 'utf8')); } catch (e) { return {}; }
+}
+function saveWidgetState(patch) {
+  try {
+    const next = Object.assign(loadWidgetState(), patch);
+    fs.mkdirSync(path.dirname(widgetStateFile()), { recursive: true });
+    fs.writeFileSync(widgetStateFile(), JSON.stringify(next), 'utf8');
+    return next;
+  } catch (e) { return {}; }
+}
+function openBigWidget() {
+  if (bigWidgetWin && !bigWidgetWin.isDestroyed()) { bigWidgetWin.show(); bigWidgetWin.focus(); return true; }
+  const st = loadWidgetState();
+  const prefs = st.prefs || {};
+  const [w, h] = WIDGET_SIZES[prefs.size] || WIDGET_SIZES.m;
+  bigWidgetWin = new BrowserWindow({
+    width: st.width || w, height: st.height || h,
+    x: st.x, y: st.y,
+    minWidth: 300, minHeight: 380,
+    alwaysOnTop: prefs.top !== false,
+    transparent: true, frame: false, resizable: true,
+    skipTaskbar: false,
+    title: 'Progress Widget', autoHideMenuBar: true,
+    icon: path.join(__dirname, 'build', 'icon.png'),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true, nodeIntegration: false, sandbox: true
+    }
+  });
+  bigWidgetWin.loadFile(path.join(__dirname, 'renderer', 'big-widget.html'));
+  const remember = () => {
+    if (!bigWidgetWin || bigWidgetWin.isDestroyed()) return;
+    const b = bigWidgetWin.getBounds();
+    saveWidgetState({ x: b.x, y: b.y, width: b.width, height: b.height });
+  };
+  bigWidgetWin.on('moved', remember);
+  bigWidgetWin.on('resized', remember);
+  bigWidgetWin.on('closed', () => { bigWidgetWin = null; });
+  return true;
+}
+ipcMain.handle('big-widget:open', () => openBigWidget());
+ipcMain.handle('big-widget:hide', () => { if (bigWidgetWin && !bigWidgetWin.isDestroyed()) bigWidgetWin.hide(); return true; });
+ipcMain.handle('big-widget:summary', () => askRenderer('summary', {}));
+ipcMain.handle('big-widget:complete', (_e, title) => askRenderer('complete', { task: title, via: 'big-widget' }));
+ipcMain.handle('big-widget:size', (_e, size) => {
+  const dims = WIDGET_SIZES[size];
+  if (dims && bigWidgetWin && !bigWidgetWin.isDestroyed()) {
+    bigWidgetWin.setSize(dims[0], dims[1]);
+    saveWidgetState({ width: dims[0], height: dims[1] });
+  }
+  return true;
+});
+ipcMain.handle('big-widget:prefs', (_e, prefs) => {
+  saveWidgetState({ prefs });
+  if (bigWidgetWin && !bigWidgetWin.isDestroyed()) bigWidgetWin.setAlwaysOnTop(prefs.top !== false);
+  return true;
+});
 
 // ---- activity awareness -----------------------------------------------------
 // Knows what Ali is doing right now: active window via xdotool (X11/XWayland),
@@ -283,6 +351,10 @@ function linkHandler(req, res) {
     });
     return;
   }
+  if (req.method === 'POST' && url === '/api/widget') {
+    send(200, { ok: true, opened: openBigWidget() });
+    return;
+  }
   if (req.method === 'POST' && (url === '/api/notify' || url === '/api/show')) {
     let raw = '';
     req.on('data', (chunk) => { raw += chunk; if (raw.length > 8192) req.destroy(); });
@@ -330,6 +402,7 @@ app.whenReady().then(() => {
   startLinkServer();
   pollActivity();
   setInterval(pollActivity, 15000);
+  if ((loadWidgetState().prefs || {}).autoOpen) openBigWidget();
   reminderTimer = setInterval(maybeRemind, 30 * 60 * 1000);
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

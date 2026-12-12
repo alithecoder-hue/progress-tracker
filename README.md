@@ -17,6 +17,7 @@ A personal desktop progress tracker for Linux — daily, weekly, monthly and yea
 - **Muse link** — a tiny local API (port 17321, bound only to localhost and your Tailscale interface, never the LAN/internet) so Muse can read today's progress, complete/add/skip tasks from chat, and send coach notifications: `GET /`, `GET /api/summary`, `GET /api/now`, `POST /api/complete`, `POST /api/skip`, `POST /api/tasks`, `POST /api/notify`
 - **Activity awareness** — the dashboard's "Right Now" card recognises your current app (VS Code, Chrome, chess, German…) and auto-logs productive time as focus. Window titles stay in memory on your laptop; only app/category/minutes are stored. Toggle in Settings.
 - **GitHub auto-detect** — the weekly GitHub task auto-completes when you push (public events API, checked every 30 min)
+- **Big desktop widget** — phone-style home-screen widget for your desktop: today/momentum/streak stats, Right Now activity, one-tap task completion, focus timer and coach line. Drag it anywhere; customize size (S/M/L), theme (light/dark/glass), opacity, always-on-top, auto-open on start and which sections show (⚙️ in the widget). Position and choices are remembered. Open from the dashboard, tray menu, or `POST /api/widget`.
 - **Mini focus widget** — always-on-top floating timer (dashboard button or tray menu) that logs sessions to the main app
 - **XP Shop** — spend earned points on avatar gear (cap, shades, sword, crown…) in Review
 

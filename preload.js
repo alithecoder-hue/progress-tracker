@@ -10,6 +10,12 @@ contextBridge.exposeInMainWorld('desktop', {
   testNotification: () => ipcRenderer.invoke('notify:test'),
   openWidget: () => ipcRenderer.invoke('widget:open'),
   logFocus: (minutes) => ipcRenderer.invoke('widget:focus', minutes),
+  openBigWidget: () => ipcRenderer.invoke('big-widget:open'),
+  widgetSummary: () => ipcRenderer.invoke('big-widget:summary'),
+  widgetComplete: (title) => ipcRenderer.invoke('big-widget:complete', title),
+  widgetSize: (size) => ipcRenderer.invoke('big-widget:size', size),
+  widgetPrefs: (prefs) => ipcRenderer.invoke('big-widget:prefs', prefs),
+  widgetHide: () => ipcRenderer.invoke('big-widget:hide'),
   onActivity: (handler) => ipcRenderer.on('activity:update', (_e, act) => handler(act)),
   // Muse link: main forwards coach actions (complete/skip/add/summary) here;
   // the renderer applies them to its state and replies with the result.
