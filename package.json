@@ -34,7 +34,7 @@
   "scripts": {
     "dist": "electron-builder --linux AppImage",
     "pack": "electron-builder --linux --dir",
-    "start": "electron ."
+    "start": "electron . --no-sandbox"
   },
   "version": "1.0.0"
 }
