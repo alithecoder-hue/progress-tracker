@@ -932,7 +932,7 @@ function linkHandler(req, res) {
   if (req.method === 'GET' && url === '/api/diag') {
     const { execSync } = require('child_process');
     const has = (cmd) => { try { execSync('command -v ' + cmd, { shell: '/bin/bash' }); return true; } catch (e) { return false; } };
-    send(200, { ok: true, version: app.getVersion(), widgetOnly: WIDGET_ONLY,
+    widgetControl('diag').then((widgetDiag) => send(200, { ok: true, version: app.getVersion(), widgetOnly: WIDGET_ONLY, widgetDiag,
       session: process.env.XDG_SESSION_TYPE || 'unknown',
       xdotool: has('xdotool'), xprop: has('xprop'),
       widgetAlive: WIDGET_ONLY ? true : widgetProcessAlive(),
@@ -940,7 +940,7 @@ function linkHandler(req, res) {
       gnomeExtensionInstalled: fs.existsSync(path.join(app.getPath('home'), '.local/share/gnome-shell/extensions/markbook-widget@ali/extension.js')),
       voiceModelMB: (() => { try { return Math.round(fs.statSync(voiceModelPath()).size / 1048576); } catch (e) { return 0; } })(),
       whisperBin: fs.existsSync(path.join(__dirname, 'voice', 'whisper-cli')),
-      lastVoice });
+      lastVoice }));
     return;
   }
   if (req.method === 'GET' && url === '/') {
@@ -1101,6 +1101,7 @@ app.whenReady().then(() => {
         if (bigWidgetWin && bigWidgetWin.isVisible()) { bigWidgetWin.hide(); out = { ok: true, visible: false }; }
         else { openBigWidget(); if (bigWidgetWin) { bigWidgetWin.show(); lowerWidget(); } out = { ok: true, visible: true }; }
       } else if (route === '/show') { openBigWidget(); if (bigWidgetWin) { bigWidgetWin.show(); lowerWidget(); } out = { ok: true, visible: true }; }
+      else if (route === '/diag') { out = { ok: true, version: app.getVersion(), lastVoice, voiceModelMB: (() => { try { return Math.round(fs.statSync(voiceModelPath()).size / 1048576); } catch (e) { return 0; } })() }; }
       else if (route === '/version') { out = { ok: true, version: app.getVersion() }; }
       else if (route === '/hide') { if (bigWidgetWin) bigWidgetWin.hide(); out = { ok: true, visible: false }; }
       res.writeHead(200, { 'Content-Type': 'application/json' });
