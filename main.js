@@ -381,9 +381,17 @@ function petRoomByContext() {
 async function petArrangeIcons() {
   const { screen } = require('electron');
   const area = screen.getPrimaryDisplay().workArea;
+  try {
+    fs.readdirSync(roomStoreDir()).filter((f) => f.endsWith('.desktop')).forEach((f) => {
+      try { fs.renameSync(path.join(roomStoreDir(), f), path.join(desktopDir(), f)); } catch (e) {}
+    });
+  } catch (e) {}
   let files = [];
   try { files = fs.readdirSync(desktopDir()).filter((f) => f.endsWith('.desktop')); } catch (e) {}
-  if (!files.length) return { ok: false, reply: 'No icons on the desktop to arrange. Store some in the room first, or I can bring them back.' };
+  if (!files.length) {
+    petSay('No icons anywhere, Ali. Desktop and room are both empty.', true);
+    return { ok: false, reply: 'No icons anywhere to arrange.' };
+  }
   const { exec } = require('child_process');
   const shelfX = [0.05, 0.13, 0.21];
   let placed = 0;
@@ -1529,10 +1537,7 @@ app.whenReady().then(() => {
         return;
       }
       let out = { ok: true };
-      if (route === '/toggle') {
-        if (bigWidgetWin && bigWidgetWin.isVisible()) { bigWidgetWin.hide(); out = { ok: true, visible: false }; }
-        else { openBigWidget(); if (bigWidgetWin) { bigWidgetWin.show(); lowerWidget(); } out = { ok: true, visible: true }; }
-      } else if (route === '/show') { openBigWidget(); if (bigWidgetWin) { bigWidgetWin.show(); lowerWidget(); } out = { ok: true, visible: true }; }
+      if (route === '/toggle' || route === '/show') { openAvatar(); out = { ok: true, visible: true }; }
       else if (route === '/diag') { out = { ok: true, version: app.getVersion(), lastVoice, voiceModelMB: (() => { try { return Math.round(fs.statSync(voiceModelPath()).size / 1048576); } catch (e) { return 0; } })() }; }
       else if (route === '/arrange-icons') { petArrangeIcons(); out = { ok: true }; }
       else if (route.startsWith('/pet-room-')) { petGoTo(route.replace('/pet-room-', ''), true); out = { ok: true }; }
