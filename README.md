@@ -19,7 +19,7 @@ Starter tasks included: YouTube video, Chess game and German 20 min (daily), Git
 
 ## Run it (Linux)
 
-Download the AppImage from Releases (or build it below), then:
+Get the AppImage file (or build it yourself below), then:
 
 ```bash
 chmod +x Progress-Tracker-1.0.0.AppImage
