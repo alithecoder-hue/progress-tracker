@@ -369,6 +369,38 @@ function petRoomByContext() {
   if (h >= 21) return 'bedroom';
   return 'living';
 }
+// ---- pet arranges desktop icons on its shelves itself ----
+async function petArrangeIcons() {
+  const { screen } = require('electron');
+  const area = screen.getPrimaryDisplay().workArea;
+  let files = [];
+  try { files = fs.readdirSync(desktopDir()).filter((f) => f.endsWith('.desktop')); } catch (e) {}
+  if (!files.length) return { ok: false, reply: 'No icons on the desktop to arrange. Store some in the room first, or I can bring them back.' };
+  const { exec } = require('child_process');
+  const shelfX = [0.05, 0.13, 0.21];
+  let placed = 0;
+  for (let i = 0; i < files.length; i++) {
+    const col = i % shelfX.length;
+    const row = Math.floor(i / shelfX.length);
+    const x = Math.round(area.width * shelfX[col]);
+    const y = Math.round(area.height * (0.14 + row * 0.13));
+    const file = path.join(desktopDir(), files[i]);
+    await new Promise((resolve) => exec(
+      'gio set "' + file.replace(/"/g, '') + '" metadata::nautilus-icon-position "' + x + ',' + y + '"',
+      () => resolve()));
+    placed++;
+    if (avatarWin && !avatarWin.isDestroyed()) {
+      const b = avatarWin.getBounds();
+      avatarWin.setBounds({ x: area.x + x - 40, y: area.y + y + 30, width: b.width, height: b.height });
+      try { avatarWin.webContents.send('pet:say', 'Placing ' + files[i].replace(/\.desktop$/, '') + ' on the shelf…'); } catch (e) {}
+      await new Promise((r) => setTimeout(r, 650));
+    }
+  }
+  petGoTo('living', false);
+  petSay('Done. ' + placed + ' icons arranged on my shelves. My home, my rules.', true);
+  return { ok: true, reply: 'Arranged ' + placed + ' icons on the shelves.' };
+}
+ipcMain.handle('app:arrange-icons', () => petArrangeIcons());
 function lowerWidget() {
   if (!bigWidgetWin || bigWidgetWin.isDestroyed()) return;
   // Ask the window manager to keep the widget in the BELOW layer:
@@ -559,6 +591,11 @@ async function handleVoiceCommand(rawText) {
       child.unref();
     });
     return { ok: true, reply: 'Carrying ' + base + ' to the trash on my back. It is heavy. You can restore it from Trash anytime.' };
+  }
+  if (/arrange (the )?icons|set (the )?icons|organize (the )?(desktop|icons)|tidy/.test(t)) {
+    if (WIDGET_ONLY) { petArrangeIcons(); return { ok: true, reply: 'Arranging my home. Watch me place every icon on its shelf.' }; }
+    widgetControl('arrange-icons');
+    return { ok: true, reply: 'Arranging my home. Watch me place every icon on its shelf.' };
   }
   if (/where are you/.test(t)) {
     return { ok: true, reply: 'I am in the ' + (PET_ROOMS[petRoom] ? PET_ROOMS[petRoom].label : 'living room') + ' of my home.' };
@@ -1483,6 +1520,7 @@ app.whenReady().then(() => {
         else { openBigWidget(); if (bigWidgetWin) { bigWidgetWin.show(); lowerWidget(); } out = { ok: true, visible: true }; }
       } else if (route === '/show') { openBigWidget(); if (bigWidgetWin) { bigWidgetWin.show(); lowerWidget(); } out = { ok: true, visible: true }; }
       else if (route === '/diag') { out = { ok: true, version: app.getVersion(), lastVoice, voiceModelMB: (() => { try { return Math.round(fs.statSync(voiceModelPath()).size / 1048576); } catch (e) { return 0; } })() }; }
+      else if (route === '/arrange-icons') { petArrangeIcons(); out = { ok: true }; }
       else if (route.startsWith('/pet-room-')) { petGoTo(route.replace('/pet-room-', ''), true); out = { ok: true }; }
       else if (route === '/pet-carry-on') { try { avatarWin.webContents.send('pet:carry', true); } catch (e) {} out = { ok: true }; }
       else if (route === '/pet-carry-off') { try { avatarWin.webContents.send('pet:carry', false); } catch (e) {} out = { ok: true }; }
