@@ -1427,7 +1427,7 @@ function linkHandler(req, res) {
     return;
   }
   if (req.method === 'GET' && url === '/api/summary') {
-    askRenderer('summary', {}).then((r) => send(r && r.ok ? 200 : 503, r));
+    askRenderer('summary', {}).then((r) => { if (r && r.ok) r.screenJournalToday = readScreenJournal(200); send(r && r.ok ? 200 : 503, r); });
     return;
   }
   const actionRoutes = {
