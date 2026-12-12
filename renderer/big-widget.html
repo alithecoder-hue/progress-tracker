@@ -116,19 +116,20 @@
       </select>
     </label>
     <label>Opacity <input type="range" id="opacityRange" min="55" max="100" value="100"></label>
-    <label>Always on top <input type="checkbox" id="chkTop" checked></label>
+    <label>📌 Pin fixed to desktop <input type="checkbox" id="chkPin" checked></label>
+    <label>Always on top (floating mode) <input type="checkbox" id="chkTop"></label>
     <label>Open on app start <input type="checkbox" id="chkAutoOpen"></label>
     <label>Show Right Now <input type="checkbox" id="chkNow" checked></label>
     <label>Show tasks <input type="checkbox" id="chkTasks" checked></label>
     <label>Show timer <input type="checkbox" id="chkTimer" checked></label>
     <label>Show coach <input type="checkbox" id="chkCoach" checked></label>
-    <p style="opacity:.7;font-size:12px;margin-top:6px">Drag the header to move it anywhere on your desktop. Size, position and choices are remembered.</p>
+    <p style="opacity:.7;font-size:12px;margin-top:6px">Pinned = fixed on your desktop like a phone home-screen widget, behind other windows. Unpin to drag/resize it, then pin again to lock it there.</p>
   </div>
 </div>
 
 <script>
   const $ = (s) => document.querySelector(s);
-  let prefs = { size: 'm', theme: 'light', opacity: 100, top: true, autoOpen: false, now: true, tasks: true, timer: true, coach: true };
+  let prefs = { size: 'm', theme: 'light', opacity: 100, pin: true, top: false, autoOpen: true, now: true, tasks: true, timer: true, coach: true };
   try { prefs = Object.assign(prefs, JSON.parse(localStorage.getItem('big-widget-prefs') || '{}')); } catch (e) {}
   function savePrefs() {
     try { localStorage.setItem('big-widget-prefs', JSON.stringify(prefs)); } catch (e) {}
@@ -139,6 +140,7 @@
     $('#card').style.opacity = prefs.opacity / 100;
     $('#themeSel').value = prefs.theme;
     $('#opacityRange').value = prefs.opacity;
+    $('#chkPin').checked = prefs.pin !== false;
     $('#chkTop').checked = !!prefs.top;
     $('#chkAutoOpen').checked = !!prefs.autoOpen;
     $('#chkNow').checked = !!prefs.now;
@@ -211,7 +213,7 @@
   $('#themeSel').addEventListener('change', (e) => { prefs.theme = e.target.value; applyPrefs(); savePrefs(); });
   $('#opacityRange').addEventListener('input', (e) => { prefs.opacity = parseInt(e.target.value, 10); applyPrefs(); });
   $('#opacityRange').addEventListener('change', savePrefs);
-  [['chkTop', 'top'], ['chkAutoOpen', 'autoOpen'], ['chkNow', 'now'], ['chkTasks', 'tasks'], ['chkTimer', 'timer'], ['chkCoach', 'coach']]
+  [['chkPin', 'pin'], ['chkTop', 'top'], ['chkAutoOpen', 'autoOpen'], ['chkNow', 'now'], ['chkTasks', 'tasks'], ['chkTimer', 'timer'], ['chkCoach', 'coach']]
     .forEach(([id, key]) => $('#' + id).addEventListener('change', (e) => { prefs[key] = e.target.checked; applyPrefs(); savePrefs(); }));
 
   let preset = 25, left = 25 * 60, running = false, handle = null;

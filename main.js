@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Notification, Tray, Menu, nativeImage, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, Notification, Tray, Menu, nativeImage, shell, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -167,17 +167,28 @@ function saveWidgetState(patch) {
   } catch (e) { return {}; }
 }
 function openBigWidget() {
-  if (bigWidgetWin && !bigWidgetWin.isDestroyed()) { bigWidgetWin.show(); bigWidgetWin.focus(); return true; }
+  if (bigWidgetWin && !bigWidgetWin.isDestroyed()) { bigWidgetWin.show(); return true; }
   const st = loadWidgetState();
   const prefs = st.prefs || {};
+  // Pinned to the desktop by default, like a phone home-screen widget:
+  // fixed in place, behind normal windows, on every workspace.
+  const pinned = prefs.pin !== false;
   const [w, h] = WIDGET_SIZES[prefs.size] || WIDGET_SIZES.m;
+  const width = st.width || w, height = st.height || h;
+  let x = st.x, y = st.y;
+  if (x === undefined || y === undefined) {
+    const area = screen.getPrimaryDisplay().workArea;
+    x = area.x + area.width - width - 24;
+    y = area.y + 24;
+  }
   bigWidgetWin = new BrowserWindow({
-    width: st.width || w, height: st.height || h,
-    x: st.x, y: st.y,
+    width, height, x, y,
     minWidth: 300, minHeight: 380,
-    alwaysOnTop: prefs.top !== false,
-    transparent: true, frame: false, resizable: true,
-    skipTaskbar: false,
+    type: pinned ? 'desktop' : undefined,
+    alwaysOnTop: pinned ? false : prefs.top === true,
+    transparent: true, frame: false,
+    resizable: !pinned, movable: !pinned,
+    skipTaskbar: pinned,
     title: 'Progress Widget', autoHideMenuBar: true,
     icon: path.join(__dirname, 'build', 'icon.png'),
     webPreferences: {
@@ -185,6 +196,12 @@ function openBigWidget() {
       contextIsolation: true, nodeIntegration: false, sandbox: true
     }
   });
+  if (pinned) {
+    // Some desktop environments try to stretch desktop-type windows;
+    // force our widget bounds and keep it on all workspaces.
+    bigWidgetWin.setBounds({ x, y, width, height });
+    try { bigWidgetWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false }); } catch (e) {}
+  }
   bigWidgetWin.loadFile(path.join(__dirname, 'renderer', 'big-widget.html'));
   const remember = () => {
     if (!bigWidgetWin || bigWidgetWin.isDestroyed()) return;
@@ -209,8 +226,19 @@ ipcMain.handle('big-widget:size', (_e, size) => {
   return true;
 });
 ipcMain.handle('big-widget:prefs', (_e, prefs) => {
+  const before = (loadWidgetState().prefs || {}).pin !== false;
   saveWidgetState({ prefs });
-  if (bigWidgetWin && !bigWidgetWin.isDestroyed()) bigWidgetWin.setAlwaysOnTop(prefs.top !== false);
+  const after = prefs.pin !== false;
+  if (bigWidgetWin && !bigWidgetWin.isDestroyed()) {
+    if (before !== after) {
+      const old = bigWidgetWin;
+      bigWidgetWin = null;
+      old.close();
+      setTimeout(openBigWidget, 250);
+    } else if (!after) {
+      bigWidgetWin.setAlwaysOnTop(prefs.top === true);
+    }
+  }
   return true;
 });
 
@@ -486,7 +514,7 @@ app.whenReady().then(() => {
   startLinkServer();
   pollActivity();
   setInterval(pollActivity, 15000);
-  if ((loadWidgetState().prefs || {}).autoOpen) openBigWidget();
+  if ((loadWidgetState().prefs || {}).autoOpen !== false) openBigWidget();
   reminderTimer = setInterval(maybeRemind, 30 * 60 * 1000);
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
