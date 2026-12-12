@@ -1047,9 +1047,34 @@ function onActivityUpdate(act) {
         }
       }
       saveState();
+      autoCompleteFromActivity();
     }
   }
   if (view === 'dashboard' && (!prev || prev.category !== act.category || prev.app !== act.app || prev.title !== act.title)) render();
+}
+function autoCompleteFromActivity() {
+  const today = activityToday();
+  const rules = [
+    { match: /german/i, cats: ['German'], need: 20, label: 'German' },
+    { match: /chess/i, cats: ['Chess'], need: 10, label: 'Chess' },
+    { match: /youtube/i, cats: ['YouTube Work'], need: 20, label: 'YouTube work' }
+  ];
+  let changed = false;
+  tasksFor('daily').forEach((t) => {
+    if (logFor(t)) return;
+    const rule = rules.find((r) => r.match.test(t.title + ' ' + t.category));
+    if (!rule) return;
+    const mins = rule.cats.reduce((n, c) => n + (today[c] || 0), 0);
+    if (mins >= rule.need) {
+      state.logs.push({ id: uid(), taskId: t.id, title: t.title, level: t.level, category: t.category,
+        periodKey: periodKey(t.level), date: todayKey(), status: 'done', minutes: mins,
+        enjoyment: null, note: 'Auto-completed: ' + mins + ' min ' + rule.label + ' detected', points: t.points,
+        via: 'autopilot', at: new Date().toISOString() });
+      changed = true;
+      toast('Auto-completed: ' + t.title + ' (' + mins + ' min detected)');
+    }
+  });
+  if (changed) { saveState(); render(); }
 }
 function nowCardHTML() {
   if (!state.settings.activityTracking) return '';
@@ -1138,9 +1163,19 @@ function coachSummary() {
     pointsBalance: pointsBalance(), equipped: state.shop ? state.shop.equipped : null, githubLastPush: state.githubLastPush || null,
     now: nowActivity ? { app: nowActivity.app, title: nowActivity.title, site: nowActivity.site || '', url: nowActivity.url || '', category: nowActivity.category, verdict: nowActivity.verdict || 'neutral', openTabs: nowActivity.openTabs, minutes: Math.round((Date.now() - nowActivity.since) / 60000), idleSeconds: nowActivity.idleSeconds || 0 } : null,
     browsingToday: browsingToday(),
+    screenTimeToday: (() => {
+      const rows = state.activity.filter((a) => a.date === todayKey());
+      const byApp = {}; const bySite = {};
+      rows.forEach((a) => { byApp[a.app || a.category] = (byApp[a.app || a.category] || 0) + a.minutes;
+        if (a.site) bySite[a.site] = (bySite[a.site] || 0) + a.minutes; });
+      const top = (o) => Object.entries(o).sort((x, y) => y[1] - x[1]).slice(0, 6).map(([name, minutes]) => ({ name, minutes }));
+      return { totalMinutes: rows.reduce((n, a) => n + a.minutes, 0), topApps: top(byApp), topSites: top(bySite) };
+    })(),
     activityToday: activityToday(),
     mostSkippedLast14d: mostSkipped ? { title: mostSkipped[0], skips: mostSkipped[1] } : null,
-    tasks: state.tasks.map((t) => ({ id: t.id, title: t.title, level: t.level, category: t.category, due: t.due || null, status: (logFor(t) || {}).status || 'open' })),
+    tasks: state.tasks.map((t) => ({ id: t.id, title: t.title, level: t.level, category: t.category, due: t.due || null,
+      link: t.link || null, auto: !!t.auto, status: (logFor(t) || {}).status || 'open',
+      watchedMinutes: t.link ? state.activity.filter((a) => a.title && t.title.toLowerCase().includes(String(a.title).toLowerCase().slice(0, 24))).reduce((n, a) => n + a.minutes, 0) : 0 })),
     journalToday: (state.journal || {})[todayKey()] || '',
     freezes: freezeInfo(),
     weeklyReport: weeklyReport(),
@@ -1148,7 +1183,7 @@ function coachSummary() {
       .filter((t) => ((logFor(t) || {}).status || 'open') === 'open' && t.due)
       .sort((a, b) => String(a.due).localeCompare(String(b.due)))
       .slice(0, 6)
-      .map((t) => ({ title: t.title, level: t.level, category: t.category, due: t.due, status: 'open', subtasks: t.subtasks || [] }))
+      .map((t) => ({ title: t.title, level: t.level, category: t.category, due: t.due, link: t.link || null, status: 'open', subtasks: t.subtasks || [] }))
   };
 }
 function applyLinkAction(action, p) {
@@ -1177,18 +1212,24 @@ function applyLinkAction(action, p) {
   }
   if (action === 'github-check') return checkGithubPush().then((r) => Object.assign(r, { summary: coachSummary() }));
   if (action === 'add-task') {
-    const title = String(p.title || '').trim().slice(0, 80);
+    const title = String(p.title || '').trim().slice(0, 90);
     if (!title) return { ok: false, error: 'title required' };
+    if (p.link) {
+      const existing = state.tasks.find((t) => t.link === p.link);
+      if (existing) return { ok: true, created: false, task: existing.title };
+    }
     const level = ['daily', 'weekly', 'monthly'].includes(p.level) ? p.level : 'daily';
     const task = {
       id: uid(), title, level,
       category: String(p.category || 'Personal').slice(0, 30),
       priority: ['High', 'Medium', 'Low'].includes(p.priority) ? p.priority : 'Medium',
       points: Math.max(1, Math.min(500, parseInt(p.points, 10) || (level === 'daily' ? 20 : level === 'weekly' ? 40 : 100))),
-      due: p.due || null, subtasks: (p.subtasks || []).map((x) => typeof x === 'string' ? { title: x, done: false } : x),
+      due: p.due || null, link: p.link || null, auto: !!p.auto, subtasks: (p.subtasks || []).map((x) => typeof x === 'string' ? { title: x, done: false } : x),
       createdAt: new Date().toISOString()
     };
     state.tasks.push(task);
+    saveState(); render();
+    return { ok: true, created: true, task: task.title };
     saveState(); render();
     toast('Muse added: ' + title);
     return { ok: true, added: task, summary: coachSummary() };

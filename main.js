@@ -489,6 +489,37 @@ ipcMain.handle('voice:speak', (_e, text) => {
   tryNext();
   return { ok: true };
 });
+ipcMain.handle('app:open-link', (_e, url) => {
+  if (/^https?:\/\//.test(String(url || ''))) shell.openExternal(String(url));
+  return { ok: true };
+});
+const courseSeen = new Map();
+async function detectCourse(active) {
+  try {
+    if (!active || !active.url) return;
+    const url = String(active.url);
+    const title = String(active.title || '').replace(/ - YouTube$/, '').trim();
+    const isYouTubeWatch = /youtube\.com\/(watch|playlist)/.test(url);
+    const isCourseSite = /(udemy|coursera|edx|khanacademy|freecodecamp|codecademy|duolingo)\./.test(url);
+    const courseWords = /(course|tutorial|lesson|lecture|full course|a1|a2|b1|learn|masterclass|bootcamp|playlist)/i.test(title);
+    if (!(isCourseSite || (isYouTubeWatch && courseWords))) return;
+    const key = url.split('&')[0];
+    const seen = (courseSeen.get(key) || 0) + 1;
+    courseSeen.set(key, seen);
+    if (seen < 2) return; // ~40s on it: he actually started it
+    courseSeen.set(key, -9999); // create once per session; renderer dedupes by link anyway
+    const r = await askRenderer('add-task', {
+      title: title.slice(0, 90) || 'Online course', level: 'monthly',
+      category: 'Course', link: key, auto: true, via: 'autopilot'
+    });
+    if (r && r.ok && r.created) {
+      if (Notification.isSupported()) {
+        new Notification({ title: 'Course added to Markbook',
+          body: title.slice(0, 80) + ' — progress will track itself. Link is on the widget.' }).show();
+      }
+    }
+  } catch (e) { /* never break tab reporting */ }
+}
 ipcMain.handle('app:open-voice', () => { shell.openExternal(WIDGET_ONLY ? 'http://127.0.0.1:17322/voice' : 'http://127.0.0.1:17321/voice'); return { ok: true }; });
 ipcMain.handle('app:install-gnome-extension', async () => {
   try {
@@ -1062,6 +1093,7 @@ function linkHandler(req, res) {
           tabs: Array.isArray(payload.tabs) ? payload.tabs.slice(0, 100) : [],
           at: Date.now()
         };
+        detectCourse(browserTabs.active);
         pollActivity().then((a) => send(200, { ok: true, now: a }));
       } catch (e) { send(400, { ok: false, error: 'invalid JSON' }); }
     });

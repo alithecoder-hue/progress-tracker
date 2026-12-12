@@ -108,6 +108,8 @@
     </div>
   </div>
 
+  <div id="courseBox"></div>
+  <div id="screenLine" class="empty"></div>
   <div id="secJournal">
     <h2>One-line journal</h2>
     <div style="display:flex;gap:8px">
@@ -334,6 +336,18 @@
     if (document.activeElement !== $('#journalInput')) $('#journalInput').value = s.journalToday || '';
     const daily = (s.tasks || []).filter((t) => t.level === 'daily');
     $('#taskList').innerHTML = daily.length ? daily.map(taskRow).join('') : '<div class="empty">No daily tasks.</div>';
+    const courses = (s.tasks || []).filter((t) => t.link);
+    $('#courseBox').innerHTML = courses.length
+      ? '<h2>Courses · auto-tracked</h2>' + courses.slice(0, 4).map((t) =>
+          '<div class="task"><div class="task-main"><div class="task-title">' + esc(t.title) + '</div>' +
+          '<div class="task-sub">' + (t.watchedMinutes || 0) + ' min watched · progress tracks itself</div></div>' +
+          '<button class="icon-btn" data-open-link="' + esc(t.link) + '" title="Open course">\u2197</button></div>').join('')
+      : '';
+    const st = s.screenTimeToday;
+    $('#screenLine').textContent = st && st.totalMinutes
+      ? 'Screen today ' + Math.floor(st.totalMinutes / 60) + 'h ' + (st.totalMinutes % 60) + 'm' +
+        (st.topApps && st.topApps.length ? ' · top: ' + st.topApps.slice(0, 3).map((a) => a.name + ' ' + a.minutes + 'm').join(', ') : '')
+      : '';
     fitHeight();
   }
   async function refresh() {
@@ -343,6 +357,8 @@
     render();
   }
   document.addEventListener('click', async (e) => {
+    const linkBtn = e.target.closest('[data-open-link]');
+    if (linkBtn && window.desktop && window.desktop.openLink) { window.desktop.openLink(linkBtn.dataset.openLink); return; }
     const b = e.target.closest('[data-complete]');
     if (b && !b.disabled && window.desktop && window.desktop.widgetComplete) {
       b.disabled = true;
