@@ -22,6 +22,8 @@ contextBridge.exposeInMainWorld('desktop', {
   youtubeLatest: (channelId) => ipcRenderer.invoke('app:youtube-latest', channelId),
   quickAddSubmit: (payload) => ipcRenderer.invoke('app:quick-add-submit', payload),
   voiceCommand: (text) => ipcRenderer.invoke('app:voice-command', text),
+  openVoice: () => ipcRenderer.invoke('app:open-voice'),
+  installGnomeExtension: () => ipcRenderer.invoke('app:install-gnome-extension'),
   bigWidgetVisible: () => ipcRenderer.invoke('big-widget:visible'),
   widgetWallpaper: () => ipcRenderer.invoke('big-widget:wallpaper'),
   widgetPosition: (corner) => ipcRenderer.invoke('big-widget:position', corner),

@@ -327,6 +327,26 @@ async function handleVoiceCommand(rawText) {
   }
   return { ok: false, reply: 'I heard: ' + text + '. Try: German done, add task call Ahmed, what is urgent, or journal colon your line.' };
 }
+ipcMain.handle('app:open-voice', () => { shell.openExternal('http://127.0.0.1:17321/voice'); return { ok: true }; });
+ipcMain.handle('app:install-gnome-extension', async () => {
+  try {
+    const src = path.join(__dirname, 'gnome-extension', 'markbook-widget@ali');
+    const dest = path.join(app.getPath('home'), '.local/share/gnome-shell/extensions/markbook-widget@ali');
+    fs.mkdirSync(dest, { recursive: true });
+    for (const f of ['extension.js', 'metadata.json']) fs.copyFileSync(path.join(src, f), path.join(dest, f));
+    await new Promise((resolve) => {
+      const { exec } = require('child_process');
+      exec("gsettings get org.gnome.shell enabled-extensions", (err, stdout) => {
+        const current = String(stdout || '[]').trim();
+        if (current.includes('markbook-widget@ali')) return resolve();
+        const list = current === '@as []' || current === '[]' ? "['markbook-widget@ali']"
+          : current.replace(/\]$/, ", 'markbook-widget@ali']");
+        exec('gsettings set org.gnome.shell enabled-extensions "' + list.replace(/"/g, '\"') + '"', () => resolve());
+      });
+    });
+    return { ok: true, note: 'Installed and enabled. Log out and back in once so GNOME loads it; then the widget stays below everything.' };
+  } catch (e) { return { ok: false, error: e.message }; }
+});
 ipcMain.handle('app:voice-command', (_e, text) => handleVoiceCommand(text));
 ipcMain.handle('app:notify', (_e, title, body) => {
   if (Notification.isSupported()) new Notification({ title: String(title || 'Markbook'), body: String(body || ''), icon: path.join(__dirname, 'build', 'icon.png') }).show();
@@ -757,6 +777,30 @@ ipcMain.on('link:result', (_e, msg) => {
   if (done) { linkPending.delete(msg.id); done(msg.result); }
 });
 
+const VOICE_PAGE = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Talk to Markbook</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#1c1c1c;color:#f2f2f2;font-family:Ubuntu,Cantarell,system-ui,sans-serif}
+.card{width:min(520px,92vw);text-align:center;padding:28px}h1{font-size:22px;margin:0 0 6px}
+p{opacity:.7;line-height:1.6;font-size:14px}button{margin-top:14px;padding:16px 34px;border:0;border-radius:12px;background:#e95420;color:#fff;font:inherit;font-size:17px;font-weight:600;cursor:pointer}
+button.listening{background:#3f8a5c}#out{margin-top:20px;font-size:16px;line-height:1.6;min-height:52px}.you{opacity:.6}</style></head>
+<body><div class="card"><h1>Talk to Markbook</h1>
+<p>Say: "Open Chrome" · "German done" · "Add task call Ahmed" · "What is urgent?" · "Search for Django tutorial"</p>
+<button id="mic">Start listening</button><div id="out"></div></div>
+<script>
+var btn=document.getElementById('mic'),out=document.getElementById('out');
+var Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+function speak(t){try{var u=new SpeechSynthesisUtterance(t);u.lang='en-US';speechSynthesis.cancel();speechSynthesis.speak(u);}catch(e){}}
+function send(text){out.innerHTML='<span class="you">You: '+text.replace(/</g,'&lt;')+'</span><br>Thinking…';
+fetch('/api/voice-command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:text})})
+.then(function(r){return r.json();}).then(function(d){out.innerHTML='<span class="you">You: '+text.replace(/</g,'&lt;')+'</span><br>'+String(d.reply||'').replace(/</g,'&lt;');speak(d.reply||'');})
+.catch(function(){out.textContent='Markbook app is not reachable. Open Markbook first.';});}
+if(!Recognition){btn.disabled=true;out.textContent='Speech recognition needs Chrome. Open this page in Chrome: http://127.0.0.1:17321/voice';}
+else{var rec=new Recognition();rec.lang='en-US';var listening=false;
+btn.onclick=function(){if(listening){rec.stop();return;}try{rec.start();}catch(e){}};
+rec.onstart=function(){listening=true;btn.textContent='Listening… tap to stop';btn.classList.add('listening');};
+rec.onend=function(){listening=false;btn.textContent='Start listening';btn.classList.remove('listening');};
+rec.onerror=function(e){out.textContent='Microphone error: '+e.error+'. Click the lock icon in the address bar and allow the microphone, then try again.';};
+rec.onresult=function(e){send(e.results[0][0].transcript);};}
+</script></body></html>`;
 function linkHandler(req, res) {
   const send = (code, obj) => {
     const body = JSON.stringify(obj);
@@ -764,6 +808,22 @@ function linkHandler(req, res) {
     res.end(body);
   };
   const url = (req.url || '/').split('?')[0];
+  if (req.method === 'GET' && url === '/voice') {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(VOICE_PAGE);
+    return;
+  }
+  if (req.method === 'GET' && url === '/api/diag') {
+    const { execSync } = require('child_process');
+    const has = (cmd) => { try { execSync('command -v ' + cmd, { shell: '/bin/bash' }); return true; } catch (e) { return false; } };
+    send(200, { ok: true, version: app.getVersion(), widgetOnly: WIDGET_ONLY,
+      session: process.env.XDG_SESSION_TYPE || 'unknown',
+      xdotool: has('xdotool'), xprop: has('xprop'),
+      widgetAlive: WIDGET_ONLY ? true : widgetProcessAlive(),
+      extensionTabsSeen: !!(currentActivity && currentActivity.openTabs),
+      gnomeExtensionInstalled: fs.existsSync(path.join(app.getPath('home'), '.local/share/gnome-shell/extensions/markbook-widget@ali/extension.js')) });
+    return;
+  }
   if (req.method === 'GET' && url === '/') {
     return send(200, {
       app: 'progress-tracker',

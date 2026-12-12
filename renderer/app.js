@@ -653,7 +653,8 @@ function settingsModal() {
     '<div style="display:flex;gap:8px;align-items:center"><label style="font-size:12px">Instagram <input id="budgetIg" type="number" min="0" max="600" style="width:64px" value="' + ((state.settings.budgets || {})['instagram.com'] || 20) + '"></label>' +
     '<label style="font-size:12px">YouTube <input id="budgetYt" type="number" min="0" max="600" style="width:64px" value="' + ((state.settings.budgets || {})['youtube.com'] || 90) + '"></label></div></div>' +
     '<div class="toggle-row"><div><strong>Desktop shortcut</strong><span>Add Markbook to your desktop and app menu — open it with a click, no terminal</span></div>' +
-    '<button class="row-btn" data-action="install-shortcut">Create shortcut</button></div>' +
+    '<button class="row-btn" data-action="install-shortcut">Create shortcut</button>' +
+    '<button class="row-btn" data-action="gnome-layer">Fix widget layer</button></div>' +
     '<div class="toggle-row"><div><strong>Backup</strong><span>Export or import all your data as one JSON file</span></div>' +
     '<div style="display:flex;gap:8px"><button class="row-btn" data-action="export">Export</button><button class="row-btn" data-action="import">Import</button></div></div>' +
     '<div class="modal-actions"><button class="btn-soft" data-action="test-notif">Test notification</button>' +
@@ -833,25 +834,16 @@ document.addEventListener('click', (e) => {
     }
   }
   else if (action === 'voice') {
-    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!Recognition) {
-      toast('Voice lives in the Markbook Companion extension: click its icon in Chrome and talk.');
-    } else {
-      const rec = new Recognition();
-      rec.lang = 'en-US';
-      toast('Listening… speak now.');
-      rec.onresult = async (e) => {
-        const text = e.results[0][0].transcript;
-        const r = window.desktop && window.desktop.voiceCommand ? await window.desktop.voiceCommand(text) : null;
-        if (r && r.reply) {
-          toast(r.reply);
-          try { const u = new SpeechSynthesisUtterance(r.reply); u.lang = 'en-US'; speechSynthesis.speak(u); } catch (err) {}
-        }
-        render();
-      };
-      rec.onerror = () => toast('Voice needs the Markbook Companion extension icon in Chrome.');
-      try { rec.start(); } catch (err) {}
-    }
+    if (window.desktop && window.desktop.openVoice) {
+      window.desktop.openVoice();
+      toast('Voice page opened in Chrome. Tap Start listening and talk.');
+    } else toast('Open http://127.0.0.1:17321/voice in Chrome to talk to Markbook.');
+  }
+  else if (action === 'gnome-layer') {
+    if (window.desktop && window.desktop.installGnomeExtension) {
+      window.desktop.installGnomeExtension().then((r) =>
+        toast(r && r.ok ? r.note : 'Could not install: ' + ((r && r.error) || 'unknown')));
+    } else toast('Desktop app only.');
   }
   else if (action === 'install-shortcut') {
     if (window.desktop && window.desktop.installShortcut) {
