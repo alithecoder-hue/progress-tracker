@@ -1188,6 +1188,33 @@ function maybeWasteNudge(act) {
     }
   }
 }
+// Real-time screen journal: notes every screen change (app, title, site, verdict)
+function screenJournalFile() { return path.join(app.getPath('userData'), 'screen-journal.json'); }
+let lastJournalKey = '';
+function noteScreen(act) {
+  try {
+    const key = [act.app, act.title, act.site, act.category].join('|');
+    if (key === lastJournalKey) return;
+    lastJournalKey = key;
+    let entries = [];
+    try { entries = JSON.parse(fs.readFileSync(screenJournalFile(), 'utf8')); } catch (e) {}
+    entries.push({
+      at: new Date().toISOString(),
+      time: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+      app: act.app, title: act.title, site: act.site || '', url: act.url || '',
+      category: act.category, verdict: act.verdict, idleSeconds: act.idleSeconds
+    });
+    if (entries.length > 3000) entries = entries.slice(-3000);
+    fs.writeFileSync(screenJournalFile(), JSON.stringify(entries));
+  } catch (e) {}
+}
+function readScreenJournal(limit) {
+  try {
+    const entries = JSON.parse(fs.readFileSync(screenJournalFile(), 'utf8'));
+    const today = new Date().toISOString().slice(0, 10);
+    return entries.filter((e) => e.at.startsWith(today)).slice(-(limit || 200));
+  } catch (e) { return []; }
+}
 async function pollActivity() {
   let title = null, appName = null, source = 'unknown';
   const winId = await run('xdotool', ['getactivewindow']);
@@ -1239,6 +1266,7 @@ async function pollActivity() {
     since, idleSeconds, source, at: new Date().toISOString()
   };
   maybeWasteNudge(currentActivity);
+  noteScreen(currentActivity);
   if (win && !win.isDestroyed()) win.webContents.send('activity:update', currentActivity);
   return currentActivity;
 }
@@ -1274,6 +1302,7 @@ function fileSummary() {
       momentum: daily.length ? Math.round((done / daily.length) * 100) : 0, streak,
       openToday: daily.filter((t) => t.status === 'open').map((t) => t.title),
       journalToday: (state.journal || {})[tk] || '',
+      screenJournalToday: readScreenJournal(120),
       browsingToday: { learningMinutes: act.filter((a) => a.verdict === 'learning').reduce((n, a) => n + a.minutes, 0) },
       urgent: state.tasks.filter((t) => t.due).sort((a, b) => String(a.due).localeCompare(String(b.due))).slice(0, 6)
         .map((t) => ({ title: t.title, level: t.level, category: t.category, due: t.due, status: 'open', subtasks: t.subtasks || [] })),
