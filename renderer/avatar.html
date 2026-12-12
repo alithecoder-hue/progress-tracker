@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Markbook Avatar</title>
+<style>
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
+    font-family: "Ubuntu", "Cantarell", system-ui, sans-serif; }
+  #wrap { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding: 6px; }
+  #bubble { max-width: 230px; background: rgba(36,36,36,.94); color: #f2f2f2; border: 1px solid rgba(255,255,255,.14);
+    border-radius: 14px; padding: 9px 12px; font-size: 12.5px; line-height: 1.45; margin-bottom: 8px;
+    opacity: 0; transform: translateY(4px); transition: opacity .25s, transform .25s; pointer-events: none;
+    box-shadow: 0 8px 24px rgba(0,0,0,.35); text-align: center; }
+  #bubble.show { opacity: 1; transform: none; }
+  #avatar { width: 104px; height: 104px; cursor: pointer; -webkit-app-region: drag;
+    filter: drop-shadow(0 10px 18px rgba(0,0,0,.4)); transition: transform .2s; }
+  #avatar:active { transform: scale(.96); }
+  .bob { animation: bob 3.2s ease-in-out infinite; transform-origin: 50% 90%; }
+  @keyframes bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+  .eye { transform-origin: center; animation: blink 4.6s infinite; }
+  @keyframes blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.08); } }
+  body.listening .ring { opacity: 1; animation: pulse 1.1s ease-out infinite; }
+  .ring { opacity: 0; transform-origin: center; }
+  @keyframes pulse { 0% { transform: scale(.82); opacity: .8; } 100% { transform: scale(1.12); opacity: 0; } }
+  body.thinking .bob { animation-duration: .7s; }
+  body.speaking #mouth { animation: talk .28s ease-in-out infinite alternate; transform-origin: center; }
+  @keyframes talk { from { transform: scaleY(.55); } to { transform: scaleY(1.25); } }
+  #hint { color: rgba(255,255,255,.85); font-size: 11px; margin-top: 2px; text-shadow: 0 1px 6px rgba(0,0,0,.7); }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="bubble"></div>
+  <svg id="avatar" viewBox="0 0 120 120" title="Click to talk to Markbook">
+    <circle class="ring" cx="60" cy="60" r="54" fill="none" stroke="#e95420" stroke-width="3"/>
+    <g class="bob">
+      <!-- body: soft cream character with orange scarf -->
+      <ellipse cx="60" cy="104" rx="26" ry="7" fill="rgba(0,0,0,.25)"/>
+      <path d="M28 96 C28 58 40 34 60 34 C80 34 92 58 92 96 C92 104 84 108 60 108 C36 108 28 104 28 96 Z" fill="#f3e9d7"/>
+      <path d="M28 96 C28 58 40 34 60 34 C80 34 92 58 92 96 C92 104 84 108 60 108 C36 108 28 104 28 96 Z" fill="none" stroke="#d9c9a8" stroke-width="2"/>
+      <!-- hair tuft -->
+      <path d="M52 36 C50 26 58 20 64 24 C60 28 60 32 62 36" fill="none" stroke="#8a6d3b" stroke-width="4" stroke-linecap="round"/>
+      <!-- eyes -->
+      <g class="eye"><circle cx="47" cy="64" r="4.4" fill="#2b2118"/></g>
+      <g class="eye"><circle cx="73" cy="64" r="4.4" fill="#2b2118"/></g>
+      <circle cx="48.5" cy="62.5" r="1.3" fill="#fff"/>
+      <circle cx="74.5" cy="62.5" r="1.3" fill="#fff"/>
+      <!-- cheeks -->
+      <ellipse cx="38" cy="74" rx="6" ry="3.6" fill="#e8a37c" opacity=".55"/>
+      <ellipse cx="82" cy="74" rx="6" ry="3.6" fill="#e8a37c" opacity=".55"/>
+      <!-- mouth -->
+      <path id="mouth" d="M52 76 Q60 82 68 76" fill="none" stroke="#2b2118" stroke-width="3" stroke-linecap="round"/>
+      <!-- scarf -->
+      <path d="M36 90 Q60 100 84 90 L84 99 Q60 109 36 99 Z" fill="#e95420"/>
+      <path d="M74 97 L82 97 L80 110 L72 108 Z" fill="#c7431a"/>
+      <!-- check mark badge -->
+      <circle cx="88" cy="42" r="11" fill="#3f8a5c"/>
+      <path d="M82.5 42.5 L86.5 46.5 L94 38.5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </svg>
+  <div id="hint">Click me to talk</div>
+</div>
+<script>
+const bubble = document.getElementById('bubble');
+let bubbleTimer = null;
+function say(text, holdMs) {
+  bubble.textContent = text;
+  bubble.classList.add('show');
+  clearTimeout(bubbleTimer);
+  bubbleTimer = setTimeout(() => bubble.classList.remove('show'), holdMs || 6000);
+}
+function speakReply(text) {
+  document.body.classList.add('speaking');
+  if (window.desktop && window.desktop.speak) window.desktop.speak(text);
+  setTimeout(() => document.body.classList.remove('speaking'), Math.min(9000, 1200 + text.length * 55));
+}
+async function recordAndTranscribe(statusFn) {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  const recorder = new MediaRecorder(stream);
+  const chunks = [];
+  recorder.ondataavailable = (e) => chunks.push(e.data);
+  const stopped = new Promise((r) => { recorder.onstop = r; });
+  recorder.start();
+  statusFn('Listening… speak, then click me again');
+  window.__voiceStop = () => { if (recorder.state !== 'inactive') recorder.stop(); };
+  setTimeout(() => { if (recorder.state !== 'inactive') recorder.stop(); }, 7000);
+  await stopped;
+  stream.getTracks().forEach((t) => t.stop());
+  statusFn('Thinking…');
+  const blob = new Blob(chunks, { type: recorder.mimeType });
+  const arrayBuffer = await blob.arrayBuffer();
+  const ctx = new AudioContext({ sampleRate: 16000 });
+  const audio = await ctx.decodeAudioData(arrayBuffer);
+  const samples = audio.getChannelData(0);
+  const buffer = new ArrayBuffer(44 + samples.length * 2);
+  const view = new DataView(buffer);
+  const writeStr = (off, str) => { for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i)); };
+  writeStr(0, 'RIFF'); view.setUint32(4, 36 + samples.length * 2, true); writeStr(8, 'WAVE');
+  writeStr(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true); view.setUint32(24, 16000, true); view.setUint32(28, 32000, true);
+  view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+  writeStr(36, 'data'); view.setUint32(40, samples.length * 2, true);
+  for (let i = 0; i < samples.length; i++) {
+    const v = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(44 + i * 2, v * 0x7fff, true);
+  }
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+  return window.desktop.transcribeVoice(btoa(binary));
+}
+let busy = false;
+document.getElementById('avatar').addEventListener('click', async () => {
+  if (busy) { if (window.__voiceStop) window.__voiceStop(); return; }
+  busy = true;
+  document.body.classList.add('listening');
+  try {
+    if (window.desktop && window.desktop.onVoiceProgress) {
+      window.desktop.onVoiceProgress((pct) => say('Downloading voice brain… ' + pct + '%'));
+    }
+    const r = await recordAndTranscribe((msg) => {
+      say(msg, 9000);
+      document.body.classList.toggle('thinking', msg.startsWith('Thinking'));
+      if (msg.startsWith('Thinking')) document.body.classList.remove('listening');
+    });
+    document.body.classList.remove('thinking', 'listening');
+    if (r) {
+      say(r.reply, 9000);
+      speakReply(r.reply);
+    }
+  } catch (e) {
+    document.body.classList.remove('thinking', 'listening');
+    say('Microphone blocked. Allow mic access and click me again.');
+  }
+  busy = false;
+});
+say('Salam Ali. Click me and talk.', 5000);
+</script>
+</body>
+</html>

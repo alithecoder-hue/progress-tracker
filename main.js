@@ -17,6 +17,7 @@ if (process.platform === 'linux') app.commandLine.appendSwitch('no-sandbox');
 let win = null;
 let widgetWin = null;
 let bigWidgetWin = null;
+let avatarWin = null;
 let appQuitting = false;
 const WIDGET_ONLY = process.argv.includes('--widget-only');
 if (WIDGET_ONLY) { try { app.setName('Markbook Widget'); } catch (e) {} }
@@ -174,6 +175,21 @@ function saveWidgetState(patch) {
     return next;
   } catch (e) { return {}; }
 }
+function openAvatar() {
+  if (avatarWin && !avatarWin.isDestroyed()) { avatarWin.show(); return true; }
+  const { screen } = require('electron');
+  const area = screen.getPrimaryDisplay().workArea;
+  avatarWin = new BrowserWindow({
+    width: 250, height: 300, x: area.x + area.width - 266, y: area.y + area.height - 316,
+    frame: false, transparent: true, resizable: false, movable: true,
+    alwaysOnTop: true, skipTaskbar: true, hasShadow: false, title: 'Markbook Avatar',
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false }
+  });
+  avatarWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false });
+  avatarWin.loadFile(path.join(__dirname, 'renderer', 'avatar.html'));
+  avatarWin.on('close', (e) => { if (!appQuitting) { e.preventDefault(); avatarWin.hide(); } });
+  return true;
+}
 function lowerWidget() {
   if (!bigWidgetWin || bigWidgetWin.isDestroyed()) return;
   // Ask the window manager to keep the widget in the BELOW layer:
@@ -304,6 +320,8 @@ async function handleVoiceCommand(rawText) {
     const r = await askRenderer('journal-set', { text: m[1].trim() });
     return r && r.ok ? { ok: true, reply: 'Journal saved for today.' } : { ok: false, reply: 'Journal failed.' };
   }
+  if (t.includes('show avatar') || t.includes('wake up')) { widgetControl('avatar-show'); if (WIDGET_ONLY) openAvatar(); return { ok: true, reply: 'I am here. Click me and talk.' }; }
+  if (t.includes('hide avatar') || t.includes('go to sleep')) { widgetControl('avatar-hide'); return { ok: true, reply: 'Sleeping. Say wake up when you need me.' }; }
   if (t.includes('show widget') || t.includes('open widget')) { saveWidgetState({ hidden: false }); ensureWidgetProcess(); return { ok: true, reply: 'Widget is on your desktop.' }; }
   if (t.includes('hide widget')) { saveWidgetState({ hidden: true }); widgetControl('hide'); return { ok: true, reply: 'Widget hidden. Ask me to show it, or use the app.' }; }
   // "open terminal and run git pull" / "run command ls" / "in terminal run npm start"
@@ -1163,6 +1181,7 @@ app.whenReady().then(() => {
   if (WIDGET_ONLY) {
     try { fs.writeFileSync(path.join(app.getPath('userData'), 'widget.pid'), String(process.pid)); } catch (e) {}
     openBigWidget();
+    openAvatar();
     setInterval(lowerWidget, 4000);
     const ctl = http.createServer((req, res) => {
       const route = (req.url || '').split('?')[0];
@@ -1189,6 +1208,8 @@ app.whenReady().then(() => {
         else { openBigWidget(); if (bigWidgetWin) { bigWidgetWin.show(); lowerWidget(); } out = { ok: true, visible: true }; }
       } else if (route === '/show') { openBigWidget(); if (bigWidgetWin) { bigWidgetWin.show(); lowerWidget(); } out = { ok: true, visible: true }; }
       else if (route === '/diag') { out = { ok: true, version: app.getVersion(), lastVoice, voiceModelMB: (() => { try { return Math.round(fs.statSync(voiceModelPath()).size / 1048576); } catch (e) { return 0; } })() }; }
+      else if (route === '/avatar-show') { openAvatar(); out = { ok: true, visible: true }; }
+      else if (route === '/avatar-hide') { if (avatarWin && !avatarWin.isDestroyed()) avatarWin.hide(); out = { ok: true, visible: false }; }
       else if (route === '/version') { out = { ok: true, version: app.getVersion() }; }
       else if (route === '/hide') { if (bigWidgetWin) bigWidgetWin.hide(); out = { ok: true, visible: false }; }
       res.writeHead(200, { 'Content-Type': 'application/json' });
