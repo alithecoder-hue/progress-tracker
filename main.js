@@ -1506,6 +1506,23 @@ app.whenReady().then(() => {
   } catch (e) {}
   if (WIDGET_ONLY) {
     try { fs.writeFileSync(path.join(app.getPath('userData'), 'widget.pid'), String(process.pid)); } catch (e) {}
+    // restore real Ubuntu wallpaper once (pet home wallpaper retired)
+    try {
+      const st = loadWidgetState();
+      if (!st.ubuntuWallpaperRestored) {
+        const { execFile } = require('child_process');
+        const candidates = [
+          '/usr/share/backgrounds/warty-final-ubuntu.png',
+          '/usr/share/backgrounds/ubuntu-default-greyscale-wallpaper.png'
+        ];
+        const wp = candidates.find((c) => fs.existsSync(c)) || candidates[0];
+        ['picture-uri', 'picture-uri-dark'].forEach((key) => {
+          execFile('gsettings', ['set', 'org.gnome.desktop.background', key, 'file://' + wp], () => {});
+        });
+        st.ubuntuWallpaperRestored = true;
+        saveWidgetState(st);
+      }
+    } catch (e) {}
     openBigWidget(); // professional widget is the interface; avatar removed at Ali's request
     setInterval(lowerWidget, 4000);
     setInterval(petRoutines, 60000); petRoutines();
