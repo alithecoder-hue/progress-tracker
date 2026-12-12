@@ -46,11 +46,20 @@
   body.thinking .bob { animation-duration: .7s; }
   body.speaking #mouth { animation: talk .28s ease-in-out infinite alternate; transform-origin: center; }
   @keyframes talk { from { transform: scaleY(.55); } to { transform: scaleY(1.25); } }
+  #meter { display: none; gap: 3px; align-items: flex-end; height: 26px; margin-bottom: 6px; }
+  body.listening #meter { display: flex; }
+  #meter i { width: 6px; background: #e95420; border-radius: 3px; height: 4px; transition: height .08s; }
+  #listenLabel { display: none; background: #e95420; color: #fff; font-size: 11px; font-weight: 700;
+    padding: 3px 10px; border-radius: 999px; margin-bottom: 6px; letter-spacing: .04em; }
+  body.listening #listenLabel { display: block; animation: pulseLabel 1s ease-in-out infinite; }
+  @keyframes pulseLabel { 0%,100% { opacity: 1; } 50% { opacity: .65; } }
   #hint { color: rgba(255,255,255,.85); font-size: 11px; margin-top: 2px; text-shadow: 0 1px 6px rgba(0,0,0,.7); }
 </style>
 </head>
 <body>
 <div id="wrap">
+  <div id="listenLabel">LISTENING — I CAN HEAR YOU</div>
+  <div id="meter"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <div id="bubble"></div><div id="zzz">Z z z</div>
   <svg id="avatar" viewBox="0 0 120 120" title="Click to talk to Markbook">
     <circle class="ring" cx="60" cy="60" r="54" fill="none" stroke="#e95420" stroke-width="3"/>
@@ -105,8 +114,37 @@ function speakReply(text) {
   if (window.desktop && window.desktop.speak) window.desktop.speak(text);
   setTimeout(() => document.body.classList.remove('speaking'), Math.min(9000, 1200 + text.length * 55));
 }
+function beep(freq, ms) {
+  try {
+    const ctx = new AudioContext();
+    const osc = ctx.createOscillator(); const gain = ctx.createGain();
+    osc.frequency.value = freq; gain.gain.value = 0.12;
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.start(); osc.stop(ctx.currentTime + ms / 1000);
+  } catch (e) {}
+}
 async function recordAndTranscribe(statusFn) {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  beep(880, 140);
+  // live mic level meter so Ali can SEE the pet hearing him
+  try {
+    const actx = new AudioContext();
+    const src = actx.createMediaStreamSource(stream);
+    const analyser = actx.createAnalyser(); analyser.fftSize = 256;
+    src.connect(analyser);
+    const data = new Uint8Array(analyser.frequencyBinCount);
+    const bars = document.querySelectorAll('#meter i');
+    const tick = () => {
+      if (!document.body.classList.contains('listening')) return;
+      analyser.getByteFrequencyData(data);
+      bars.forEach((bar, i) => {
+        const v = data[Math.floor((i + 1) * data.length / 9)] || 0;
+        bar.style.height = Math.max(4, Math.min(26, v / 9)) + 'px';
+      });
+      requestAnimationFrame(tick);
+    };
+    tick();
+  } catch (e) {}
   const recorder = new MediaRecorder(stream);
   const chunks = [];
   recorder.ondataavailable = (e) => chunks.push(e.data);
@@ -117,6 +155,7 @@ async function recordAndTranscribe(statusFn) {
   setTimeout(() => { if (recorder.state !== 'inactive') recorder.stop(); }, 7000);
   await stopped;
   stream.getTracks().forEach((t) => t.stop());
+  beep(587, 120);
   statusFn('Thinking…');
   const blob = new Blob(chunks, { type: recorder.mimeType });
   const arrayBuffer = await blob.arrayBuffer();
