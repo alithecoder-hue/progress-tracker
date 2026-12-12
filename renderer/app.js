@@ -570,7 +570,11 @@ function render() {
   $('#profileSub').textContent = 'Momentum ' + momentumScore() + ' · ' + currentStreak();
   $('#bellDot').classList.toggle('off', !state.settings.notifications);
   if (view === 'dashboard') {
-    renderDashboard();
+    try { renderDashboard(); } catch (err) {
+      const m = document.getElementById('main');
+      if (m) m.innerHTML = '<div class="panel white" style="margin:22px"><h2>Dashboard hit a snag</h2><p style="margin-top:8px">' + esc(String(err && err.message || err)) + '</p><p style="margin-top:8px">Your tasks and data are safe. Tell Muse this message.</p></div>';
+      return;
+    }
     const main = document.getElementById('main') || document.querySelector('main');
     if (main && !document.getElementById('newsPanel')) {
       const panel = document.createElement('div');
