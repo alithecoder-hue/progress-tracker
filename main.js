@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Notification, Tray, Menu, nativeImage, shell, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, Notification, Tray, Menu, nativeImage, shell, screen, nativeTheme } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -153,7 +153,7 @@ ipcMain.handle('widget:focus', (_e, minutes) => askRenderer('focus', { minutes }
 // complete, momentum/streak, Right Now activity, focus timer, coach line.
 // Draggable, resizable, themes/opacity/sections customizable in the widget;
 // size + position + prefs persist in userData.
-const WIDGET_SIZES = { s: [340, 460], m: [420, 580], l: [520, 720] };
+const WIDGET_SIZES = { s: [340, 430], square: [430, 430], wide: [620, 340], m: [420, 580], l: [540, 700] };
 function widgetStateFile() { return path.join(app.getPath('userData'), 'big-widget-state.json'); }
 function loadWidgetState() {
   try { return JSON.parse(fs.readFileSync(widgetStateFile(), 'utf8')); } catch (e) { return {}; }
@@ -170,9 +170,10 @@ function openBigWidget() {
   if (bigWidgetWin && !bigWidgetWin.isDestroyed()) { bigWidgetWin.show(); return true; }
   const st = loadWidgetState();
   const prefs = st.prefs || {};
-  // Pinned to the desktop by default, like a phone home-screen widget:
-  // fixed in place, behind normal windows, on every workspace.
-  const pinned = prefs.pin !== false;
+  // Fixed on the desktop like a phone home-screen widget, but still clickable:
+  // a normal frameless window (desktop-type windows swallow clicks on GNOME),
+  // locked in place, behind other windows, on every workspace.
+  const locked = prefs.lock !== false && prefs.pin !== false;
   const [w, h] = WIDGET_SIZES[prefs.size] || WIDGET_SIZES.m;
   const width = st.width || w, height = st.height || h;
   let x = st.x, y = st.y;
@@ -183,12 +184,11 @@ function openBigWidget() {
   }
   bigWidgetWin = new BrowserWindow({
     width, height, x, y,
-    minWidth: 300, minHeight: 380,
-    type: pinned ? 'desktop' : undefined,
-    alwaysOnTop: pinned ? false : prefs.top === true,
+    minWidth: 300, minHeight: 300,
+    alwaysOnTop: false,
     transparent: true, frame: false,
-    resizable: !pinned, movable: !pinned,
-    skipTaskbar: pinned,
+    resizable: !locked, movable: !locked,
+    skipTaskbar: true,
     title: 'Progress Widget', autoHideMenuBar: true,
     icon: path.join(__dirname, 'build', 'icon.png'),
     webPreferences: {
@@ -196,12 +196,7 @@ function openBigWidget() {
       contextIsolation: true, nodeIntegration: false, sandbox: true
     }
   });
-  if (pinned) {
-    // Some desktop environments try to stretch desktop-type windows;
-    // force our widget bounds and keep it on all workspaces.
-    bigWidgetWin.setBounds({ x, y, width, height });
-    try { bigWidgetWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false }); } catch (e) {}
-  }
+  try { bigWidgetWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false }); } catch (e) {}
   bigWidgetWin.loadFile(path.join(__dirname, 'renderer', 'big-widget.html'));
   const remember = () => {
     if (!bigWidgetWin || bigWidgetWin.isDestroyed()) return;
@@ -226,20 +221,29 @@ ipcMain.handle('big-widget:size', (_e, size) => {
   return true;
 });
 ipcMain.handle('big-widget:prefs', (_e, prefs) => {
-  const before = (loadWidgetState().prefs || {}).pin !== false;
   saveWidgetState({ prefs });
-  const after = prefs.pin !== false;
   if (bigWidgetWin && !bigWidgetWin.isDestroyed()) {
-    if (before !== after) {
-      const old = bigWidgetWin;
-      bigWidgetWin = null;
-      old.close();
-      setTimeout(openBigWidget, 250);
-    } else if (!after) {
-      bigWidgetWin.setAlwaysOnTop(prefs.top === true);
-    }
+    const locked = prefs.lock !== false;
+    bigWidgetWin.setMovable(!locked);
+    bigWidgetWin.setResizable(!locked);
   }
   return true;
+});
+ipcMain.handle('big-widget:wallpaper', async () => {
+  // Read the GNOME wallpaper so the widget can match its colors.
+  const dark = nativeTheme.shouldUseDarkColors;
+  try {
+    let uri = await run('gsettings', ['get', 'org.gnome.desktop.background', dark ? 'picture-uri-dark' : 'picture-uri']);
+    if (!uri) uri = await run('gsettings', ['get', 'org.gnome.desktop.background', 'picture-uri']);
+    if (!uri) return { dataUrl: null, dark };
+    const file = decodeURIComponent(uri.replace(/^'|'$/g, '').replace(/^file:\/\//, ''));
+    const img = nativeImage.createFromPath(file);
+    if (img.isEmpty()) return { dataUrl: null, dark };
+    const small = img.resize({ width: 96, height: 96 });
+    return { dataUrl: small.toDataURL(), dark, file };
+  } catch (e) {
+    return { dataUrl: null, dark };
+  }
 });
 
 // ---- activity awareness -----------------------------------------------------

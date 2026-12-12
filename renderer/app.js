@@ -6,8 +6,8 @@ const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const COLORS = ['c-blue', 'c-lilac', 'c-peach', 'c-mint', 'c-rose', 'c-sun'];
-const CAT_COLORS = { YouTube: '#ff5c5c', German: '#8b6cf0', Chess: '#3d3a55', Coding: '#5ea8f2', GitHub: '#2c9e6b', 'Web Dev': '#ff7f5c', Health: '#2cbc8c', Study: '#f2a93b', Personal: '#e06ba8' };
-const catColor = (c) => CAT_COLORS[c] || '#8b6cf0';
+const CAT_COLORS = { YouTube: '#a03d1e', German: '#3f6b4f', Chess: '#4a4238', Coding: '#33505e', GitHub: '#2a2721', 'Web Dev': '#6b5d43', Health: '#5c7350', Study: '#7a5c2e', Personal: '#8a7a5c' };
+const catColor = (c) => CAT_COLORS[c] || '#7a6a4f';
 
 /* ---------- dates / periods ---------- */
 function dkey(d) { const x = new Date(d); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); }
@@ -159,14 +159,14 @@ function quests() {
   const focusTotal = state.focus.filter((f) => f.kind === 'focus').reduce((a, f) => a + f.minutes, 0);
   const perfectDays = (() => { let n = 0; for (let i = 0; i < 365; i++) if (dayRatio(addDays(todayKey(), -i)) >= 1) n++; return n; })();
   const defs = [
-    { icon: '🌱', name: 'First Step', desc: 'Complete your first task', value: doneLogs.length, goal: 1 },
-    { icon: '🔥', name: 'On Fire', desc: 'Reach a 7-day streak', value: bestStreak(), goal: 7 },
-    { icon: '💎', name: 'Unbreakable', desc: 'Reach a 30-day streak', value: bestStreak(), goal: 30 },
-    { icon: '⭐', name: 'Perfect Day', desc: 'Finish every daily task in one day', value: perfectDays, goal: 1 },
-    { icon: '🏆', name: 'Perfect Week', desc: '7 perfect days in total', value: perfectDays, goal: 7 },
-    { icon: '🎯', name: 'Deep Focus', desc: 'Log 500 focus minutes', value: focusTotal, goal: 500 },
-    { icon: '🚀', name: 'Momentum 80', desc: 'Reach a Momentum Score of 80', value: momentumScore(), goal: 80 },
-    { icon: '👑', name: 'Century Club', desc: 'Complete 100 tasks', value: doneLogs.length, goal: 100 }
+    { icon: '', name: 'First Step', desc: 'Complete your first task', value: doneLogs.length, goal: 1 },
+    { icon: '', name: 'On Fire', desc: 'Reach a 7-day streak', value: bestStreak(), goal: 7 },
+    { icon: '', name: 'Unbreakable', desc: 'Reach a 30-day streak', value: bestStreak(), goal: 30 },
+    { icon: '', name: 'Perfect Day', desc: 'Finish every daily task in one day', value: perfectDays, goal: 1 },
+    { icon: '', name: 'Perfect Week', desc: '7 perfect days in total', value: perfectDays, goal: 7 },
+    { icon: '', name: 'Deep Focus', desc: 'Log 500 focus minutes', value: focusTotal, goal: 500 },
+    { icon: '', name: 'Momentum 80', desc: 'Reach a Momentum Score of 80', value: momentumScore(), goal: 80 },
+    { icon: '', name: 'Century Club', desc: 'Complete 100 tasks', value: doneLogs.length, goal: 100 }
   ];
   return defs.map((q) => Object.assign({}, q, { unlocked: q.value >= q.goal, pct: Math.min(100, Math.round((q.value / q.goal) * 100)) }));
 }
@@ -179,7 +179,7 @@ function toast(msg) {
 }
 function confetti() {
   const wrap = document.createElement('div'); wrap.className = 'confetti';
-  const cols = ['#a88cff', '#ff7f5c', '#5ea8f2', '#ffc46b', '#2cbc8c', '#e06ba8'];
+  const cols = ['#8a7a5c', '#c2502a', '#4a6b7a', '#c9a24b', '#3f6b4f', '#e06ba8'];
   for (let i = 0; i < 70; i++) {
     const p = document.createElement('i');
     p.style.left = Math.random() * 100 + 'vw';
@@ -206,7 +206,7 @@ function timerTick() {
   state.focus.push({ id: uid(), date: todayKey(), minutes: timer.preset, kind: 'focus', at: new Date().toISOString() });
   // a short earned break is logged too, so Tracker Detail shows focus vs break
   state.focus.push({ id: uid(), date: todayKey(), minutes: Math.max(3, Math.round(timer.preset / 5)), kind: 'break', at: new Date().toISOString() });
-  saveState(); confetti(); toast('🎯 Focus session complete — ' + timer.preset + ' min logged. Take your break, Ali.');
+  saveState(); confetti(); toast('Focus session complete — ' + timer.preset + ' min logged. Take your break, Ali.');
   timer.left = timer.total; render();
 }
 function stopTimer() { timer.running = false; clearInterval(timer.handle); timer.handle = null; }
@@ -215,14 +215,14 @@ function stopTimer() { timer.running = false; clearInterval(timer.handle); timer
 function subhead(title, sub, showNew) {
   const streak = currentStreak();
   return '<div class="subhead"><div><h1>' + esc(title) + '</h1><p>' + esc(sub) + '</p></div>' +
-    '<div class="subhead-right"><div class="streak-chip"><span class="flame">🔥</span>' + streak + '-day streak · ' + totalPoints() + ' pts</div>' +
+    '<div class="subhead-right"><div class="streak-chip"><span class="flame"></span>' + streak + '-day streak · ' + totalPoints() + ' pts</div>' +
     (showNew === false ? '' : '<button class="btn-dark" data-action="new-task">+ New Task</button>') + '</div></div>';
 }
 function ringSVG(pcts) {
   const rings = [
-    { r: 96, color: '#a88cff', pct: pcts[0] },
-    { r: 74, color: '#ff7f5c', pct: pcts[1] },
-    { r: 52, color: '#5ea8f2', pct: pcts[2] }
+    { r: 96, color: '#8a7a5c', pct: pcts[0] },
+    { r: 74, color: '#c2502a', pct: pcts[1] },
+    { r: 52, color: '#4a6b7a', pct: pcts[2] }
   ];
   let out = '<svg class="rings-svg" viewBox="0 0 220 220">';
   rings.forEach((ring) => {
@@ -237,11 +237,11 @@ function coachMessage() {
   const d = levelStats('daily'); const m = momentumScore(); const streak = currentStreak();
   const open = tasksFor('daily').filter((t) => !logFor(t));
   const hour = new Date().getHours();
-  if (d.total && d.done === d.total) return { them: 'All daily tasks done, Ali. 🏆 That is a perfect day — the rings do not lie. Rest guilt-free, tomorrow we go again.', me: 'Perfect day locked in ✅' };
-  if (d.done > 0) return { them: 'Good — ' + d.done + ' of ' + d.total + ' done and momentum is ' + m + '. One more small win: "' + (open[0] ? open[0].title : '') + '". Start the 15-min timer, no overthinking.', me: 'Momentum ' + m + ' · streak ' + streak + ' days 🔥' };
-  if (hour >= 18) return { them: 'Evening already, Ali, and the board is untouched. 👀 No shame spiral — just pick the easiest one ("' + (open[0] ? open[0].title : 'your first task') + '") and do 15 minutes. A small day beats a zero day.', me: 'Starting now, coach.' };
-  if (hour >= 12) return { them: 'Half the day is gone. Your future self is asking nicely: one task, then lunch tastes better. Start with "' + (open[0] ? open[0].title : '') + '".', me: 'On it 💪' };
-  return { them: 'Morning, Ali. ' + d.total + ' tasks, one day, zero excuses needed. First win before noon: "' + (open[0] ? open[0].title : '') + '". I will be here checking every 30 minutes. 😏', me: 'Let\'s build momentum ' + m + ' → 100' };
+  if (d.total && d.done === d.total) return { them: 'All daily tasks done, Ali. That is a perfect day — the rings do not lie. Rest guilt-free, tomorrow we go again.', me: 'Perfect day locked in ' };
+  if (d.done > 0) return { them: 'Good — ' + d.done + ' of ' + d.total + ' done and momentum is ' + m + '. One more small win: "' + (open[0] ? open[0].title : '') + '". Start the 15-min timer, no overthinking.', me: 'Momentum ' + m + ' · streak ' + streak + ' days ' };
+  if (hour >= 18) return { them: 'Evening already, Ali, and the board is untouched. No shame spiral — just pick the easiest one ("' + (open[0] ? open[0].title : 'your first task') + '") and do 15 minutes. A small day beats a zero day.', me: 'Starting now, coach.' };
+  if (hour >= 12) return { them: 'Half the day is gone. Your future self is asking nicely: one task, then lunch tastes better. Start with "' + (open[0] ? open[0].title : '') + '".', me: 'On it ' };
+  return { them: 'Morning, Ali. ' + d.total + ' tasks, one day, zero excuses needed. First win before noon: "' + (open[0] ? open[0].title : '') + '". I will be here checking every 30 minutes. ', me: 'Let\'s build momentum ' + m + ' → 100' };
 }
 
 /* ---------- dashboard ---------- */
@@ -274,7 +274,7 @@ function renderDashboard() {
       '<span class="priority-chip ' + t.priority.toLowerCase() + '">' + esc(t.priority) + ' Priority</span>' +
       '<h3 class="task-title">' + esc(t.title) + '</h3>' +
       '<div class="task-cat">' + esc(t.category) + ' · ' + (t.points || 10) + ' pts</div>' +
-      '<div class="task-avatars"><span style="background:' + catColor(t.category) + '">' + esc(t.category.slice(0, 1)) + '</span><span style="background:#241a4d">A</span></div>' +
+      '<div class="task-avatars"><span style="background:' + catColor(t.category) + '">' + esc(t.category.slice(0, 1)) + '</span><span style="background:#1c1a16">A</span></div>' +
       '<div class="task-spacer"></div>' +
       (done ? '<span class="status-tag done">✓ Done' + (log.minutes ? ' · ' + log.minutes + ' min' : '') + (log.enjoyment ? ' · ' + '★'.repeat(log.enjoyment) : '') + '</span>'
         : skipped ? '<span class="status-tag skipped">Skipped — ' + esc(log.reason || '') + '</span>' : '') +
@@ -284,7 +284,7 @@ function renderDashboard() {
         ? '<button class="btn-complete is-done" data-action="undo" data-id="' + t.id + '">↩ Undo</button>'
         : '<button class="btn-complete" data-action="complete" data-id="' + t.id + '">✓ Complete</button><button class="btn-ghost" data-action="skip" data-id="' + t.id + '">Skip</button>') +
       '</div></article>';
-  }).join('') : '<div class="empty"><div class="big">🌱</div><strong>No daily tasks yet</strong>Add your first one with + New Task.</div>';
+  }).join('') : '<div class="empty"><div class="big"></div><strong>No daily tasks yet</strong>Add your first one with + New Task.</div>';
 
   $('#main').innerHTML =
     subhead("Ali's Progress", 'Personal tracker · ' + periodLabel('daily')) + nowCardHTML() +
@@ -293,9 +293,9 @@ function renderDashboard() {
       '<div class="today-cards' + (daily.length > 3 ? ' many' : '') + '">' + cards + '</div></div>' +
       '<div class="panel"><div class="panel-head"><h2>Progress</h2><span class="hint">Momentum ' + momentumScore() + '/100</span></div>' +
       '<div class="rings-wrap"><div class="ring-legend">' +
-        '<div class="legend-item"><span class="dot" style="background:#a88cff"></span><label>Daily Done</label><div class="pct">' + d.pct + '%</div></div>' +
-        '<div class="legend-item"><span class="dot" style="background:#ff7f5c"></span><label>Weekly</label><div class="pct">' + w.pct + '%</div></div>' +
-        '<div class="legend-item"><span class="dot" style="background:#5ea8f2"></span><label>Monthly</label><div class="pct">' + mo.pct + '%</div></div>' +
+        '<div class="legend-item"><span class="dot" style="background:#8a7a5c"></span><label>Daily Done</label><div class="pct">' + d.pct + '%</div></div>' +
+        '<div class="legend-item"><span class="dot" style="background:#c2502a"></span><label>Weekly</label><div class="pct">' + w.pct + '%</div></div>' +
+        '<div class="legend-item"><span class="dot" style="background:#4a6b7a"></span><label>Monthly</label><div class="pct">' + mo.pct + '%</div></div>' +
       '</div>' + ringSVG([d.pct, w.pct, mo.pct]) + '</div></div>' +
     '</section>' +
     '<section class="dash-bottom">' +
@@ -307,7 +307,7 @@ function renderDashboard() {
           : '<div class="empty"><strong>No categories yet</strong>Complete a task to start ranking.</div>') +
       '</div>' +
       '<div class="panel"><div class="panel-head"><h2>Tracker Detail</h2><button class="see-all" data-action="goto" data-view="review">See All</button></div>' +
-        '<div class="chart-legend"><span><i style="background:#ff7f5c"></i>Focus Session</span><span><i style="background:#b9cddd"></i>Break Session</span></div>' +
+        '<div class="chart-legend"><span><i style="background:#c2502a"></i>Focus Session</span><span><i style="background:#a8b5ad"></i>Break Session</span></div>' +
         '<div class="bars">' + weekData.map((x) =>
           '<div class="bar-group" title="' + x.name + ': ' + x.focus + ' min focus, ' + x.brk + ' min break"><div class="bar-pair">' +
           '<div class="bar focus" style="height:' + barH(x.focus) + 'px"><span class="bar-ghost"></span></div>' +
@@ -315,19 +315,19 @@ function renderDashboard() {
           '</div><span class="bar-day' + (x.isToday ? ' today' : '') + '">' + x.name + '</span></div>').join('') + '</div>' +
         '<p style="text-align:center;color:var(--muted);font-size:13px;margin-top:6px">Today: <strong style="color:var(--ink)">' + focusMinutesOn(todayKey(), 'focus') + ' min</strong> focused</p>' +
       '</div>' +
-      '<div class="panel"><div class="panel-head"><h2>Ali Coach</h2><button class="see-all" data-action="goto" data-view="review">See All</button></div>' +
-        '<div class="coach-who"><span class="mini-av" style="background:linear-gradient(140deg,#8b6cf0,#5ea8f2)">C</span>Coach<time>' + timeStr + '</time></div>' +
+      '<div class="panel"><div class="panel-head"><h2>Coach</h2><button class="see-all" data-action="goto" data-view="review">See All</button></div>' +
+        '<div class="coach-who"><span class="mini-av" style="background:#3f4a3a">C</span>Coach<time>' + timeStr + '</time></div>' +
         '<div class="coach-msg them">' + esc(coach.them) + '</div>' +
-        '<div class="coach-who" style="justify-content:flex-end">Ali<span class="mini-av" style="background:linear-gradient(140deg,#ffc46b,#ff8a5c)">' + equippedIcon() + '</span></div>' +
+        '<div class="coach-who" style="justify-content:flex-end">Ali<span class="mini-av" style="background:#8a5a2b">' + equippedIcon() + '</span></div>' +
         '<div class="coach-msg me">' + esc(coach.me) + '</div>' +
-        '<div class="timer-box"><div class="timer-top"><span>🎯 Focus Timer</span><span>' + focusMinutesOn(todayKey(), 'focus') + ' min today</span></div>' +
+        '<div class="timer-box"><div class="timer-top"><span>Focus Timer</span><span>' + focusMinutesOn(todayKey(), 'focus') + ' min today</span></div>' +
         '<div class="timer-clock" id="timerClock">' + fmtClock(timer.left) + '</div>' +
         '<div class="timer-presets">' + [15, 25, 45].map((m) => '<button data-action="timer-preset" data-min="' + m + '" class="' + (timer.preset === m ? 'sel' : '') + '">' + m + ' min</button>').join('') + '</div>' +
         '<div class="timer-actions"><button class="start" data-action="timer-toggle" id="timerToggle">' + (timer.running ? '⏸ Pause' : '▶ Start Focus') + '</button>' +
         '<button class="reset" data-action="timer-reset">Reset</button></div>' +
         '<p class="timer-note">Finished sessions auto-log focus + break minutes to Tracker Detail.</p>' +
-        '<div style="display:flex;gap:8px;margin-top:8px"><button class="btn-soft" style="flex:1" data-action="open-widget">🪟 Mini widget</button>' +
-        '<button class="btn-soft" style="flex:1" data-action="open-big-widget">📱 Big widget</button></div></div>' +
+        '<div style="display:flex;gap:8px;margin-top:8px"><button class="btn-soft" style="flex:1" data-action="open-widget">Mini widget</button>' +
+        '<button class="btn-soft" style="flex:1" data-action="open-big-widget">Big widget</button></div></div>' +
       '</div>' +
     '</section>' +
     '<p class="footer-note">Saved on this laptop · works offline · reminders every 30 min (09:00–21:30) while the app runs</p>';
@@ -354,14 +354,14 @@ function renderList(level) {
            : '<button class="row-btn primary" data-action="complete" data-id="' + t.id + '">Complete</button><button class="row-btn" data-action="skip" data-id="' + t.id + '">Skip</button>') +
       '<button class="row-btn" data-action="edit-task" data-id="' + t.id + '">Edit</button>' +
       '<button class="row-btn danger" data-action="delete-task" data-id="' + t.id + '">Delete</button></div>';
-  }).join('') : '<div class="panel empty"><div class="big">🌱</div><strong>No ' + level + ' tasks yet</strong>Add one — small and specific beats big and vague.</div>';
+  }).join('') : '<div class="panel empty"><div class="big"></div><strong>No ' + level + ' tasks yet</strong>Add one — small and specific beats big and vague.</div>';
 
   $('#main').innerHTML =
     subhead(titles[level], periodLabel(level)) +
     '<div class="summary-strip">' +
       '<div class="stat-card"><label>Completion</label><div class="value">' + stats.pct + '%</div><div class="sub">' + stats.done + ' of ' + stats.total + ' done this period</div></div>' +
       '<div class="stat-card"><label>Open</label><div class="value">' + stats.open + '</div><div class="sub">' + stats.skipped + ' skipped with a reason</div></div>' +
-      '<div class="stat-card"><label>Streak</label><div class="value">🔥 ' + currentStreak() + '</div><div class="sub">Best: ' + bestStreak() + ' days</div></div>' +
+      '<div class="stat-card"><label>Streak</label><div class="value">' + currentStreak() + '</div><div class="sub">Best: ' + bestStreak() + ' days</div></div>' +
       '<div class="stat-card"><label>Momentum</label><div class="value">' + momentumScore() + '<span style="font-size:18px;color:var(--muted)">/100</span></div><div class="sub">Last 7 days, weighted to today</div></div>' +
     '</div>' +
     '<div class="panel white"><div class="panel-head"><h2>' + titles[level] + '</h2><button class="see-all" data-action="new-task" data-level="' + level + '">+ Add ' + level + ' task</button></div>' + rows + '</div>';
@@ -399,7 +399,7 @@ function renderYear() {
     '<div class="summary-strip">' +
       '<div class="stat-card"><label>Year elapsed</label><div class="value">' + yearPct + '%</div><div class="sub">Day ' + dayOfYear + ' of 365 · Week ' + currentWeek + ' of 52</div></div>' +
       '<div class="stat-card"><label>Active weeks</label><div class="value">' + activeWeeks + '</div><div class="sub">Weeks with at least one win</div></div>' +
-      '<div class="stat-card"><label>Perfect weeks</label><div class="value">⭐ ' + perfectWeeks + '</div><div class="sub">Every daily task, every day</div></div>' +
+      '<div class="stat-card"><label>Perfect weeks</label><div class="value">' + perfectWeeks + '</div><div class="sub">Every daily task, every day</div></div>' +
       '<div class="stat-card"><label>Pace</label><div class="value">' + pace + '</div><div class="sub">Projected completions this year at current pace (' + doneThisYear + ' so far)</div></div>' +
     '</div>' +
     '<div class="panel white"><div class="panel-head"><h2>52-Week Grid</h2><span class="hint">Darker = more daily tasks done that week · outlined = this week</span></div>' +
@@ -445,38 +445,38 @@ function renderReview() {
   $('#main').innerHTML =
     subhead('Monthly Review', 'Honest numbers from your check-in logs — no sugar-coating.', false) +
     '<div class="summary-strip">' +
-      '<div class="stat-card"><label>Momentum</label><div class="value">' + momentumScore() + '<span style="font-size:18px;color:var(--muted)">/100</span></div><div class="sub">Streak 🔥 ' + currentStreak() + ' · best ' + bestStreak() + '</div></div>' +
+      '<div class="stat-card"><label>Momentum</label><div class="value">' + momentumScore() + '<span style="font-size:18px;color:var(--muted)">/100</span></div><div class="sub">Streak ' + currentStreak() + ' · best ' + bestStreak() + '</div></div>' +
       '<div class="stat-card"><label>Completed</label><div class="value">' + doneLogs.length + '</div><div class="sub">' + completionRate + '% of decided tasks · ' + totalPoints() + ' pts</div></div>' +
       '<div class="stat-card"><label>Focus time</label><div class="value">' + Math.floor(focusTotal / 60) + 'h ' + (focusTotal % 60) + 'm</div><div class="sub">' + focusMinutesOn(todayKey(), 'focus') + ' min today</div></div>' +
       '<div class="stat-card"><label>Avg enjoyment</label><div class="value">' + avgEnjoy + '<span style="font-size:18px;color:var(--muted)">/5 ★</span></div><div class="sub">From ' + enjoys.length + ' check-ins</div></div>' +
     '</div>' +
     '<div class="panel white" style="margin-bottom:22px"><div class="panel-head"><h2>Consistency Heatmap</h2><span class="hint">Last 26 weeks · each square is a day</span></div><div class="heatmap">' + heat + '</div></div>' +
     '<div class="insight-grid" style="margin-bottom:22px">' +
-      '<div class="insight"><div class="ico">🕐</div><strong>Your power time</strong><p>' + (bestTime ? 'Most completions happen in the <b>' + esc(bestTime[0]) + '</b> (' + bestTime[1] + ' tasks). Protect that slot.' : 'Complete tasks at different times and your best slot will show here.') + '</p></div>' +
-      '<div class="insight"><div class="ico">🏅</div><strong>Strongest lane</strong><p>' + (topCat ? '<b>' + esc(topCat[0]) + '</b> leads with ' + topCat[1] + ' completions. Feed the winner, fix the weakest lane next.' : 'Your strongest category will appear after your first completions.') + '</p></div>' +
-      '<div class="insight"><div class="ico">🧗</div><strong>What felt hard / boring</strong><p>' + (hardNotes.length ? hardNotes.map((l) => '“' + esc(l.note) + '” <span style="color:var(--faint)">(' + esc(l.title) + ')</span>').join('<br>') : 'Notes from your check-ins will collect here so patterns become obvious.') + '</p></div>' +
-      '<div class="insight"><div class="ico">⏭️</div><strong>Skip patterns</strong><p>' + (skipReasons.length ? skipReasons.map((l) => '“' + esc(l.reason) + '” <span style="color:var(--faint)">(' + esc(l.title) + ')</span>').join('<br>') : 'No skips logged. Either perfect — or not started yet. 😏') + '</p></div>' +
-      '<div class="insight"><div class="ico">📈</div><strong>Coach verdict</strong><p>' + esc(coachMessage().them) + '</p></div>' +
-      '<div class="insight"><div class="ico">💾</div><strong>Your data, your laptop</strong><p>Everything is stored locally and works offline.<br><br><button class="row-btn primary" data-action="export">⬇ Export backup (JSON)</button> <button class="row-btn" data-action="import">⬆ Import backup</button></p></div>' +
+      '<div class="insight"><div class="ico"></div><strong>Your power time</strong><p>' + (bestTime ? 'Most completions happen in the <b>' + esc(bestTime[0]) + '</b> (' + bestTime[1] + ' tasks). Protect that slot.' : 'Complete tasks at different times and your best slot will show here.') + '</p></div>' +
+      '<div class="insight"><div class="ico"></div><strong>Strongest lane</strong><p>' + (topCat ? '<b>' + esc(topCat[0]) + '</b> leads with ' + topCat[1] + ' completions. Feed the winner, fix the weakest lane next.' : 'Your strongest category will appear after your first completions.') + '</p></div>' +
+      '<div class="insight"><div class="ico"></div><strong>What felt hard / boring</strong><p>' + (hardNotes.length ? hardNotes.map((l) => '“' + esc(l.note) + '” <span style="color:var(--faint)">(' + esc(l.title) + ')</span>').join('<br>') : 'Notes from your check-ins will collect here so patterns become obvious.') + '</p></div>' +
+      '<div class="insight"><div class="ico">⏭</div><strong>Skip patterns</strong><p>' + (skipReasons.length ? skipReasons.map((l) => '“' + esc(l.reason) + '” <span style="color:var(--faint)">(' + esc(l.title) + ')</span>').join('<br>') : 'No skips logged. Either perfect — or not started yet. ') + '</p></div>' +
+      '<div class="insight"><div class="ico"></div><strong>Coach verdict</strong><p>' + esc(coachMessage().them) + '</p></div>' +
+      '<div class="insight"><div class="ico"></div><strong>Your data, your laptop</strong><p>Everything is stored locally and works offline.<br><br><button class="row-btn primary" data-action="export">Export backup (JSON)</button> <button class="row-btn" data-action="import">Import backup</button></p></div>' +
     '</div>' +
-    '<div class="panel white" style="margin-bottom:22px"><div class="panel-head"><h2>🧭 Browsing Honesty — Today</h2><span class="hint">Learning vs wasting, from your real tabs</span></div>' +
+    '<div class="panel white" style="margin-bottom:22px"><div class="panel-head"><h2>Browsing Honesty — Today</h2><span class="hint">Learning vs wasting, from your real tabs</span></div>' +
     (() => {
       const b = browsingToday();
       const total = Math.max(1, b.learningMinutes + b.wasteMinutes + b.neutralMinutes + b.productiveMinutes);
       const pct = (m) => Math.round((m / total) * 100);
-      return '<div style="display:flex;height:18px;border-radius:999px;overflow:hidden;background:#eef0fa;margin-bottom:12px">' +
-        '<div style="width:' + pct(b.learningMinutes) + '%;background:#2cbc8c"></div>' +
-        '<div style="width:' + pct(b.productiveMinutes) + '%;background:#5ea8f2"></div>' +
-        '<div style="width:' + pct(b.neutralMinutes) + '%;background:#c9cfe8"></div>' +
-        '<div style="width:' + pct(b.wasteMinutes) + '%;background:#ff7f5c"></div></div>' +
-        '<p style="font-size:14px;margin-bottom:10px">📚 Learning <strong>' + b.learningMinutes + 'm</strong> · 🛠️ Productive <strong>' + b.productiveMinutes + 'm</strong> · ⚪ Neutral <strong>' + b.neutralMinutes + 'm</strong> · 👀 Wasting <strong>' + b.wasteMinutes + 'm</strong></p>' +
+      return '<div style="display:flex;height:18px;border-radius:999px;overflow:hidden;background:#e9e4d6;margin-bottom:12px">' +
+        '<div style="width:' + pct(b.learningMinutes) + '%;background:#3f6b4f"></div>' +
+        '<div style="width:' + pct(b.productiveMinutes) + '%;background:#4a6b7a"></div>' +
+        '<div style="width:' + pct(b.neutralMinutes) + '%;background:#d8d2c2"></div>' +
+        '<div style="width:' + pct(b.wasteMinutes) + '%;background:#c2502a"></div></div>' +
+        '<p style="font-size:14px;margin-bottom:10px">Learning <strong>' + b.learningMinutes + 'm</strong> · Productive <strong>' + b.productiveMinutes + 'm</strong> · Neutral <strong>' + b.neutralMinutes + 'm</strong> · Wasting <strong>' + b.wasteMinutes + 'm</strong></p>' +
         (b.topSites.length ? '<p style="font-size:14px;margin-bottom:10px">Top sites: ' + b.topSites.map((x) => '<strong>' + esc(x.site) + '</strong> ' + x.minutes + 'm').join(' · ') + '</p>' : '<p style="font-size:14px;opacity:.75">No browsing tracked yet today. Install the companion Chrome extension (browser-extension folder in the repo) for exact tab tracking.</p>') +
         (b.recentPages.length ? '<div>' + b.recentPages.map((v) =>
-          '<div class="rank-row"><div class="rank-avatar" style="background:' + (v.verdict === 'learning' ? '#2cbc8c' : v.verdict === 'waste' ? '#ff7f5c' : '#a88cff') + '">' + (v.verdict === 'learning' ? '📚' : v.verdict === 'waste' ? '👀' : '•') + '</div>' +
+          '<div class="rank-row"><div class="rank-avatar" style="background:' + (v.verdict === 'learning' ? '#3f6b4f' : v.verdict === 'waste' ? '#c2502a' : '#8a7a5c') + '">' + (v.verdict === 'learning' ? '' : v.verdict === 'waste' ? '' : '•') + '</div>' +
           '<div class="rank-info"><strong style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(v.title) + '</strong><span>' + esc(v.site || '') + ' · ' + esc(v.verdict) + '</span></div>' +
           '<div class="rank-points">' + v.minutes + ' min</div></div>').join('') + '</div>' : '');
     })() + '</div>' +
-    '<div class="panel white" style="margin-bottom:22px"><div class="panel-head"><h2>🛍️ XP Shop</h2><span class="hint">Balance: ' + pointsBalance() + ' pts · earned ' + totalPoints() + '</span></div>' +
+    '<div class="panel white" style="margin-bottom:22px"><div class="panel-head"><h2>XP Shop</h2><span class="hint">Balance: ' + pointsBalance() + ' pts · earned ' + totalPoints() + '</span></div>' +
     '<div class="quest-grid">' + SHOP_ITEMS.map((i) => {
       const owned = state.shop.owned.includes(i.id);
       const equipped = state.shop.equipped === i.id;
@@ -490,7 +490,7 @@ function renderReview() {
 /* ---------- render router ---------- */
 function render() {
   $$('#nav button').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
-  $('#profileSub').textContent = 'Momentum ' + momentumScore() + ' · 🔥 ' + currentStreak();
+  $('#profileSub').textContent = 'Momentum ' + momentumScore() + ' · ' + currentStreak();
   $('#bellDot').classList.toggle('off', !state.settings.notifications);
   if (view === 'dashboard') renderDashboard();
   else if (view === 'year') renderYear();
@@ -513,6 +513,7 @@ function taskFormModal(task, presetLevel) {
     '<div class="field-row"><div class="field"><label>Priority</label><select name="priority">' +
       ['High', 'Medium', 'Low'].map((p) => '<option' + (t.priority === p ? ' selected' : '') + '>' + p + '</option>').join('') + '</select></div>' +
     '<div class="field"><label>Points</label><input name="points" type="number" min="1" max="500" value="' + (t.points || 20) + '"></div></div>' +
+    '<div class="field"><label>Deadline (optional — urgent tasks show on the desktop widget)</label><input name="due" type="date" value="' + esc(t.due || '') + '"></div>' +
     '<div class="modal-actions"><button type="button" class="btn-soft" data-action="close-modal">Cancel</button>' +
     '<button type="submit" class="btn-dark">' + (task ? 'Save changes' : '+ Add task') + '</button></div></form>'
   );
@@ -524,13 +525,14 @@ function taskFormModal(task, presetLevel) {
       level: String(fd.get('level')),
       category: String(fd.get('category')).trim() || 'Personal',
       priority: String(fd.get('priority')),
-      points: Math.max(1, Math.min(500, parseInt(fd.get('points'), 10) || 20))
+      points: Math.max(1, Math.min(500, parseInt(fd.get('points'), 10) || 20)),
+      due: String(fd.get('due') || '') || null
     };
     if (!data.title) return;
     if (task) Object.assign(task, data);
     else state.tasks.push(Object.assign({ id: uid(), createdAt: new Date().toISOString() }, data));
     saveState(); closeModal(); render();
-    toast(task ? '✏️ Task updated.' : '➕ Task added. Now go earn it, Ali.');
+    toast(task ? 'Task updated.' : 'Task added. Now go earn it, Ali.');
   });
   const input = $('#taskForm input[name=title]'); if (input) input.focus();
 }
@@ -566,8 +568,8 @@ function checkinModal(task) {
     });
     saveState(); closeModal();
     const stats = levelStats('daily');
-    if (task.level === 'daily' && stats.total && stats.done === stats.total) { confetti(); toast('🏆 PERFECT DAY, Ali! Every daily task done.'); }
-    else toast('✅ Logged +' + (task.points || 10) + ' pts · Momentum ' + momentumScore() + ' · 🔥 ' + currentStreak() + '-day streak');
+    if (task.level === 'daily' && stats.total && stats.done === stats.total) { confetti(); toast('PERFECT DAY, Ali! Every daily task done.'); }
+    else toast('Logged +' + (task.points || 10) + ' pts · Momentum ' + momentumScore() + ' · ' + currentStreak() + '-day streak');
     render();
   });
 }
@@ -592,7 +594,7 @@ function skipModal(task) {
       timeOfDay: timeOfDay(new Date()), at: new Date().toISOString(), points: 0
     });
     saveState(); closeModal(); render();
-    toast('⏭️ Skipped honestly. Tomorrow is a fresh board.');
+    toast('⏭Skipped honestly. Tomorrow is a fresh board.');
   });
 }
 
@@ -600,15 +602,15 @@ function settingsModal() {
   const s = state.settings;
   openModal(
     '<h3>Settings</h3><p class="modal-sub">Reminders tease you every 30 minutes while the app is running (quiet hours 21:30–09:00). Closing the window keeps it in the tray.</p>' +
-    '<div class="toggle-row"><div><strong>🔔 30-minute reminders</strong><span>Desktop notification if today\'s tasks are not done</span></div>' +
+    '<div class="toggle-row"><div><strong>30-minute reminders</strong><span>Desktop notification if today\'s tasks are not done</span></div>' +
     '<button class="switch' + (s.notifications ? ' on' : '') + '" id="swNotif" aria-label="Toggle notifications"></button></div>' +
-    '<div class="toggle-row"><div><strong>🚀 Start on login</strong><span>Open Progress Tracker automatically when Ubuntu starts</span></div>' +
+    '<div class="toggle-row"><div><strong>Start on login</strong><span>Open Progress Tracker automatically when Ubuntu starts</span></div>' +
     '<button class="switch' + (s.autostart ? ' on' : '') + '" id="swAuto" aria-label="Toggle autostart"></button></div>' +
-    '<div class="toggle-row"><div><strong>🧠 Activity awareness</strong><span>Knows your current app (VS Code, Chrome…) and auto-logs focus. Titles never leave this laptop.</span></div>' +
+    '<div class="toggle-row"><div><strong>Activity awareness</strong><span>Knows your current app (VS Code, Chrome…) and auto-logs focus. Titles never leave this laptop.</span></div>' +
     '<button class="switch' + (state.settings.activityTracking ? ' on' : '') + '" id="swActivity" aria-label="Toggle activity awareness"></button></div>' +
-    '<div class="toggle-row"><div><strong>🐙 GitHub auto-detect</strong><span>Weekly GitHub task auto-completes when @' + esc(state.settings.githubUser || '') + ' pushes</span></div>' +
+    '<div class="toggle-row"><div><strong>GitHub auto-detect</strong><span>Weekly GitHub task auto-completes when @' + esc(state.settings.githubUser || '') + ' pushes</span></div>' +
     '<button class="switch' + (state.settings.githubAuto ? ' on' : '') + '" id="swGithub" aria-label="Toggle GitHub auto-detect"></button></div>' +
-    '<div class="toggle-row"><div><strong>💾 Backup</strong><span>Export or import all your data as one JSON file</span></div>' +
+    '<div class="toggle-row"><div><strong>Backup</strong><span>Export or import all your data as one JSON file</span></div>' +
     '<div style="display:flex;gap:8px"><button class="row-btn" data-action="export">Export</button><button class="row-btn" data-action="import">Import</button></div></div>' +
     '<div class="modal-actions"><button class="btn-soft" data-action="test-notif">Test notification</button>' +
     '<button class="btn-dark" data-action="close-modal">Done</button></div>'
@@ -617,20 +619,20 @@ function settingsModal() {
     state.settings.notifications = !state.settings.notifications;
     e.currentTarget.classList.toggle('on', state.settings.notifications);
     saveState(); render();
-    toast(state.settings.notifications ? '🔔 Reminders ON — I will be watching every 30 min.' : '🔕 Reminders OFF. You are on your own, Ali.');
+    toast(state.settings.notifications ? 'Reminders ON — I will be watching every 30 min.' : 'Reminders OFF. You are on your own, Ali.');
   });
   $('#swActivity').addEventListener('click', (e) => {
     state.settings.activityTracking = !state.settings.activityTracking;
     e.currentTarget.classList.toggle('on', state.settings.activityTracking);
     if (!state.settings.activityTracking) nowActivity = null;
     saveState(); render();
-    toast(state.settings.activityTracking ? '🧠 Activity awareness ON.' : '🧠 Activity awareness OFF — I see nothing.');
+    toast(state.settings.activityTracking ? 'Activity awareness ON.' : 'Activity awareness OFF — I see nothing.');
   });
   $('#swGithub').addEventListener('click', (e) => {
     state.settings.githubAuto = !state.settings.githubAuto;
     e.currentTarget.classList.toggle('on', state.settings.githubAuto);
     saveState();
-    toast(state.settings.githubAuto ? '🐙 GitHub auto-detect ON.' : '🐙 GitHub auto-detect OFF.');
+    toast(state.settings.githubAuto ? 'GitHub auto-detect ON.' : 'GitHub auto-detect OFF.');
     if (state.settings.githubAuto) checkGithubPush();
   });
   $('#swAuto').addEventListener('click', async (e) => {
@@ -639,7 +641,7 @@ function settingsModal() {
     saveState();
     if (window.desktop && window.desktop.setAutostart) {
       const ok = await window.desktop.setAutostart(state.settings.autostart);
-      toast(ok ? (state.settings.autostart ? '🚀 Autostart ON — see you at login.' : 'Autostart OFF.') : '⚠️ Could not change autostart on this system.');
+      toast(ok ? (state.settings.autostart ? 'Autostart ON — see you at login.' : 'Autostart OFF.') : 'Could not change autostart on this system.');
     } else {
       toast('Autostart works in the installed desktop app.');
     }
@@ -654,7 +656,7 @@ function exportData() {
   a.download = 'progress-tracker-backup-' + todayKey() + '.json';
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-  toast('⬇ Backup exported. Keep it somewhere safe.');
+  toast('Backup exported. Keep it somewhere safe.');
 }
 function importData(file) {
   const reader = new FileReader();
@@ -664,8 +666,8 @@ function importData(file) {
       if (!parsed || !Array.isArray(parsed.tasks) || !Array.isArray(parsed.logs)) throw new Error('bad file');
       state = Object.assign(seedState(), parsed);
       saveState(); closeModal(); render();
-      toast('⬆ Backup imported. Welcome back, Ali.');
-    } catch (e) { toast('⚠️ That file is not a valid Progress Tracker backup.'); }
+      toast('Backup imported. Welcome back, Ali.');
+    } catch (e) { toast('That file is not a valid Progress Tracker backup.'); }
   };
   reader.readAsText(file);
 }
@@ -682,7 +684,7 @@ document.addEventListener('click', (e) => {
   else if (action === 'delete-task' && task) {
     if (confirm('Delete "' + task.title + '"? Past logs stay in your history.')) {
       state.tasks = state.tasks.filter((t) => t.id !== task.id);
-      saveState(); render(); toast('🗑️ Task deleted.');
+      saveState(); render(); toast('Task deleted.');
     }
   }
   else if (action === 'complete' && task) checkinModal(task);
@@ -694,13 +696,13 @@ document.addEventListener('click', (e) => {
   else if (action === 'buy-item') buyItem(el.dataset.id);
   else if (action === 'open-big-widget') { if (window.desktop && window.desktop.openBigWidget) window.desktop.openBigWidget(); else toast('Big widget works in the desktop app.'); }
   else if (action === 'open-widget') { if (window.desktop && window.desktop.openWidget) window.desktop.openWidget(); else toast('Mini widget works in the desktop app.'); }
-  else if (action === 'github-check') { toast('🐙 Checking GitHub…'); checkGithubPush().then((r) => { if (r.ok && !r.pushedThisWeek) toast('No push this week yet, Ali. The weekly task is waiting.'); else if (!r.ok) toast('⚠️ GitHub check failed: ' + r.error); }); }
+  else if (action === 'github-check') { toast('Checking GitHub…'); checkGithubPush().then((r) => { if (r.ok && !r.pushedThisWeek) toast('No push this week yet, Ali. The weekly task is waiting.'); else if (!r.ok) toast('GitHub check failed: ' + r.error); }); }
   else if (action === 'close-modal') closeModal();
   else if (action === 'export') exportData();
   else if (action === 'import') $('#importFile').click();
   else if (action === 'test-notif') {
     if (window.desktop && window.desktop.testNotification) window.desktop.testNotification();
-    else toast('🔔 Notifications work in the installed desktop app.');
+    else toast('Notifications work in the installed desktop app.');
   }
   else if (action === 'timer-preset') {
     stopTimer(); timer.preset = parseInt(el.dataset.min, 10);
@@ -711,7 +713,7 @@ document.addEventListener('click', (e) => {
     else {
       timer.running = true; el.textContent = '⏸ Pause';
       timer.handle = setInterval(timerTick, 1000);
-      toast('🎯 Focus ' + timer.preset + ' min. Phone down, Ali.');
+      toast('Focus ' + timer.preset + ' min. Phone down, Ali.');
     }
   }
   else if (action === 'timer-reset') { stopTimer(); timer.left = timer.total; render(); }
@@ -731,18 +733,18 @@ setInterval(() => {
   if (!state.settings.notifications || hour < 9 || hour > 21.5) return;
   const open = tasksFor('daily').filter((t) => !logFor(t));
   if (open.length && 'Notification' in window && Notification.permission === 'granted') {
-    new Notification('Ali, momentum check 🔥', { body: open.length + ' task(s) open today. Start with: ' + open[0].title });
+    new Notification('Ali, momentum check ', { body: open.length + ' task(s) open today. Start with: ' + open[0].title });
   }
 }, 30 * 60 * 1000);
 
 /* ---------- XP shop ---------- */
 const SHOP_ITEMS = [
-  { id: 'cap', icon: '🧢', name: 'Focus Cap', cost: 100, desc: 'For deep-work days' },
-  { id: 'shades', icon: '🕶️', name: 'Momentum Shades', cost: 200, desc: '7-day streak energy' },
-  { id: 'sword', icon: '⚔️', name: 'Streak Sword', cost: 350, desc: 'Cuts through excuses' },
-  { id: 'shield', icon: '🛡️', name: 'Consistency Shield', cost: 500, desc: 'Protects the chain' },
-  { id: 'crown', icon: '👑', name: 'Perfect Week Crown', cost: 800, desc: 'Royalty of routine' },
-  { id: 'rocket', icon: '🚀', name: 'Momentum Rocket', cost: 1200, desc: 'To the yearly goal' }
+  { id: 'cap', icon: '', name: 'Focus Cap', cost: 100, desc: 'For deep-work days' },
+  { id: 'shades', icon: '', name: 'Momentum Shades', cost: 200, desc: '7-day streak energy' },
+  { id: 'sword', icon: '', name: 'Streak Sword', cost: 350, desc: 'Cuts through excuses' },
+  { id: 'shield', icon: '', name: 'Consistency Shield', cost: 500, desc: 'Protects the chain' },
+  { id: 'crown', icon: '', name: 'Perfect Week Crown', cost: 800, desc: 'Royalty of routine' },
+  { id: 'rocket', icon: '', name: 'Momentum Rocket', cost: 1200, desc: 'To the yearly goal' }
 ];
 function pointsBalance() { return totalPoints() - ((state.shop && state.shop.spent) || 0); }
 function equippedIcon() {
@@ -758,12 +760,12 @@ function buyItem(id) {
     toast(state.shop.equipped ? item.icon + ' Equipped: ' + item.name : 'Unequipped ' + item.name);
     return;
   }
-  if (pointsBalance() < item.cost) { toast('💸 Need ' + item.cost + ' pts — you have ' + pointsBalance() + '. Earn more first, Ali.'); return; }
+  if (pointsBalance() < item.cost) { toast('Need ' + item.cost + ' pts — you have ' + pointsBalance() + '. Earn more first, Ali.'); return; }
   state.shop.owned.push(id);
   state.shop.spent += item.cost;
   state.shop.equipped = id;
   saveState(); render(); confetti();
-  toast('🛍️ Bought + equipped ' + item.icon + ' ' + item.name + ' (-' + item.cost + ' pts)');
+  toast('Bought + equipped ' + item.icon + ' ' + item.name + ' (-' + item.cost + ' pts)');
 }
 
 /* ---------- GitHub auto-detect ---------- */
@@ -789,7 +791,7 @@ async function checkGithubPush() {
         points: task.points || 10, via: 'github-auto'
       });
       saveState(); render();
-      toast('🐙 GitHub push detected (' + (push.repo && push.repo.name) + ') — weekly task auto-completed +' + (task.points || 10) + ' pts');
+      toast('GitHub push detected (' + (push.repo && push.repo.name) + ') — weekly task auto-completed +' + (task.points || 10) + ' pts');
     } else { saveState(); }
     return { ok: true, pushedThisWeek: true, repo: push.repo && push.repo.name, at: push.created_at };
   } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
@@ -852,25 +854,25 @@ function nowCardHTML() {
   if (!a || a.category === 'Unknown') {
     body = '<p class="now-sub">Watching your active window… open VS Code, Chrome or a terminal and I will recognise it. (On Wayland some windows stay hidden — then I fall back to running apps.)</p>';
   } else if (a.category === 'Idle') {
-    body = '<p class="now-sub">💤 Idle for ' + Math.round((a.idleSeconds || 0) / 60) + ' min. Breaks count too — come back fresh.</p>';
+    body = '<p class="now-sub">Idle for ' + Math.round((a.idleSeconds || 0) / 60) + ' min. Breaks count too — come back fresh.</p>';
   } else {
     const mins = Math.max(0, Math.round((Date.now() - a.since) / 60000));
     const open = tasksFor('daily').filter((t) => !logFor(t));
     let hint = '';
-    if (a.category === 'Coding' && open.some((t) => /github|web|code/i.test(t.title + t.category))) hint = 'This feeds your coding goals — push when done and GitHub ticks itself. 🐙';
-    else if (a.category === 'German' && open.some((t) => /german/i.test(t.title))) hint = 'German task is open today — 20 min here and tell Muse "German done". 🇩🇪';
-    else if (a.category === 'Chess' && open.some((t) => /chess/i.test(t.title))) hint = 'One finished game = Chess task done. ♟️';
-    else if (a.verdict === 'learning') hint = '📚 This counts as learning. Keep going — it is logged in your daily track.';
-    else if (a.verdict === 'waste' && open.length) hint = '👀 Honesty check: this looks like time-wasting and ' + open.length + ' task(s) are open (' + open[0].title + ' first?). 20 min of this and I will nudge you.';
-    else if (a.category === 'YouTube' && open.length) hint = 'Careful, Ali — ' + open.length + ' task(s) still open today: ' + open[0].title + ' first? 👀';
-    else if (PRODUCTIVE.includes(a.category)) hint = 'Productive lane — this time auto-logs as focus. 🎯';
+    if (a.category === 'Coding' && open.some((t) => /github|web|code/i.test(t.title + t.category))) hint = 'This feeds your coding goals — push when done and GitHub ticks itself. ';
+    else if (a.category === 'German' && open.some((t) => /german/i.test(t.title))) hint = 'German task is open today — 20 min here and tell Muse "German done". ';
+    else if (a.category === 'Chess' && open.some((t) => /chess/i.test(t.title))) hint = 'One finished game = Chess task done. ';
+    else if (a.verdict === 'learning') hint = 'This counts as learning. Keep going — it is logged in your daily track.';
+    else if (a.verdict === 'waste' && open.length) hint = 'Honesty check: this looks like time-wasting and ' + open.length + ' task(s) are open (' + open[0].title + ' first?). 20 min of this and I will nudge you.';
+    else if (a.category === 'YouTube' && open.length) hint = 'Careful, Ali — ' + open.length + ' task(s) still open today: ' + open[0].title + ' first? ';
+    else if (PRODUCTIVE.includes(a.category)) hint = 'Productive lane — this time auto-logs as focus. ';
     body = '<div class="now-main"><span class="now-dot"></span><strong>' + esc(a.app) + '</strong><span class="now-cat">' + esc(a.category) + '</span>' +
-      '<span class="now-cat" style="background:' + (a.verdict === 'learning' ? '#d8f5e3;color:#0e7a5f' : a.verdict === 'waste' ? '#ffe0d2;color:#c24e1f' : '#efeaff;color:#5b3df0') + '">' + esc(a.verdict || 'neutral') + '</span>' +
+      '<span class="now-cat" style="background:' + (a.verdict === 'learning' ? '#e3e8dd;color:#3f6b4f' : a.verdict === 'waste' ? '#f0e0d4;color:#a03d1e' : '#ece7da;color:#6b5d43') + '">' + esc(a.verdict || 'neutral') + '</span>' +
       '<span class="now-mins">' + mins + ' min' + (a.openTabs ? ' · ' + a.openTabs + ' tabs' : '') + '</span></div>' +
       (a.title ? '<p class="now-title">' + esc(String(a.title).slice(0, 90)) + '</p>' : '') +
       (hint ? '<p class="now-sub">' + esc(hint) + '</p>' : '');
   }
-  return '<section class="panel white now-card" style="margin-bottom:22px"><div class="panel-head"><h2>🧠 Right Now</h2>' +
+  return '<section class="panel white now-card" style="margin-bottom:22px"><div class="panel-head"><h2>Right Now</h2>' +
     '<span class="hint">' + (top.length ? 'Today: ' + top.map(([c, m]) => esc(c) + ' ' + m + 'm').join(' · ') : 'Activity stays on this laptop') + '</span></div>' + body + '</section>';
 }
 
@@ -906,7 +908,12 @@ function coachSummary() {
     browsingToday: browsingToday(),
     activityToday: activityToday(),
     mostSkippedLast14d: mostSkipped ? { title: mostSkipped[0], skips: mostSkipped[1] } : null,
-    tasks: state.tasks.map((t) => ({ id: t.id, title: t.title, level: t.level, category: t.category, status: (logFor(t) || {}).status || 'open' }))
+    tasks: state.tasks.map((t) => ({ id: t.id, title: t.title, level: t.level, category: t.category, due: t.due || null, status: (logFor(t) || {}).status || 'open' })),
+    urgent: state.tasks
+      .filter((t) => ((logFor(t) || {}).status || 'open') === 'open' && t.due)
+      .sort((a, b) => String(a.due).localeCompare(String(b.due)))
+      .slice(0, 6)
+      .map((t) => ({ title: t.title, level: t.level, category: t.category, due: t.due, status: 'open' }))
   };
 }
 function applyLinkAction(action, p) {
@@ -921,11 +928,12 @@ function applyLinkAction(action, p) {
       category: String(p.category || 'Personal').slice(0, 30),
       priority: ['High', 'Medium', 'Low'].includes(p.priority) ? p.priority : 'Medium',
       points: Math.max(1, Math.min(500, parseInt(p.points, 10) || (level === 'daily' ? 20 : level === 'weekly' ? 40 : 100))),
+      due: p.due || null,
       createdAt: new Date().toISOString()
     };
     state.tasks.push(task);
     saveState(); render();
-    toast('➕ Muse added: ' + title);
+    toast('Muse added: ' + title);
     return { ok: true, added: task, summary: coachSummary() };
   }
   if (action === 'focus') {
@@ -961,9 +969,9 @@ function applyLinkAction(action, p) {
     saveState(); render();
     const stats = levelStats('daily');
     if (action === 'complete' && task.level === 'daily' && stats.total && stats.done === stats.total) {
-      confetti(); toast('🏆 PERFECT DAY, Ali! Every daily task done.');
+      confetti(); toast('PERFECT DAY, Ali! Every daily task done.');
     } else {
-      toast(action === 'complete' ? '✅ Muse logged: ' + task.title + ' +' + (task.points || 10) + ' pts' : '⏭️ Muse skipped: ' + task.title);
+      toast(action === 'complete' ? 'Muse logged: ' + task.title + ' +' + (task.points || 10) + ' pts' : '⏭Muse skipped: ' + task.title);
     }
     return { ok: true, task: task.title, status: action === 'complete' ? 'done' : 'skipped', summary: coachSummary() };
   }
