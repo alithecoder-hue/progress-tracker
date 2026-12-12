@@ -13,7 +13,7 @@
     opacity: 0; transform: translateY(4px); transition: opacity .25s, transform .25s; pointer-events: none;
     box-shadow: 0 8px 24px rgba(0,0,0,.35); text-align: center; }
   #bubble.show { opacity: 1; transform: none; }
-  #avatar { width: 104px; height: 104px; cursor: pointer; -webkit-app-region: drag;
+  #avatar { width: 104px; height: 104px; cursor: pointer;
     filter: none; transition: transform .2s; }
   #avatar:active { transform: scale(.96); }
   .bob { animation: bob 3.2s ease-in-out infinite; transform-origin: 50% 90%; }
@@ -53,7 +53,7 @@
     padding: 3px 10px; border-radius: 999px; margin-bottom: 6px; letter-spacing: .04em; }
   body.listening #listenLabel { display: block; animation: pulseLabel 1s ease-in-out infinite; }
   @keyframes pulseLabel { 0%,100% { opacity: 1; } 50% { opacity: .65; } }
-  #hint { color: rgba(255,255,255,.85); font-size: 11px; margin-top: 2px; text-shadow: 0 1px 6px rgba(0,0,0,.7); }
+  #hint { -webkit-app-region: drag; cursor: move; color: rgba(255,255,255,.85); font-size: 11px; margin-top: 2px; text-shadow: 0 1px 6px rgba(0,0,0,.7); }
 </style>
 </head>
 <body>
@@ -98,7 +98,7 @@
       <path d="M82.5 42.5 L86.5 46.5 L94 38.5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
     </g>
   </svg>
-  <div id="hint">Click me to talk</div>
+  <div id="hint">Click me to talk · drag here to move</div>
 </div>
 <script>
 const bubble = document.getElementById('bubble');
