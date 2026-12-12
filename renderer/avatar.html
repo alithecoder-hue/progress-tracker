@@ -22,6 +22,9 @@
   .tail { transform-origin: 90px 92px; animation: wag 1.6s ease-in-out infinite; }
   @keyframes wag { 0%,100% { transform: rotate(-6deg); } 50% { transform: rotate(10deg); } }
   body.fetching .bob { animation: hop .38s ease-in-out infinite; }
+  body.dancing .bob { animation: dance .42s ease-in-out infinite; }
+  @keyframes dance { 0%,100% { transform: translateY(0) rotate(-5deg); } 50% { transform: translateY(-11px) rotate(5deg); } }
+  body.dancing .tail { animation-duration: .35s; }
   @keyframes hop { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-9px); } }
   @keyframes blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.08); } }
   body.listening .ring { opacity: 1; animation: pulse 1.1s ease-out infinite; }
@@ -155,6 +158,12 @@ if (window.desktop && window.desktop.onPetFetching) {
     if (v) say('Going into the room…', 4000);
   });
 }
+if (window.desktop && window.desktop.onPetSay) window.desktop.onPetSay((text) => say(text, 12000));
+if (window.desktop && window.desktop.onPetDance) window.desktop.onPetDance((v) => {
+  const was = document.body.classList.contains('dancing');
+  document.body.classList.toggle('dancing', !!v);
+  if (v && !was) say('Music. Dancing.', 3500);
+});
 say('Salam Ali. Click me and talk.', 5000);
 </script>
 </body>

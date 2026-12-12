@@ -278,6 +278,53 @@ ipcMain.handle('app:store-icons', () => {
     return { ok: true, note: files.length + ' icon(s) stored in the pet room. Ask the pet to bring any back by name.' };
   } catch (e) { return { ok: false, error: e.message }; }
 });
+// ---- pet routines: morning wake, night checklist, dance to music ----
+let petRoutineDone = {};
+function petSay(text, speak) {
+  openAvatar();
+  try { avatarWin.webContents.send('pet:say', text); } catch (e) {}
+  if (speak) {
+    const { spawn } = require('child_process');
+    const child = spawn('espeak-ng', ['-v', 'en', '-s', '165', String(text).replace(/["`$\\]/g, '').slice(0, 300)], { stdio: 'ignore' });
+    child.on('error', () => {
+      const c2 = spawn('spd-say', [String(text).slice(0, 300)], { stdio: 'ignore' });
+      c2.on('error', () => {}); c2.unref();
+    });
+    child.unref();
+  }
+}
+async function petRoutines() {
+  const now = new Date();
+  const key = now.toDateString();
+  const mins = now.getHours() * 60 + now.getMinutes();
+  if (mins >= 9 * 60 && mins < 9 * 60 + 5 && petRoutineDone.morning !== key) {
+    petRoutineDone.morning = key;
+    const summary = await askRenderer('summary', {});
+    const open = (summary && summary.openToday) || [];
+    petSay('Good morning Ali. I am awake. Today: ' + (open.length ? open.join(', ') : 'no tasks yet') +
+      '. Streak ' + ((summary && summary.streak) || 0) + ' days. Let us make it a strong day.', true);
+  }
+  if (mins >= 21 * 60 && mins < 21 * 60 + 5 && petRoutineDone.night !== key) {
+    petRoutineDone.night = key;
+    const summary = await askRenderer('summary', {});
+    const open = (summary && summary.openToday) || [];
+    if (open.length) {
+      petSay('Night checklist, Ali. Still remaining: ' + open.join(', ') +
+        '. Complete them now, or tell me to skip with a reason. I will wait here.', true);
+    } else {
+      petSay('Night checklist complete. Everything done today. Momentum ' +
+        ((summary && summary.momentum) || 0) + '. Sleep well, champion.', true);
+    }
+  }
+}
+function petMusicCheck() {
+  const { exec } = require('child_process');
+  exec('pactl list sink-inputs 2>/dev/null | grep -E "State:|application.name" | head -20', (err, stdout) => {
+    const out = String(stdout || '');
+    const playing = /State: RUNNING/.test(out) && /(chrome|chromium|spotify|firefox)/i.test(out);
+    try { if (avatarWin && !avatarWin.isDestroyed()) avatarWin.webContents.send('pet:dance', playing); } catch (e) {}
+  });
+}
 function lowerWidget() {
   if (!bigWidgetWin || bigWidgetWin.isDestroyed()) return;
   // Ask the window manager to keep the widget in the BELOW layer:
@@ -1305,6 +1352,8 @@ app.whenReady().then(() => {
     openBigWidget();
     openAvatar();
     setInterval(lowerWidget, 4000);
+    setInterval(petRoutines, 60000); petRoutines();
+    setInterval(petMusicCheck, 8000);
     const ctl = http.createServer((req, res) => {
       const route = (req.url || '').split('?')[0];
       if (req.method === 'GET' && route === '/voice') {
