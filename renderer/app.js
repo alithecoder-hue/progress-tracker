@@ -68,6 +68,7 @@ function periodKey(level, date) {
   const d = date || new Date();
   if (level === 'weekly') return isoWeekKey(d);
   if (level === 'monthly') return monthKey(d);
+  if (level === 'yearly') return String(d.getFullYear());
   return dkey(d);
 }
 function periodLabel(level) {
