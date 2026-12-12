@@ -1,0 +1,1 @@
+{"background":{"service_worker":"background.js"},"description":"Tells your local Progress Tracker app which tab you are on, so it can tell learning from time-wasting. Sends only to 127.0.0.1 on your own laptop.","host_permissions":["http://127.0.0.1:17321/*"],"manifest_version":3,"name":"Progress Tracker Companion","permissions":["tabs"],"version":"1.0.0"}

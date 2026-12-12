@@ -225,22 +225,70 @@ function run(cmd, args) {
     execFile(cmd, args, { timeout: 4000 }, (err, stdout) => resolve(err ? null : String(stdout).trim()));
   });
 }
-function categorize(appName, title) {
-  const t = ((appName || '') + ' ' + (title || '')).toLowerCase();
-  if (/code|vscode|codium|intellij|pycharm|webstorm/.test(t)) return 'Coding';
-  if (/chess\.com|lichess|chess/.test(t)) return 'Chess';
-  if (/duolingo|german|deutsch|anki/.test(t)) return 'German';
-  if (/youtube studio|studio\.youtube/.test(t)) return 'YouTube Work';
-  if (/youtube/.test(t)) return 'YouTube';
-  if (/github/.test(t)) return 'Coding';
-  if (/terminal|konsole|gnome-terminal|kitty|alacritty/.test(t)) return 'Coding';
-  if (/docs\.google|notion|obsidian|libreoffice|writer/.test(t)) return 'Writing';
-  if (/classroom|moodle|coursera|udemy|university|lecture|course/.test(t)) return 'Study';
-  if (/chrome|chromium|firefox|brave|edge/.test(t)) return 'Browsing';
-  if (/spotify|music/.test(t)) return 'Music';
-  if (/files|nautilus|dolphin/.test(t)) return 'Files';
-  if (/progress tracker|electron/.test(t)) return 'Progress Tracker';
-  return appName ? 'Other' : 'Unknown';
+// Intelligent classification: not just which app, but WHAT Ali is doing in it
+// and whether it is learning/productive or time-wasting. Browser titles carry
+// the page/video title; the companion Chrome extension also sends the URL.
+const LEARNING_WORDS = /tutorial|course|lecture|lesson|learn|how to|explained|guide|full course|crash course|masterclass|programming|coding|python|javascript|react|django|sql|algorithm|data structure|machine learning|\bai\b|math|physics|chemistry|biology|history|documentary|podcast|interview|german|deutsch|grammar|vocabulary|chess (lesson|opening|strategy|endgame|puzzle)|study|exam|university|semester|research|documentation|docs\b|stackoverflow|github|leetcode|codeforces/;
+const WASTE_WORDS = /shorts|funny|prank|vlog|gaming|gameplay|pubg|free fire|gta|minecraft|fortnite|meme|roast|drama|gossip|celebrity|song|music video|official video|trailer|movie|film|episode|season \d|netflix|reels|tiktok|scroll|challenge|unboxing|haul|mukbang|asmr|satisfying|fails|compilation|highlights|match highlights|cricket live|football live/;
+function siteFromUrl(url) {
+  try { return new URL(url).hostname.replace(/^www\./, ''); } catch (e) { return ''; }
+}
+function classifyActivity(appName, title, url) {
+  const site = siteFromUrl(url || '');
+  const t = ((appName || '') + ' ' + (title || '') + ' ' + site).toLowerCase();
+  const isBrowser = /chrome|chromium|firefox|brave|edge/.test(t) || !!site;
+  let category = 'Other', verdict = 'neutral';
+  if (/code|vscode|codium|intellij|pycharm|webstorm/.test(t) && !isBrowser) { category = 'Coding'; verdict = 'productive'; }
+  else if (/terminal|konsole|gnome-terminal|kitty|alacritty/.test(t)) { category = 'Coding'; verdict = 'productive'; }
+  else if (/studio\.youtube|youtube studio/.test(t)) { category = 'YouTube Work'; verdict = 'productive'; }
+  else if (/github\.com|gitlab|stackoverflow|leetcode|codeforces|developer\.mozilla|mdn/.test(t)) { category = 'Coding'; verdict = 'learning'; }
+  else if (/chatgpt|claude|gemini|perplexity/.test(t)) { category = 'AI Study'; verdict = 'learning'; }
+  else if (/duolingo|anki|german|deutsch/.test(t)) { category = 'German'; verdict = 'learning'; }
+  else if (/chess\.com|lichess/.test(t)) { category = 'Chess'; verdict = /puzzle|lesson|learn|opening|analysis/.test(t) ? 'learning' : 'neutral'; }
+  else if (/docs\.google|notion|obsidian|libreoffice|writer/.test(t)) { category = 'Writing'; verdict = 'productive'; }
+  else if (/youtube|youtu\.be/.test(t)) {
+    category = 'YouTube';
+    if (/shorts/.test(t)) verdict = 'waste';
+    else if (LEARNING_WORDS.test(t)) verdict = 'learning';
+    else if (WASTE_WORDS.test(t)) verdict = 'waste';
+    else verdict = 'neutral';
+  }
+  else if (/coursera|udemy|edx|khan academy|classroom|moodle|university|lecture|course/.test(t)) { category = 'Study'; verdict = 'learning'; }
+  else if (/instagram|facebook|tiktok|twitter|x\.com|reddit|snapchat/.test(t)) { category = 'Social Media'; verdict = 'waste'; }
+  else if (/netflix|prime video|hotstar|disney/.test(t)) { category = 'Streaming'; verdict = 'waste'; }
+  else if (/spotify|music/.test(t)) { category = 'Music'; verdict = 'neutral'; }
+  else if (/whatsapp|telegram|messenger|discord/.test(t)) { category = 'Chat'; verdict = 'neutral'; }
+  else if (/files|nautilus|dolphin/.test(t)) { category = 'Files'; verdict = 'neutral'; }
+  else if (/progress tracker|electron/.test(t)) { category = 'Progress Tracker'; verdict = 'productive'; }
+  else if (isBrowser) {
+    category = 'Browsing';
+    if (LEARNING_WORDS.test(t)) verdict = 'learning';
+    else if (WASTE_WORDS.test(t)) verdict = 'waste';
+  }
+  else if (!appName && !title) category = 'Unknown';
+  return { category, verdict, site, isBrowser };
+}
+function categorize(appName, title) { return classifyActivity(appName, title).category; }
+let browserTabs = null; // {active:{title,url}, tabs:[{title,url}], at} from companion extension
+let wasteSince = null, wasteNudged = false;
+function maybeWasteNudge(act) {
+  if (!act || act.verdict !== 'waste') { wasteSince = null; wasteNudged = false; return; }
+  if (!wasteSince) wasteSince = Date.now();
+  const mins = (Date.now() - wasteSince) / 60000;
+  const open = reminderState.incomplete || [];
+  if (mins >= 20 && !wasteNudged && open.length && Notification.isSupported()) {
+    const hour = new Date().getHours();
+    if (hour >= 9 && hour < 21.5) {
+      wasteNudged = true;
+      const n = new Notification({
+        title: 'Ali, honesty check 👀',
+        body: Math.round(mins) + ' min on ' + (act.site || act.category) + ' and "' + open[0] + '" is still open today. Learning or scrolling?',
+        icon: path.join(__dirname, 'build', 'icon.png')
+      });
+      n.on('click', () => { if (win) { win.show(); win.focus(); } });
+      n.show();
+    }
+  }
 }
 async function pollActivity() {
   let title = null, appName = null, source = 'unknown';
@@ -270,12 +318,29 @@ async function pollActivity() {
     }
   }
   const pretty = { code: 'VS Code', codium: 'VSCodium', chrome: 'Chrome', chromium: 'Chromium', firefox: 'Firefox', brave: 'Brave', 'gnome-terminal': 'Terminal', kitty: 'Terminal', spotify: 'Spotify' };
-  const displayApp = pretty[(appName || '').toLowerCase()] || appName || 'Unknown';
-  let category = categorize(appName, title);
-  if (idleSeconds >= 300) category = 'Idle';
+  let displayApp = pretty[(appName || '').toLowerCase()] || appName || 'Unknown';
+  let url = '';
+  const tabFresh = browserTabs && (Date.now() - browserTabs.at) < 90000;
+  const browserish = /chrome|chromium|firefox|brave|edge/i.test(appName || '') || !title;
+  if (tabFresh && browserish && browserTabs.active) {
+    // Companion extension knows the exact tab + URL (works on Wayland too).
+    title = browserTabs.active.title || title;
+    url = browserTabs.active.url || '';
+    if (!appName) displayApp = 'Chrome';
+    source = 'browser-extension';
+  }
+  const cls = classifyActivity(appName || displayApp, title, url);
+  let category = cls.category;
+  let verdict = cls.verdict;
+  if (idleSeconds >= 300) { category = 'Idle'; verdict = 'neutral'; }
   const prev = currentActivity;
-  const since = prev && prev.app === displayApp && prev.category === category ? prev.since : Date.now();
-  currentActivity = { app: displayApp, title: title || '', category, since, idleSeconds, source, at: new Date().toISOString() };
+  const since = prev && prev.app === displayApp && prev.category === category && prev.title === (title || '') ? prev.since : Date.now();
+  currentActivity = {
+    app: displayApp, title: title || '', url, site: cls.site, category, verdict,
+    openTabs: tabFresh ? browserTabs.tabs.length : null,
+    since, idleSeconds, source, at: new Date().toISOString()
+  };
+  maybeWasteNudge(currentActivity);
   if (win && !win.isDestroyed()) win.webContents.send('activity:update', currentActivity);
   return currentActivity;
 }
@@ -350,6 +415,25 @@ function linkHandler(req, res) {
       askRenderer(actionRoutes[url], payload).then((r) => send(r && r.ok ? 200 : 400, r));
     });
     return;
+  }
+  if (req.method === 'POST' && url === '/api/tabs') {
+    let raw = '';
+    req.on('data', (chunk) => { raw += chunk; if (raw.length > 65536) req.destroy(); });
+    req.on('end', () => {
+      try {
+        const payload = JSON.parse(raw || '{}');
+        browserTabs = {
+          active: payload.active || null,
+          tabs: Array.isArray(payload.tabs) ? payload.tabs.slice(0, 100) : [],
+          at: Date.now()
+        };
+        pollActivity().then((a) => send(200, { ok: true, now: a }));
+      } catch (e) { send(400, { ok: false, error: 'invalid JSON' }); }
+    });
+    return;
+  }
+  if (req.method === 'GET' && url === '/api/tabs') {
+    return send(200, { ok: true, tabs: browserTabs });
   }
   if (req.method === 'POST' && url === '/api/widget') {
     send(200, { ok: true, opened: openBigWidget() });

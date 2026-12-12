@@ -459,6 +459,23 @@ function renderReview() {
       '<div class="insight"><div class="ico">📈</div><strong>Coach verdict</strong><p>' + esc(coachMessage().them) + '</p></div>' +
       '<div class="insight"><div class="ico">💾</div><strong>Your data, your laptop</strong><p>Everything is stored locally and works offline.<br><br><button class="row-btn primary" data-action="export">⬇ Export backup (JSON)</button> <button class="row-btn" data-action="import">⬆ Import backup</button></p></div>' +
     '</div>' +
+    '<div class="panel white" style="margin-bottom:22px"><div class="panel-head"><h2>🧭 Browsing Honesty — Today</h2><span class="hint">Learning vs wasting, from your real tabs</span></div>' +
+    (() => {
+      const b = browsingToday();
+      const total = Math.max(1, b.learningMinutes + b.wasteMinutes + b.neutralMinutes + b.productiveMinutes);
+      const pct = (m) => Math.round((m / total) * 100);
+      return '<div style="display:flex;height:18px;border-radius:999px;overflow:hidden;background:#eef0fa;margin-bottom:12px">' +
+        '<div style="width:' + pct(b.learningMinutes) + '%;background:#2cbc8c"></div>' +
+        '<div style="width:' + pct(b.productiveMinutes) + '%;background:#5ea8f2"></div>' +
+        '<div style="width:' + pct(b.neutralMinutes) + '%;background:#c9cfe8"></div>' +
+        '<div style="width:' + pct(b.wasteMinutes) + '%;background:#ff7f5c"></div></div>' +
+        '<p style="font-size:14px;margin-bottom:10px">📚 Learning <strong>' + b.learningMinutes + 'm</strong> · 🛠️ Productive <strong>' + b.productiveMinutes + 'm</strong> · ⚪ Neutral <strong>' + b.neutralMinutes + 'm</strong> · 👀 Wasting <strong>' + b.wasteMinutes + 'm</strong></p>' +
+        (b.topSites.length ? '<p style="font-size:14px;margin-bottom:10px">Top sites: ' + b.topSites.map((x) => '<strong>' + esc(x.site) + '</strong> ' + x.minutes + 'm').join(' · ') + '</p>' : '<p style="font-size:14px;opacity:.75">No browsing tracked yet today. Install the companion Chrome extension (browser-extension folder in the repo) for exact tab tracking.</p>') +
+        (b.recentPages.length ? '<div>' + b.recentPages.map((v) =>
+          '<div class="rank-row"><div class="rank-avatar" style="background:' + (v.verdict === 'learning' ? '#2cbc8c' : v.verdict === 'waste' ? '#ff7f5c' : '#a88cff') + '">' + (v.verdict === 'learning' ? '📚' : v.verdict === 'waste' ? '👀' : '•') + '</div>' +
+          '<div class="rank-info"><strong style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(v.title) + '</strong><span>' + esc(v.site || '') + ' · ' + esc(v.verdict) + '</span></div>' +
+          '<div class="rank-points">' + v.minutes + ' min</div></div>').join('') + '</div>' : '');
+    })() + '</div>' +
     '<div class="panel white" style="margin-bottom:22px"><div class="panel-head"><h2>🛍️ XP Shop</h2><span class="hint">Balance: ' + pointsBalance() + ' pts · earned ' + totalPoints() + '</span></div>' +
     '<div class="quest-grid">' + SHOP_ITEMS.map((i) => {
       const owned = state.shop.owned.includes(i.id);
@@ -787,15 +804,32 @@ function activityToday() {
   state.activity.filter((a) => a.date === todayKey()).forEach((a) => { byCat[a.category] = (byCat[a.category] || 0) + a.minutes; });
   return byCat;
 }
+function browsingToday() {
+  const rows = state.activity.filter((a) => a.date === todayKey() && (a.site || a.category === 'YouTube' || a.category === 'Browsing' || a.category === 'Social Media'));
+  const byVerdict = { learning: 0, productive: 0, neutral: 0, waste: 0 };
+  const bySite = {};
+  rows.forEach((a) => {
+    byVerdict[a.verdict || 'neutral'] = (byVerdict[a.verdict || 'neutral'] || 0) + a.minutes;
+    if (a.site) bySite[a.site] = (bySite[a.site] || 0) + a.minutes;
+  });
+  const videos = rows.filter((a) => a.title).slice(-8).reverse()
+    .map((a) => ({ title: a.title, site: a.site, verdict: a.verdict, minutes: a.minutes }));
+  return {
+    learningMinutes: byVerdict.learning, wasteMinutes: byVerdict.waste,
+    neutralMinutes: byVerdict.neutral, productiveMinutes: byVerdict.productive,
+    topSites: Object.entries(bySite).sort((x, y) => y[1] - x[1]).slice(0, 5).map(([site, minutes]) => ({ site, minutes })),
+    recentPages: videos
+  };
+}
 function onActivityUpdate(act) {
   if (!state.settings.activityTracking) { nowActivity = null; return; }
   const prev = nowActivity;
   if (prev && act && prev.category === act.category && prev.app === act.app) act.since = prev.since;
   nowActivity = act;
-  if (prev && act && prev.category !== act.category) {
+  if (prev && act && (prev.category !== act.category || prev.title !== act.title)) {
     const mins = Math.round((Date.now() - prev.since) / 60000);
     if (mins >= 1 && prev.category !== 'Idle' && prev.category !== 'Unknown') {
-      state.activity.push({ id: uid(), date: todayKey(), app: prev.app, category: prev.category, minutes: mins, at: new Date().toISOString() });
+      state.activity.push({ id: uid(), date: todayKey(), app: prev.app, category: prev.category, site: prev.site || '', verdict: prev.verdict || 'neutral', title: prev.site ? String(prev.title || '').slice(0, 140) : '', minutes: mins, at: new Date().toISOString() });
       if (state.activity.length > 2000) state.activity = state.activity.slice(-2000);
       if (PRODUCTIVE.includes(prev.category)) {
         activityFocusBank += mins;
@@ -807,7 +841,7 @@ function onActivityUpdate(act) {
       saveState();
     }
   }
-  if (view === 'dashboard' && (!prev || prev.category !== act.category || prev.app !== act.app)) render();
+  if (view === 'dashboard' && (!prev || prev.category !== act.category || prev.app !== act.app || prev.title !== act.title)) render();
 }
 function nowCardHTML() {
   if (!state.settings.activityTracking) return '';
@@ -826,10 +860,13 @@ function nowCardHTML() {
     if (a.category === 'Coding' && open.some((t) => /github|web|code/i.test(t.title + t.category))) hint = 'This feeds your coding goals — push when done and GitHub ticks itself. 🐙';
     else if (a.category === 'German' && open.some((t) => /german/i.test(t.title))) hint = 'German task is open today — 20 min here and tell Muse "German done". 🇩🇪';
     else if (a.category === 'Chess' && open.some((t) => /chess/i.test(t.title))) hint = 'One finished game = Chess task done. ♟️';
+    else if (a.verdict === 'learning') hint = '📚 This counts as learning. Keep going — it is logged in your daily track.';
+    else if (a.verdict === 'waste' && open.length) hint = '👀 Honesty check: this looks like time-wasting and ' + open.length + ' task(s) are open (' + open[0].title + ' first?). 20 min of this and I will nudge you.';
     else if (a.category === 'YouTube' && open.length) hint = 'Careful, Ali — ' + open.length + ' task(s) still open today: ' + open[0].title + ' first? 👀';
     else if (PRODUCTIVE.includes(a.category)) hint = 'Productive lane — this time auto-logs as focus. 🎯';
     body = '<div class="now-main"><span class="now-dot"></span><strong>' + esc(a.app) + '</strong><span class="now-cat">' + esc(a.category) + '</span>' +
-      '<span class="now-mins">' + mins + ' min</span></div>' +
+      '<span class="now-cat" style="background:' + (a.verdict === 'learning' ? '#d8f5e3;color:#0e7a5f' : a.verdict === 'waste' ? '#ffe0d2;color:#c24e1f' : '#efeaff;color:#5b3df0') + '">' + esc(a.verdict || 'neutral') + '</span>' +
+      '<span class="now-mins">' + mins + ' min' + (a.openTabs ? ' · ' + a.openTabs + ' tabs' : '') + '</span></div>' +
       (a.title ? '<p class="now-title">' + esc(String(a.title).slice(0, 90)) + '</p>' : '') +
       (hint ? '<p class="now-sub">' + esc(hint) + '</p>' : '');
   }
@@ -865,7 +902,8 @@ function coachSummary() {
     momentum: momentumScore(), totalPoints: totalPoints(),
     focusMinutesToday: focusMinutesOn(todayKey(), 'focus'),
     pointsBalance: pointsBalance(), equipped: state.shop ? state.shop.equipped : null, githubLastPush: state.githubLastPush || null,
-    now: nowActivity ? { app: nowActivity.app, title: nowActivity.title, category: nowActivity.category, minutes: Math.round((Date.now() - nowActivity.since) / 60000), idleSeconds: nowActivity.idleSeconds || 0 } : null,
+    now: nowActivity ? { app: nowActivity.app, title: nowActivity.title, site: nowActivity.site || '', url: nowActivity.url || '', category: nowActivity.category, verdict: nowActivity.verdict || 'neutral', openTabs: nowActivity.openTabs, minutes: Math.round((Date.now() - nowActivity.since) / 60000), idleSeconds: nowActivity.idleSeconds || 0 } : null,
+    browsingToday: browsingToday(),
     activityToday: activityToday(),
     mostSkippedLast14d: mostSkipped ? { title: mostSkipped[0], skips: mostSkipped[1] } : null,
     tasks: state.tasks.map((t) => ({ id: t.id, title: t.title, level: t.level, category: t.category, status: (logFor(t) || {}).status || 'open' }))
