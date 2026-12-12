@@ -14,6 +14,7 @@ if (process.platform === 'linux') app.commandLine.appendSwitch('no-sandbox');
 let win = null;
 let widgetWin = null;
 let bigWidgetWin = null;
+let appQuitting = false;
 let currentActivity = null;
 let tray = null;
 let reminderTimer = null;
@@ -70,7 +71,7 @@ function createTray() {
     const menu = Menu.buildFromTemplate([
       { label: 'Open Progress Tracker', click: () => { if (win) { win.show(); win.focus(); } } },
       { label: 'Mini focus widget', click: () => openWidget() },
-      { label: 'Big desktop widget', click: () => openBigWidget() },
+      { label: 'Show / hide desktop widget', click: () => { if (bigWidgetWin && !bigWidgetWin.isDestroyed() && bigWidgetWin.isVisible()) { bigWidgetWin.hide(); saveWidgetState({ hidden: true }); } else { saveWidgetState({ hidden: false }); openBigWidget(); if (bigWidgetWin) bigWidgetWin.show(); } } },
       { type: 'separator' },
       { label: 'Quit', click: () => { app.isQuitting = true; app.quit(); } }
     ]);
@@ -205,11 +206,24 @@ function openBigWidget() {
   };
   bigWidgetWin.on('moved', remember);
   bigWidgetWin.on('resized', remember);
+  bigWidgetWin.on('close', (e) => { if (!appQuitting) e.preventDefault(); });
   bigWidgetWin.on('closed', () => { bigWidgetWin = null; });
   return true;
 }
 ipcMain.handle('big-widget:open', () => openBigWidget());
 ipcMain.handle('big-widget:hide', () => { if (bigWidgetWin && !bigWidgetWin.isDestroyed()) bigWidgetWin.hide(); return true; });
+ipcMain.handle('big-widget:toggle', () => {
+  if (bigWidgetWin && !bigWidgetWin.isDestroyed() && bigWidgetWin.isVisible()) {
+    bigWidgetWin.hide();
+    saveWidgetState({ hidden: true });
+    return { visible: false };
+  }
+  saveWidgetState({ hidden: false });
+  openBigWidget();
+  if (bigWidgetWin && !bigWidgetWin.isDestroyed()) bigWidgetWin.show();
+  return { visible: true };
+});
+ipcMain.handle('big-widget:visible', () => !!(bigWidgetWin && !bigWidgetWin.isDestroyed() && bigWidgetWin.isVisible()));
 ipcMain.handle('big-widget:summary', () => askRenderer('summary', {}));
 ipcMain.handle('big-widget:complete', (_e, title) => askRenderer('complete', { task: title, via: 'big-widget' }));
 ipcMain.handle('big-widget:size', (_e, size) => {
@@ -547,7 +561,7 @@ app.whenReady().then(() => {
   startLinkServer();
   pollActivity();
   setInterval(pollActivity, 15000);
-  if ((loadWidgetState().prefs || {}).autoOpen !== false) openBigWidget();
+  if ((loadWidgetState().prefs || {}).autoOpen !== false && !loadWidgetState().hidden) openBigWidget();
   reminderTimer = setInterval(maybeRemind, 30 * 60 * 1000);
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -555,7 +569,7 @@ app.whenReady().then(() => {
   });
 });
 
-app.on('before-quit', () => { app.isQuitting = true; });
+app.on('before-quit', () => { appQuitting = true; });
 app.on('window-all-closed', () => {
   // Keep running in tray for reminders on Linux; quit only via tray/menu.
   if (process.platform === 'darwin') app.quit();

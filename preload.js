@@ -16,6 +16,8 @@ contextBridge.exposeInMainWorld('desktop', {
   widgetSize: (size) => ipcRenderer.invoke('big-widget:size', size),
   widgetPrefs: (prefs) => ipcRenderer.invoke('big-widget:prefs', prefs),
   widgetHide: () => ipcRenderer.invoke('big-widget:hide'),
+  toggleBigWidget: () => ipcRenderer.invoke('big-widget:toggle'),
+  bigWidgetVisible: () => ipcRenderer.invoke('big-widget:visible'),
   widgetWallpaper: () => ipcRenderer.invoke('big-widget:wallpaper'),
   widgetPosition: (corner) => ipcRenderer.invoke('big-widget:position', corner),
   widgetFit: (height) => ipcRenderer.invoke('big-widget:fit', height),

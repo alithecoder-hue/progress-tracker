@@ -87,7 +87,6 @@
     </div>
     <button class="icon-btn" id="btnLock" title="Lock widget in place"></button>
     <button class="icon-btn" id="btnSettings" title="Widget settings"></button>
-    <button class="icon-btn" id="btnClose" title="Hide widget"></button>
   </div>
 
   <div class="stats" id="secStats">
@@ -186,11 +185,9 @@
     lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
     unlock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.7-1.5"/></svg>',
     sliders: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg>',
-    x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
     check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'
   };
   $('#btnSettings').innerHTML = ICONS.sliders;
-  $('#btnClose').innerHTML = ICONS.x;
 
   const ACCENTS = ['#e95420', '#c2502a', '#2a7ab0', '#3f8a5c', '#7a5aa0', '#b03a5b', '#8a8a8a'];
   let prefs = { size: 'm', shape: 'rounded', theme: 'native', bg: 'native', accent: '#e95420',
@@ -339,7 +336,6 @@
   });
   $('#btnLock').addEventListener('click', () => { prefs.lock = !prefs.lock; applyPrefs(); savePrefs(); render(); });
   $('#btnSettings').addEventListener('click', () => { $('#settingsBox').classList.toggle('open'); fitHeight(); });
-  $('#btnClose').addEventListener('click', () => { if (window.desktop && window.desktop.widgetHide) window.desktop.widgetHide(); });
   const segWire = (id, fn) => document.querySelectorAll('#' + id + ' button')
     .forEach((b) => b.addEventListener('click', () => fn(b)));
   segWire('sizeSeg', (b) => { prefs.size = b.dataset.size; applyPrefs(); savePrefs();

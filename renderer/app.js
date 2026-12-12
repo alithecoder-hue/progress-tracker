@@ -327,7 +327,7 @@ function renderDashboard() {
         '<button class="reset" data-action="timer-reset">Reset</button></div>' +
         '<p class="timer-note">Finished sessions auto-log focus + break minutes to Tracker Detail.</p>' +
         '<div style="display:flex;gap:8px;margin-top:8px"><button class="btn-soft" style="flex:1" data-action="open-widget">Mini widget</button>' +
-        '<button class="btn-soft" style="flex:1" data-action="open-big-widget">Big widget</button></div></div>' +
+        '<button class="btn-soft" style="flex:1" data-action="open-big-widget">Show / hide widget</button></div></div>' +
       '</div>' +
     '</section>' +
     '<p class="footer-note">Saved on this laptop · works offline · reminders every 30 min (09:00–21:30) while the app runs</p>';
@@ -694,7 +694,7 @@ document.addEventListener('click', (e) => {
     saveState(); render(); toast('↩ Undone — task is open again.');
   }
   else if (action === 'buy-item') buyItem(el.dataset.id);
-  else if (action === 'open-big-widget') { if (window.desktop && window.desktop.openBigWidget) window.desktop.openBigWidget(); else toast('Big widget works in the desktop app.'); }
+  else if (action === 'open-big-widget') { if (window.desktop && window.desktop.toggleBigWidget) window.desktop.toggleBigWidget().then((r) => toast(r && r.visible ? 'Desktop widget shown.' : 'Desktop widget hidden. Bring it back from here or the tray icon.')); else toast('The desktop widget works in the desktop app.'); }
   else if (action === 'open-widget') { if (window.desktop && window.desktop.openWidget) window.desktop.openWidget(); else toast('Mini widget works in the desktop app.'); }
   else if (action === 'github-check') { toast('Checking GitHub…'); checkGithubPush().then((r) => { if (r.ok && !r.pushedThisWeek) toast('No push this week yet, Ali. The weekly task is waiting.'); else if (!r.ok) toast('GitHub check failed: ' + r.error); }); }
   else if (action === 'close-modal') closeModal();
