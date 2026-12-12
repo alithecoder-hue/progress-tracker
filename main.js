@@ -18,6 +18,7 @@ let win = null;
 let widgetWin = null;
 let bigWidgetWin = null;
 let avatarWin = null;
+let homeWin = null;
 let appQuitting = false;
 const WIDGET_ONLY = process.argv.includes('--widget-only');
 if (WIDGET_ONLY) { try { app.setName('Markbook Widget'); } catch (e) {} }
@@ -417,6 +418,36 @@ async function petArrangeIcons() {
   return { ok: true, reply: 'Arranged ' + placed + ' icons on the shelves.' };
 }
 ipcMain.handle('app:arrange-icons', () => petArrangeIcons());
+function openHome() {
+  if (homeWin && !homeWin.isDestroyed()) { homeWin.show(); return true; }
+  const { screen } = require('electron');
+  const area = screen.getPrimaryDisplay().bounds;
+  homeWin = new BrowserWindow({
+    x: area.x, y: area.y, width: area.width, height: area.height,
+    frame: false, resizable: false, movable: false, focusable: false,
+    skipTaskbar: true, hasShadow: false, title: 'Markbook Home',
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false }
+  });
+  homeWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false });
+  homeWin.loadFile(path.join(__dirname, 'renderer', 'home.html'));
+  homeWin.on('close', (e) => { if (!appQuitting) e.preventDefault(); });
+  return true;
+}
+ipcMain.handle('home:icons', () => {
+  try {
+    return fs.readdirSync(desktopDir()).filter((f) => !f.startsWith('.')).map((f) => {
+      const full = path.join(desktopDir(), f);
+      let kind = 'txt';
+      try { if (fs.statSync(full).isDirectory()) kind = 'folder'; } catch (e) {}
+      if (kind !== 'folder') kind = (f.split('.').pop() || 'txt').toLowerCase();
+      return { name: f, path: full, kind };
+    });
+  } catch (e) { return []; }
+});
+ipcMain.handle('home:open-icon', (_e, filePath) => {
+  try { shell.openPath(String(filePath)); } catch (e) {}
+  return { ok: true };
+});
 function lowerWidget() {
   if (!bigWidgetWin || bigWidgetWin.isDestroyed()) return;
   // Ask the window manager to keep the widget in the BELOW layer:
@@ -1506,7 +1537,8 @@ app.whenReady().then(() => {
   } catch (e) {}
   if (WIDGET_ONLY) {
     try { fs.writeFileSync(path.join(app.getPath('userData'), 'widget.pid'), String(process.pid)); } catch (e) {}
-    openAvatar(); // widget retired at Ali's request: pet is the interface now
+    openHome();
+    openAvatar(); // widget retired: animated home + pet are the interface
     setInterval(lowerWidget, 4000);
     setInterval(petRoutines, 60000); petRoutines();
     setInterval(() => { const r = petRoomByContext(); if (r !== petRoom) petGoTo(r, true); }, 5 * 60 * 1000);

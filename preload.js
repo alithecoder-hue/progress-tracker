@@ -36,6 +36,8 @@ contextBridge.exposeInMainWorld('desktop', {
   onPetTrick: (cb) => ipcRenderer.on('pet:trick', (_e, v) => cb(v)),
   onPetCarry: (cb) => ipcRenderer.on('pet:carry', (_e, v) => cb(v)),
   onPetActivity: (cb) => ipcRenderer.on('pet:activity', (_e, v) => cb(v)),
+  homeIcons: () => ipcRenderer.invoke('home:icons'),
+  openHomeIcon: (p) => ipcRenderer.invoke('home:open-icon', p),
   bigWidgetVisible: () => ipcRenderer.invoke('big-widget:visible'),
   widgetWallpaper: () => ipcRenderer.invoke('big-widget:wallpaper'),
   widgetPosition: (corner) => ipcRenderer.invoke('big-widget:position', corner),

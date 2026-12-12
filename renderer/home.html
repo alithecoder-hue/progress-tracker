@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Markbook Home</title>
+<style>
+  * { box-sizing: border-box; margin: 0; user-select: none; font-family: "Ubuntu", system-ui, sans-serif; }
+  html, body { height: 100%; overflow: hidden; background: #14100d; }
+  #scene { position: fixed; inset: 0; background:
+    radial-gradient(900px 500px at 78% 18%, rgba(255,176,92,.20), transparent 60%),
+    radial-gradient(700px 500px at 18% 78%, rgba(255,140,60,.16), transparent 60%),
+    linear-gradient(180deg, #241a13 0%, #1a130e 55%, #120d09 100%); }
+  .floor { position: absolute; left: 0; right: 0; bottom: 0; height: 17%;
+    background: repeating-linear-gradient(90deg, #4a3220 0 90px, #3d2a1a 90px 92px),
+      linear-gradient(180deg, #5a3d24, #332216);
+    transform: perspective(600px) rotateX(38deg); transform-origin: bottom; }
+  .wall { position: absolute; inset: 0 0 15% 0;
+    background: repeating-linear-gradient(90deg, rgba(255,255,255,.025) 0 2px, transparent 2px 120px); }
+  .room-label { position: absolute; color: rgba(255,214,170,.55); font-size: 12px; letter-spacing: .18em; text-transform: uppercase; }
+  /* window with moon + twinkling stars */
+  .window { position: absolute; width: 17%; height: 34%; border: 10px solid #3a2818; border-radius: 8px;
+    background: linear-gradient(180deg, #0b1626, #16283f); overflow: hidden; box-shadow: inset 0 0 40px rgba(0,0,0,.6); }
+  .window::before, .window::after { content: ""; position: absolute; background: #3a2818; }
+  .window::before { left: 50%; top: 0; bottom: 0; width: 8px; }
+  .window::after { top: 50%; left: 0; right: 0; height: 8px; }
+  .moon { position: absolute; width: 44px; height: 44px; border-radius: 50%; background: #f6ead2;
+    box-shadow: 0 0 34px 10px rgba(246,234,210,.45); animation: moonDrift 26s ease-in-out infinite alternate; }
+  @keyframes moonDrift { from { transform: translate(0,0); } to { transform: translate(26px,10px); } }
+  .star { position: absolute; width: 3px; height: 3px; border-radius: 50%; background: #fff; animation: twinkle 2.4s ease-in-out infinite; }
+  @keyframes twinkle { 0%,100% { opacity: .25; } 50% { opacity: 1; } }
+  /* shelves with icons */
+  .shelf { position: absolute; width: 30%; }
+  .shelf-board { height: 10px; background: linear-gradient(180deg, #7a5230, #54371e); border-radius: 3px;
+    box-shadow: 0 10px 18px rgba(0,0,0,.45); margin-top: 6px; }
+  .shelf-items { display: flex; gap: 14px; align-items: flex-end; padding: 0 10px; min-height: 58px; flex-wrap: wrap; }
+  .icon-item { width: 54px; text-align: center; cursor: pointer; color: #f3e2c2; font-size: 10px; line-height: 1.25;
+    transition: transform .18s; }
+  .icon-item:hover { transform: translateY(-5px) scale(1.06); }
+  .icon-item .glyph { font-size: 30px; display: block; filter: drop-shadow(0 5px 6px rgba(0,0,0,.5)); }
+  .icon-item span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* lamp glow flicker */
+  .lamp { position: absolute; width: 130px; height: 130px; border-radius: 50%; pointer-events: none;
+    background: radial-gradient(circle, rgba(255,190,110,.5), transparent 65%); animation: flicker 3.4s ease-in-out infinite; }
+  @keyframes flicker { 0%,100% { opacity: .85; } 45% { opacity: 1; } 60% { opacity: .72; } 75% { opacity: .95; } }
+  /* fireplace */
+  .fireplace { position: absolute; width: 13%; height: 21%; background: linear-gradient(180deg, #3d2a1c, #2a1c11);
+    border-radius: 10px 10px 0 0; border: 6px solid #54371e; overflow: hidden; }
+  .flame { position: absolute; bottom: 8%; left: 50%; width: 34%; height: 58%; border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%;
+    background: radial-gradient(circle at 50% 78%, #fff3b0, #ffb347 45%, #e95420 78%, transparent);
+    transform: translateX(-50%); transform-origin: bottom; animation: flameDance .5s ease-in-out infinite alternate; }
+  @keyframes flameDance { from { transform: translateX(-52%) scaleY(.92) rotate(-2deg); } to { transform: translateX(-48%) scaleY(1.08) rotate(2deg); } }
+  .sofa { position: absolute; width: 24%; height: 13%; background: linear-gradient(180deg, #8a5a36, #6b4226);
+    border-radius: 26px 26px 14px 14px; box-shadow: 0 18px 26px rgba(0,0,0,.5), inset 0 10px 0 rgba(255,255,255,.08); }
+  .rug { position: absolute; width: 30%; height: 9%; border-radius: 50%;
+    background: radial-gradient(ellipse, #7a3b2a, #54271b 70%); opacity: .9; }
+  .desk { position: absolute; width: 21%; height: 3.2%; background: linear-gradient(180deg, #7a5230, #54371e); border-radius: 4px;
+    box-shadow: 0 26px 0 -8px #3d2a1a, 0 30px 22px rgba(0,0,0,.45); }
+  .clock { position: absolute; color: #ffd6aa; font-size: 15px; letter-spacing: .12em; opacity: .8; }
+</style>
+</head>
+<body>
+<div id="scene">
+  <div class="wall"></div>
+  <div class="window" style="left:6%;top:9%"><div class="moon" style="left:18%;top:16%"></div></div>
+  <div class="window" style="right:7%;top:9%"><div class="moon" style="right:16%;top:12%"></div></div>
+  <div class="room-label" style="left:6%;top:4%">Bedroom</div>
+  <div class="room-label" style="right:7%;top:4%">Study</div>
+  <div class="room-label" style="left:42%;top:4%">Living room</div>
+  <div class="shelf" style="left:4%;top:48%"><div class="shelf-items" id="shelfA"></div><div class="shelf-board"></div></div>
+  <div class="shelf" style="right:4%;top:48%"><div class="shelf-items" id="shelfB"></div><div class="shelf-board"></div></div>
+  <div class="desk" style="right:9%;top:43%"></div>
+  <div class="lamp" style="right:11%;top:30%"></div>
+  <div class="lamp" style="left:36%;top:56%"></div>
+  <div class="fireplace" style="left:44%;bottom:15%"><div class="flame"></div><div class="flame" style="width:20%;height:40%;animation-delay:.18s"></div></div>
+  <div class="sofa" style="left:24%;bottom:17%"></div>
+  <div class="rug" style="left:34%;bottom:6%"></div>
+  <div class="clock" id="clock" style="left:47%;top:8%"></div>
+  <div class="floor"></div>
+</div>
+<script>
+document.querySelectorAll('.window').forEach((w) => {
+  for (let i = 0; i < 22; i++) {
+    const st = document.createElement('div');
+    st.className = 'star';
+    st.style.left = Math.random() * 96 + '%';
+    st.style.top = Math.random() * 92 + '%';
+    st.style.animationDelay = (Math.random() * 2.4) + 's';
+    w.appendChild(st);
+  }
+});
+function tickClock() {
+  document.getElementById('clock').textContent =
+    new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+}
+tickClock(); setInterval(tickClock, 20000);
+const GLYPHS = { folder: '📁', pdf: '📕', txt: '📄', docx: '📘', odt: '📘', py: '🐍', html: '🌐', desktop: '🚀', png: '🖼', jpg: '🖼' };
+async function loadIcons() {
+  if (!window.desktop || !window.desktop.homeIcons) return;
+  const icons = await window.desktop.homeIcons();
+  const shelves = [document.getElementById('shelfA'), document.getElementById('shelfB')];
+  shelves.forEach((sh) => { sh.innerHTML = ''; });
+  (icons || []).slice(0, 24).forEach((icon, i) => {
+    const el = document.createElement('div');
+    el.className = 'icon-item';
+    el.title = icon.name;
+    el.innerHTML = '<span class="glyph">' + (GLYPHS[icon.kind] || '📄') + '</span><span></span>';
+    el.querySelectorAll('span')[1].textContent = icon.name;
+    el.addEventListener('click', () => window.desktop.openHomeIcon(icon.path));
+    shelves[i % 2].appendChild(el);
+  });
+}
+loadIcons(); setInterval(loadIcons, 30000);
+</script>
+</body>
+</html>
