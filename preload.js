@@ -23,6 +23,8 @@ contextBridge.exposeInMainWorld('desktop', {
   quickAddSubmit: (payload) => ipcRenderer.invoke('app:quick-add-submit', payload),
   voiceCommand: (text) => ipcRenderer.invoke('app:voice-command', text),
   openVoice: () => ipcRenderer.invoke('app:open-voice'),
+  transcribeVoice: (wavBase64) => ipcRenderer.invoke('voice:transcribe', wavBase64),
+  onVoiceProgress: (cb) => ipcRenderer.on('voice:model-progress', (_e, pct) => cb(pct)),
   installGnomeExtension: () => ipcRenderer.invoke('app:install-gnome-extension'),
   bigWidgetVisible: () => ipcRenderer.invoke('big-widget:visible'),
   widgetWallpaper: () => ipcRenderer.invoke('big-widget:wallpaper'),

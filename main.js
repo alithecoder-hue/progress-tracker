@@ -250,14 +250,22 @@ async function handleVoiceCommand(rawText) {
       ? { ok: true, reply: 'Done. ' + (r.completed || m[1]) + ' ticked off. ' + ((r.summary && r.summary.openToday.length) ? r.summary.openToday.length + ' left today.' : 'Perfect day.') }
       : { ok: false, reply: 'I could not find a task matching ' + m[1] + '.' };
   }
+  if ((m = t.match(/^remind me to (.+)$/))) t = 'add task ' + m[1];
   if ((m = t.match(/^(?:add|create|new) (?:a )?(?:task )?(?:called )?(.+)$/))) {
     let title = m[1].trim();
     let level = 'daily';
     if (/\bweekly\b/.test(title)) { level = 'weekly'; title = title.replace(/\bweekly\b/, '').trim(); }
     if (/\bmonthly\b/.test(title)) { level = 'monthly'; title = title.replace(/\bmonthly\b/, '').trim(); }
     title = title.replace(/^(daily|task)\s+/, '');
-    const r = await askRenderer('add-task', { title, level, via: 'voice' });
-    return r && r.ok ? { ok: true, reply: 'Added ' + level + ' task: ' + title + '.' }
+    let due = null;
+    const dayMs = 86400000;
+    const fmt = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    if (/\btomorrow\b/.test(title)) { due = fmt(new Date(Date.now() + dayMs)); title = title.replace(/\btomorrow\b/, '').trim(); }
+    else if (/\btoday\b/.test(title)) { due = fmt(new Date()); title = title.replace(/\btoday\b/, '').trim(); }
+    const inDays = title.match(/in (\d+) days?/);
+    if (inDays) { due = fmt(new Date(Date.now() + Number(inDays[1]) * dayMs)); title = title.replace(inDays[0], '').trim(); }
+    const r = await askRenderer('add-task', { title, level, due, via: 'voice' });
+    return r && r.ok ? { ok: true, reply: 'Added ' + level + ' task: ' + title + (due ? ', due ' + due : '') + '.' }
       : { ok: false, reply: 'I could not add that task.' };
   }
   if ((m = t.match(/^skip (.+?)(?: because (.+))?$/))) {
@@ -310,7 +318,17 @@ async function handleVoiceCommand(rawText) {
       shell.openExternal('https://' + what);
       return { ok: true, reply: 'Opening ' + what + '.' };
     }
-    return { ok: false, reply: 'I do not know how to open ' + what + ' yet. Try Chrome, VS Code, YouTube, GitHub or Duolingo.' };
+    if (/(course|tutorial|lesson|lecture|video|song|music|podcast|playlist)/.test(what)) {
+      shell.openExternal('https://www.youtube.com/results?search_query=' + encodeURIComponent(what));
+      return { ok: true, reply: 'Opening YouTube results for ' + what + '. Tap the one you want.' };
+    }
+    if (what.includes('channel') || what.includes('studio')) {
+      shell.openExternal('https://studio.youtube.com');
+      return { ok: true, reply: 'Opening YouTube Studio.' };
+    }
+    // Anything else: search the web for it instead of giving up.
+    shell.openExternal('https://www.google.com/search?q=' + encodeURIComponent(what));
+    return { ok: true, reply: 'I do not have ' + what + ' saved, so I searched Google for it.' };
   }
   if ((m = t.match(/^search (?:google |the web )?(?:for )?(.+)$/))) {
     shell.openExternal('https://www.google.com/search?q=' + encodeURIComponent(m[1]));
@@ -320,14 +338,79 @@ async function handleVoiceCommand(rawText) {
     shell.openExternal('https://www.youtube.com/results?search_query=' + encodeURIComponent(m[1]));
     return { ok: true, reply: 'Opening YouTube results for ' + m[1] + '.' };
   }
+  if (/volume up|louder/.test(t)) { run('pactl', ['set-sink-volume', '@DEFAULT_SINK@', '+10%']); return { ok: true, reply: 'Volume up.' }; }
+  if (/volume down|quieter/.test(t)) { run('pactl', ['set-sink-volume', '@DEFAULT_SINK@', '-10%']); return { ok: true, reply: 'Volume down.' }; }
+  if (/^(mute|unmute)/.test(t)) { run('pactl', ['set-sink-mute', '@DEFAULT_SINK@', 'toggle']); return { ok: true, reply: 'Mute toggled.' }; }
+  if (t.includes('lock screen') || t === 'lock') { run('loginctl', ['lock-session']); return { ok: true, reply: 'Locking the screen.' }; }
+  if (t.includes('screenshot')) { run('gnome-screenshot', []); return { ok: true, reply: 'Screenshot saved to Pictures.' }; }
+  if ((m = t.match(/^close (.+)$/))) {
+    const KILL = { chrome: 'chrome', firefox: 'firefox', spotify: 'spotify', vlc: 'vlc', telegram: 'telegram', discord: 'discord' };
+    if (KILL[m[1].trim()]) { run('pkill', ['-f', KILL[m[1].trim()]]); return { ok: true, reply: 'Closing ' + m[1] + '.' }; }
+  }
   if (t.includes('momentum') || t.includes('streak') || t.includes('score')) {
     return { ok: true, reply: 'Momentum ' + summary.momentum + ' out of 100. Streak ' + summary.streak + ' days. Today ' + summary.daily.done + ' of ' + summary.daily.total + ' done.' };
+  }
+  if (t.includes('next deadline') || t.includes('when is') && t.includes('due')) {
+    return urgent.length
+      ? { ok: true, reply: 'Next deadline: ' + urgent[0].title + ', due ' + urgent[0].due + '.' }
+      : { ok: true, reply: 'No deadlines on the list.' };
   }
   if (/^(hi|hello|hey|salam|assalam)/.test(t)) {
     return { ok: true, reply: 'Salam Ali. ' + (open.length ? open.length + ' tasks open today. First: ' + open[0] + '.' : 'Today is complete. What next?') };
   }
   return { ok: false, reply: 'I heard: ' + text + '. Try: German done, add task call Ahmed, what is urgent, or journal colon your line.' };
 }
+// ---- direct voice: offline whisper transcription, no Chrome ----
+const VOICE_MODEL_URL = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin';
+function voiceModelPath() { return path.join(app.getPath('userData'), 'ggml-base.en.bin'); }
+let voiceModelDownloading = null;
+function ensureVoiceModel(onProgress) {
+  const dest = voiceModelPath();
+  try { if (fs.existsSync(dest) && fs.statSync(dest).size > 100 * 1024 * 1024) return Promise.resolve(dest); } catch (e) {}
+  if (voiceModelDownloading) return voiceModelDownloading;
+  voiceModelDownloading = new Promise((resolve, reject) => {
+    const https = require('https');
+    const tmp = dest + '.part';
+    const file = fs.createWriteStream(tmp);
+    const get = (url) => https.get(url, (res) => {
+      if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
+        res.resume(); return get(res.headers.location);
+      }
+      if (res.statusCode !== 200) { reject(new Error('model download HTTP ' + res.statusCode)); return; }
+      const total = Number(res.headers['content-length'] || 0);
+      let got = 0;
+      res.on('data', (c) => { got += c.length; if (onProgress && total) onProgress(Math.round((got / total) * 100)); });
+      res.pipe(file);
+      file.on('finish', () => file.close(() => {
+        try { fs.renameSync(tmp, dest); resolve(dest); } catch (e) { reject(e); }
+      }));
+    }).on('error', reject);
+    get(VOICE_MODEL_URL);
+  }).finally(() => { voiceModelDownloading = null; });
+  return voiceModelDownloading;
+}
+ipcMain.handle('voice:transcribe', async (event, wavBase64) => {
+  try {
+    const model = await ensureVoiceModel((pct) => {
+      try { event.sender.send('voice:model-progress', pct); } catch (e) {}
+    });
+    const wav = path.join(app.getPath('temp'), 'markbook-voice-' + Date.now() + '.wav');
+    fs.writeFileSync(wav, Buffer.from(String(wavBase64 || ''), 'base64'));
+    const bin = path.join(__dirname, 'voice', 'whisper-cli');
+    const text = await new Promise((resolve) => {
+      const { execFile } = require('child_process');
+      execFile(bin, ['-m', model, '-f', wav, '-nt', '-np', '-l', 'en'],
+        { timeout: 60000 }, (err, stdout) => resolve(String(stdout || '').trim()));
+    });
+    try { fs.unlinkSync(wav); } catch (e) {}
+    const clean = text.replace(/\[[^\]]*\]/g, '').replace(/\s+/g, ' ').trim();
+    if (!clean) return { ok: false, text: '', reply: 'I did not catch that. Try again, a bit closer to the mic.' };
+    const result = await handleVoiceCommand(clean);
+    return { ok: result.ok, text: clean, reply: result.reply };
+  } catch (e) {
+    return { ok: false, text: '', reply: 'Voice setup failed: ' + e.message };
+  }
+});
 ipcMain.handle('app:open-voice', () => { shell.openExternal(WIDGET_ONLY ? 'http://127.0.0.1:17322/voice' : 'http://127.0.0.1:17321/voice'); return { ok: true }; });
 ipcMain.handle('app:install-gnome-extension', async () => {
   try {
@@ -959,6 +1042,10 @@ if (!gotLock) {
   });
 }
 app.whenReady().then(() => {
+  try {
+    const { session } = require('electron');
+    session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => cb(permission === 'media'));
+  } catch (e) {}
   if (WIDGET_ONLY) {
     try { fs.writeFileSync(path.join(app.getPath('userData'), 'widget.pid'), String(process.pid)); } catch (e) {}
     openBigWidget();

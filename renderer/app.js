@@ -1,3 +1,44 @@
+async function recordAndTranscribe(statusFn) {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  const recorder = new MediaRecorder(stream);
+  const chunks = [];
+  recorder.ondataavailable = (e) => chunks.push(e.data);
+  const stopped = new Promise((r) => { recorder.onstop = r; });
+  recorder.start();
+  statusFn('Listening… speak, then tap mic again (or wait)');
+  // stop on second click via window flag, or after 7 seconds
+  window.__voiceStop = () => { if (recorder.state !== 'inactive') recorder.stop(); };
+  setTimeout(() => { if (recorder.state !== 'inactive') recorder.stop(); }, 7000);
+  await stopped;
+  stream.getTracks().forEach((t) => t.stop());
+  statusFn('Thinking…');
+  const blob = new Blob(chunks, { type: recorder.mimeType });
+  const arrayBuffer = await blob.arrayBuffer();
+  const ctx = new AudioContext({ sampleRate: 16000 });
+  const audio = await ctx.decodeAudioData(arrayBuffer);
+  const samples = audio.getChannelData(0);
+  // encode 16-bit PCM WAV mono 16kHz
+  const buffer = new ArrayBuffer(44 + samples.length * 2);
+  const view = new DataView(buffer);
+  const writeStr = (off, str) => { for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i)); };
+  writeStr(0, 'RIFF'); view.setUint32(4, 36 + samples.length * 2, true); writeStr(8, 'WAVE');
+  writeStr(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true); view.setUint32(24, 16000, true); view.setUint32(28, 32000, true);
+  view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+  writeStr(36, 'data'); view.setUint32(40, samples.length * 2, true);
+  for (let i = 0; i < samples.length; i++) {
+    const v = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(44 + i * 2, v * 0x7fff, true);
+  }
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+  return window.desktop.transcribeVoice(btoa(binary));
+}
+function speakReply(text) {
+  try { const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) {}
+}
+
 'use strict';
 /* Markbook — Ali. Local-first, offline. Electron userData JSON + localStorage fallback. */
 
@@ -834,10 +875,21 @@ document.addEventListener('click', (e) => {
     }
   }
   else if (action === 'voice') {
-    if (window.desktop && window.desktop.openVoice) {
-      window.desktop.openVoice();
-      toast('Voice page opened in Chrome. Tap Start listening and talk.');
-    } else toast('Open http://127.0.0.1:17321/voice in Chrome to talk to Markbook.');
+    if (window.__voiceBusy) { if (window.__voiceStop) window.__voiceStop(); }
+    else {
+      window.__voiceBusy = true;
+      (async () => {
+        try {
+          if (window.desktop && window.desktop.onVoiceProgress) {
+            window.desktop.onVoiceProgress((pct) => toast('Downloading voice brain… ' + pct + '% (one time)'));
+          }
+          const r = await recordAndTranscribe((msg) => toast(msg));
+          if (r) { toast((r.text ? '"' + r.text + '" — ' : '') + r.reply); speakReply(r.reply); }
+          render();
+        } catch (e) { toast('Microphone blocked. Allow mic access and try again.'); }
+        window.__voiceBusy = false;
+      })();
+    }
   }
   else if (action === 'gnome-layer') {
     if (window.desktop && window.desktop.installGnomeExtension) {
