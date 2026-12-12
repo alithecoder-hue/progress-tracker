@@ -279,6 +279,20 @@ async function handleVoiceCommand(rawText) {
   }
   if (t.includes('show widget') || t.includes('open widget')) { saveWidgetState({ hidden: false }); ensureWidgetProcess(); return { ok: true, reply: 'Widget is on your desktop.' }; }
   if (t.includes('hide widget')) { saveWidgetState({ hidden: true }); widgetControl('hide'); return { ok: true, reply: 'Widget hidden. Ask me to show it, or use the app.' }; }
+  // "open terminal and run git pull" / "run command ls" / "in terminal run npm start"
+  const runMatch = t.match(/^(?:open terminal and |in (?:the )?terminal )?(?:run|execute)(?: command)? (.+)$/);
+  if (runMatch) {
+    const cmd = runMatch[1].trim();
+    if (/(rm\s+-rf\s+\/|mkfs|dd\s+if=|shutdown|reboot|:\(\)\s*\{)/.test(cmd)) {
+      return { ok: false, reply: 'That command is destructive. I will not run it by voice.' };
+    }
+    const { spawn } = require('child_process');
+    const child = spawn('gnome-terminal', ['--', 'bash', '-lc', cmd + '; echo; echo "[done - press Enter to close]"; read'],
+      { detached: true, stdio: 'ignore' });
+    child.on('error', () => {});
+    child.unref();
+    return { ok: true, reply: 'Running in terminal: ' + cmd };
+  }
   const APPS = {
     chrome: ['google-chrome', 'chromium', 'chromium-browser'], browser: ['google-chrome', 'chromium'],
     firefox: ['firefox'], 'vs code': ['code'], vscode: ['code'], code: ['code'],
