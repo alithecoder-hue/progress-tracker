@@ -1477,6 +1477,7 @@ function coachSummary() {
       link: t.link || null, auto: !!t.auto, status: (logFor(t) || {}).status || 'open',
       watchedMinutes: t.link ? state.activity.filter((a) => a.title && t.title.toLowerCase().includes(String(a.title).toLowerCase().slice(0, 24))).reduce((n, a) => n + a.minutes, 0) : 0 })),
     journalToday: (state.journal || {})[todayKey()] || '',
+    phoneActivity: (state.phoneActivity || []).slice(-7),
     freezes: freezeInfo(),
     weeklyReport: weeklyReport(),
     urgent: state.tasks
@@ -1487,6 +1488,31 @@ function coachSummary() {
   };
 }
 function applyLinkAction(action, p) {
+  if (action === 'phone-activity') {
+    normalizeState();
+    state.phoneActivity = state.phoneActivity || [];
+    const entry = {
+      date: String(p.date || todayKey()).slice(0, 10),
+      at: new Date().toISOString(),
+      device: String(p.device || 'Android phone').slice(0, 60),
+      screenMinutes: Math.max(0, parseInt(p.screenMinutes, 10) || 0),
+      unlocks: Math.max(0, parseInt(p.unlocks, 10) || 0),
+      learningMinutes: Math.max(0, parseInt(p.learningMinutes, 10) || 0),
+      wasteMinutes: Math.max(0, parseInt(p.wasteMinutes, 10) || 0),
+      topApps: (Array.isArray(p.topApps) ? p.topApps : []).slice(0, 12).map((a) => ({
+        name: String(a.name || a.package || '').slice(0, 60),
+        package: String(a.package || '').slice(0, 80),
+        minutes: Math.max(0, parseInt(a.minutes, 10) || 0),
+        verdict: ['learning','productive','neutral','waste'].includes(a.verdict) ? a.verdict : 'neutral'
+      })),
+      currentApp: String(p.currentApp || '').slice(0, 80)
+    };
+    state.phoneActivity = state.phoneActivity.filter((x) => x.date !== entry.date);
+    state.phoneActivity.push(entry);
+    state.phoneActivity = state.phoneActivity.slice(-60);
+    saveState(); render();
+    return { ok: true, phoneActivity: entry };
+  }
   if (action === 'summary') return coachSummary();
   if (action === 'journal-set') {
     normalizeState();

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Markbook</string>
+    <string name="accessibility_desc">Markbook sees which app is in front (app name only, never screen content) so it can track your screen time and sync it to your own laptop over Tailscale.</string>
+</resources>

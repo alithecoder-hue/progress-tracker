@@ -2,3 +2,7 @@ node_modules/
 dist/
 *.AppImage
 .DS_Store
+android/local.properties
+android/app/build/
+android/.gradle/
+android/build/

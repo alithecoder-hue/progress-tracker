@@ -1485,11 +1485,11 @@ function linkHandler(req, res) {
   }
   const actionRoutes = {
     '/api/complete': 'complete', '/api/skip': 'skip', '/api/undo': 'undo',
-    '/api/tasks': 'add-task', '/api/fix-yearly': 'fix-yearly', '/api/delete-tasks': 'delete-tasks', '/api/journal': 'journal-set', '/api/subtasks': 'set-subtasks', '/api/complete-subtask': 'complete-subtask', '/api/focus': 'focus', '/api/github-check': 'github-check'
+    '/api/tasks': 'add-task', '/api/fix-yearly': 'fix-yearly', '/api/delete-tasks': 'delete-tasks', '/api/journal': 'journal-set', '/api/subtasks': 'set-subtasks', '/api/complete-subtask': 'complete-subtask', '/api/focus': 'focus', '/api/github-check': 'github-check', '/api/phone-activity': 'phone-activity'
   };
   if (req.method === 'POST' && actionRoutes[url]) {
     let raw = '';
-    req.on('data', (chunk) => { raw += chunk; if (raw.length > 8192) req.destroy(); });
+    req.on('data', (chunk) => { raw += chunk; if (raw.length > 65536) req.destroy(); });
     req.on('end', () => {
       let payload = {};
       try { payload = raw ? JSON.parse(raw) : {}; } catch (e) { return send(400, { ok: false, error: 'invalid JSON' }); }
