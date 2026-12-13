@@ -54,9 +54,11 @@ class MainActivity : Activity() {
         tts = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 ttsReady = true
-                tts?.language = Locale.US
                 pendingSpeak?.let { (text, lang) -> speakNow(text, lang) }
                 pendingSpeak = null
+            } else {
+                runOnUiThread { Toast.makeText(this,
+                    "Speech is unavailable on this phone", Toast.LENGTH_LONG).show() }
             }
         }
 
@@ -219,17 +221,82 @@ class MainActivity : Activity() {
 
     private fun speakNow(text: String, lang: String) {
         try {
-            tts?.language = if (lang.startsWith("de")) Locale.GERMAN else Locale.US
-            tts?.setSpeechRate(if (lang.startsWith("de")) 0.82f else 1.0f)
-            tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "markbook")
-        } catch (e: Exception) { }
+            val engine = tts ?: return
+            val locale = if (lang.startsWith("de")) Locale.GERMANY else Locale.US
+            var result = engine.setLanguage(locale)
+            if (result == TextToSpeech.LANG_MISSING_DATA ||
+                result == TextToSpeech.LANG_NOT_SUPPORTED) {
+                // German voice pack missing: fall back so Ali still hears it,
+                // and tell him honestly how to get the German voice.
+                result = engine.setLanguage(Locale.US)
+                runOnUiThread { Toast.makeText(this,
+                    "German voice not installed — speaking with English voice. " +
+                    "Install German in Settings > Text-to-speech.",
+                    Toast.LENGTH_LONG).show() }
+            }
+            engine.setSpeechRate(if (lang.startsWith("de")) 0.82f else 1.0f)
+            engine.setPitch(1.0f)
+            val params = android.os.Bundle().apply {
+                putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f)
+                putInt(TextToSpeech.Engine.KEY_PARAM_STREAM,
+                    android.media.AudioManager.STREAM_MUSIC)
+            }
+            val spoken = engine.speak(text, TextToSpeech.QUEUE_FLUSH, params,
+                "markbook-" + System.currentTimeMillis())
+            if (spoken == TextToSpeech.ERROR) {
+                runOnUiThread { Toast.makeText(this,
+                    "Could not speak aloud — check media volume",
+                    Toast.LENGTH_LONG).show() }
+            }
+        } catch (e: Exception) {
+            runOnUiThread { Toast.makeText(this,
+                "Could not speak aloud — check media volume",
+                Toast.LENGTH_LONG).show() }
+        }
     }
 
     private fun openExternal(url: String) {
+        // Known hosts open in their app first, then browser.
+        val pkg = when {
+            url.contains("duolingo.com") -> "com.duolingo"
+            url.contains("linkedin.com") -> "com.linkedin.android"
+            url.contains("coursera.org") -> "org.coursera.android"
+            url.contains("github.com") -> "com.github.android"
+            url.contains("youtube.com") -> "com.google.android.youtube"
+            url.contains("instagram.com") -> "com.instagram.android"
+            url.contains("facebook.com") -> "com.facebook.katana"
+            url.contains("tiktok.com") -> "com.zhiliaoapp.musically"
+            url.contains("chess.com") -> "com.chess"
+            else -> null
+        }
+        if (pkg != null && openApp(pkg, url)) return
         try {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         } catch (e: Exception) {
             Toast.makeText(this, "No app found to open that link", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** Launch installed app by package; fallback deep link, Play Store, web. */
+    private fun openApp(pkg: String, fallbackUrl: String): Boolean {
+        val launch = packageManager.getLaunchIntentForPackage(pkg)
+        if (launch != null) {
+            return try {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(launch); true
+            } catch (e: Exception) { false }
+        }
+        // Not installed: web version first (works immediately), no dead end.
+        return try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUrl))); true
+        } catch (e: Exception) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW,
+                    Uri.parse("market://details?id=" + pkg))); true
+            } catch (e2: Exception) {
+                Toast.makeText(this, "App not installed and link could not open",
+                    Toast.LENGTH_LONG).show(); false
+            }
         }
     }
 
@@ -369,13 +436,23 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
+        fun openApp(pkg: String, fallbackUrl: String) {
+            runOnUiThread { this@MainActivity.openApp(pkg, fallbackUrl) }
+        }
+
+        @JavascriptInterface
         fun notify(title: String, body: String) {
             Admin.notify(this@MainActivity, title, body)
         }
 
         @JavascriptInterface
         fun speak(text: String, lang: String) {
-            if (!ttsReady) { pendingSpeak = Pair(text, lang); return }
+            if (!ttsReady) {
+                pendingSpeak = Pair(text, lang)
+                runOnUiThread { Toast.makeText(this@MainActivity,
+                    "Preparing voice…", Toast.LENGTH_SHORT).show() }
+                return
+            }
             runOnUiThread { speakNow(text, lang) }
         }
 

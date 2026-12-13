@@ -203,15 +203,37 @@ html,body{height:100%;margin:0!important;padding:0!important;overflow:hidden}
    --mb-safe-* injected from real WindowInsets; env() fallback for safety. */
 :root{--mb-safe-top:0px;--mb-safe-bottom:0px}
 .notch,.status{display:none!important}
+/* Header geometry (Ali screenshot): native container already pads exactly
+   status-bar height. Artifact header inside it: 10px top, 12px bottom,
+   16px left, 12px right, 38px logo/actions, vertically centred.
+   Total from screen top = statusBarHeight + 10px; no extra gap, no clip. */
+.apphead{padding:10px 12px 12px 16px!important;gap:9px;align-items:center;min-height:60px;flex:none}
+.apphead img{width:38px;height:38px;flex:none}
+.apphead .ttl{flex:1 1 auto;min-width:0;overflow:hidden}
+.apphead b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.apphead span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.headacts{flex:none;gap:0}
+.iconbtn{width:40px;height:40px;flex:none}
+.avatar{width:38px;height:38px;flex:none;margin-left:2px}
+.viewport{padding:2px 16px 18px;min-height:0}
+.sheet{max-height:86%;overflow-y:auto;padding-bottom:calc(16px + var(--mb-safe-bottom))}
+.toast{white-space:normal;text-align:center;line-height:1.35}
+.row .tasktext{flex:1;min-width:0}
+.rt,.rs{overflow-wrap:anywhere}
+.kpi strong{font-size:clamp(24px,7vw,31px);white-space:nowrap}
+.limit{gap:10px}.limit span{text-align:right;overflow-wrap:anywhere}
+.chip{min-height:44px}.cta{min-height:48px}.sheetitem{min-height:56px}
+.permrow{border:0;background:none;font:inherit}
+@media (max-width:360px){.apphead{padding-left:12px!important;padding-right:8px!important;gap:6px}.iconbtn{width:36px}.kpis{gap:8px}.card{padding:13px}}
 </style>
 </head>
 <body>
 <div class="screen">
 <div class="status"><span>23:48</span><span class="notch"></span><span class="icons">▂▄▆ ▰</span></div>
-<div class="apphead"><img src="markbook-logo.png" alt="Markbook logo"><div class="ttl"><b>Markbook</b><span id="headSub">Sun, 13 Dec · <span class="conn">● Connected</span></span></div>
+<div class="apphead"><img src="markbook-logo.png" alt="Markbook logo"><div class="ttl"><b>Markbook</b><span id="headSub"><span class="conn">○ Connecting…</span></span></div>
 <div class="headacts">
 <button class="iconbtn" id="searchBtn" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg></button>
-<button class="iconbtn" id="notifBtn" aria-label="Notifications"><svg viewBox="0 0 24 24"><path d="M18 9a6 6 0 10-12 0c0 6-2.5 7-2.5 7h17S18 15 18 9"/><path d="M10 20a2.2 2.2 0 004 0"/></svg><span class="badge" id="notifBadge">3</span></button>
+<button class="iconbtn" id="notifBtn" aria-label="Notifications"><svg viewBox="0 0 24 24"><path d="M18 9a6 6 0 10-12 0c0 6-2.5 7-2.5 7h17S18 15 18 9"/><path d="M10 20a2.2 2.2 0 004 0"/></svg><span class="badge" id="notifBadge" style="display:none">0</span></button>
 <button class="iconbtn" id="themeBtn" aria-label="Toggle dark theme" aria-pressed="false"><svg viewBox="0 0 24 24" id="themeIcon"><path d="M20 14.5A8.5 8.5 0 119.5 4a7 7 0 0010.5 10.5z"/></svg></button>
 <button class="avatar" id="avatarBtn" aria-label="Profile — Ali, connected">A<i></i></button>
 </div></div>
@@ -220,113 +242,119 @@ html,body{height:100%;margin:0!important;padding:0!important;overflow:hidden}
 
 <!-- DASHBOARD -->
 <section class="page on" data-page="home">
-<div class="greet">Good evening, Ali</div><p class="sub">Your day at a glance — momentum is climbing.</p>
-<div class="important"><small>★ Important · next 72 hours</small><h3>University nominations close Tuesday</h3><p>Purdue and Istanbul Aydın / Białystok paperwork needs to be ready before the deadline.</p><button data-go="daily">Open checklist →</button></div>
+<div class="greet" id="greet">Hello, Ali</div><p class="sub" id="homeSub">Loading your real progress…</p>
+<div class="important" id="importantCard"><small>★ Important</small><h3 id="importantTitle">No deadline yet</h3><p id="importantText">Connect your laptop to see your nearest deadline.</p><button data-go="daily" id="importantBtn">Open daily tasks →</button></div>
 <div class="kpis">
-<div class="card kpi"><label>Momentum</label><strong>82</strong><span class="up">▲ 6 this week</span></div>
-<div class="card kpi"><label>Streak</label><strong>6 days</strong><span>Best: 11 days</span></div>
-<div class="card kpi"><label>Today</label><strong>7 / 10</strong><span>3 tasks left</span></div>
-<div class="card kpi"><label>Focus</label><strong>3h 20m</strong><span class="up">▲ 42m vs yesterday</span></div>
+<div class="card kpi"><label>Momentum</label><strong id="kpiMomentum">—</strong><span id="kpiMomentumSub">No data yet</span></div>
+<div class="card kpi"><label>Streak</label><strong id="kpiStreak">—</strong><span id="kpiStreakSub">No data yet</span></div>
+<div class="card kpi"><label>Today</label><strong id="kpiToday">—</strong><span id="kpiTodaySub">No data yet</span></div>
+<div class="card kpi"><label>Focus</label><strong id="kpiFocus">—</strong><span id="kpiFocusSub">No data yet</span></div>
 </div>
 <div class="card"><div class="head"><h3>Momentum</h3><span class="hint2">Last 14 days</span></div>
 <svg class="line" viewBox="0 0 320 118" preserveAspectRatio="none" aria-label="Momentum graph trending upward">
 <defs><linearGradient id="fillg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a88cff" stop-opacity=".45"/><stop offset="1" stop-color="#a88cff" stop-opacity="0"/></linearGradient></defs>
-<path d="M0,96 L32,88 L64,92 L96,74 L128,80 L160,60 L192,66 L224,44 L256,50 L288,30 L320,20 L320,118 L0,118 Z" fill="url(#fillg)"/>
-<path class="draw" d="M0,96 L32,88 L64,92 L96,74 L128,80 L160,60 L192,66 L224,44 L256,50 L288,30 L320,20" fill="none" stroke="#8b6cf0" stroke-width="3.5" stroke-linecap="round"/>
-<circle cx="288" cy="30" r="5" fill="#ff7f5c" stroke="#fff" stroke-width="2.5"/></svg>
-<div class="legend"><span><i style="background:#8b6cf0"></i>Momentum</span><span><i style="background:#ff7f5c"></i>Today · 82</span></div></div>
+<path id="momFill" d="M0,118 L320,118 Z" fill="url(#fillg)"/>
+<path class="draw" id="momLine" d="M0,118 L320,118" fill="none" stroke="#8b6cf0" stroke-width="3.5" stroke-linecap="round"/>
+<circle id="momDot" cx="320" cy="118" r="5" fill="#ff7f5c" stroke="#fff" stroke-width="2.5"/></svg>
+<div class="legend"><span><i style="background:#8b6cf0"></i>Momentum</span><span><i style="background:#ff7f5c"></i><span id="momToday">Today · —</span></span></div></div>
 <div class="split">
 <div class="card"><div class="head"><h3>Balance</h3></div><div class="donutwrap">
-<svg class="donut" width="84" height="84" viewBox="0 0 84 84"><circle cx="42" cy="42" r="32" stroke="#e7e3f6"/><circle cx="42" cy="42" r="32" stroke="#8b6cf0" stroke-dasharray="90 201"/><circle cx="42" cy="42" r="32" stroke="#ff7f5c" stroke-dasharray="58 201" stroke-dashoffset="-96"/><circle cx="42" cy="42" r="32" stroke="#5ea8f2" stroke-dasharray="40 201" stroke-dashoffset="-160"/></svg>
-<div class="dlegend"><div><i style="background:#8b6cf0"></i>Study</div><div><i style="background:#ff7f5c"></i>German</div><div><i style="background:#5ea8f2"></i>Coding</div></div></div></div>
+<svg class="donut" width="84" height="84" viewBox="0 0 84 84"><circle cx="42" cy="42" r="32" stroke="#e7e3f6"/><circle cx="42" cy="42" r="32" stroke="#8b6cf0" id="donut1" stroke-dasharray="0 201"/><circle cx="42" cy="42" r="32" stroke="#ff7f5c" id="donut2" stroke-dasharray="0 201" stroke-dashoffset="0"/><circle cx="42" cy="42" r="32" stroke="#5ea8f2" id="donut3" stroke-dasharray="0 201" stroke-dashoffset="0"/></svg>
+<div class="dlegend"><div id="bal1"><i style="background:#8b6cf0"></i>Study · —</div><div id="bal2"><i style="background:#ff7f5c"></i>German · —</div><div id="bal3"><i style="background:#5ea8f2"></i>Coding · —</div></div></div></div>
 <div class="card"><div class="head"><h3>This week</h3></div><div class="bars" id="weekBars"></div></div>
 </div>
 <div style="height:11px"></div>
 <div class="card"><div class="head"><h3>Consistency</h3><span class="hint2">Last 8 weeks</span></div><div class="heat" id="heat"></div>
 <div class="legend" style="margin-top:10px"><span>Less</span><span><i style="background:#cfc3f7"></i><i style="background:#a88cff"></i><i style="background:#8b6cf0"></i><i style="background:#ff7f5c"></i></span><span>More</span></div></div>
 <div class="card"><div class="head"><h3>When you focus best</h3><span class="hint2">Hour × day</span></div><div class="hourheat" id="hourHeat"></div>
-<p class="sub" style="margin:11px 0 0">Your sharpest window is <b style="color:#241a4d">9–11 pm</b>. Evenings beat mornings by 31%.</p></div>
+<p class="sub" style="margin:11px 0 0"><span id="bestWindow">Not enough activity yet to learn your best window.</span></p></div>
 <div class="card"><div class="head"><h3>Inferred energy</h3><span class="hint2">From your activity</span></div>
-<div class="energy"><div class="ring"><svg width="86" height="86" viewBox="0 0 86 86"><circle cx="43" cy="43" r="36" fill="none" stroke="#e7e3f6" stroke-width="10"/><circle cx="43" cy="43" r="36" fill="none" stroke="#ff7f5c" stroke-width="10" stroke-linecap="round" stroke-dasharray="168 226"/></svg><b>74%</b></div>
-<div style="flex:1"><div class="limit">Mental energy <span>High</span></div><div class="meter"><i style="width:78%"></i></div>
-<div class="limit">Distraction risk <span>Low</span></div><div class="meter"><i style="width:24%"></i></div>
-<p class="sub" style="margin:0">Good moment for one hard task before the day ends.</p></div></div></div>
+<div class="energy"><div class="ring"><svg width="86" height="86" viewBox="0 0 86 86"><circle cx="43" cy="43" r="36" fill="none" stroke="#e7e3f6" stroke-width="10"/><circle id="energyArc" cx="43" cy="43" r="36" fill="none" stroke="#ff7f5c" stroke-width="10" stroke-linecap="round" stroke-dasharray="0 226"/></svg><b id="energyPct">—</b></div>
+<div style="flex:1"><div class="limit">Mental energy <span id="energyLabel">No data yet</span></div><div class="meter"><i id="energyMeter" style="width:0%"></i></div>
+<div class="limit">Distraction risk <span id="distractLabel">No data yet</span></div><div class="meter"><i id="distractMeter" style="width:0%"></i></div>
+<p class="sub" style="margin:0" id="energyHint">Connect your laptop and use your phone normally — Markbook learns from real activity.</p></div></div></div>
 </section>
 
 <!-- DAILY -->
 <section class="page" data-page="daily">
-<div class="greet">Daily</div><p class="sub" id="dailySub">7 of 10 done — tap a task to complete it.</p>
-<div class="card"><div class="limit">Today's progress <span id="dailyPct">70%</span></div><div class="meter" style="margin-bottom:0"><i id="dailyMeter" style="width:70%"></i></div></div>
+<div class="greet">Daily</div><p class="sub" id="dailySub">Loading tasks…</p>
+<div class="card"><div class="limit">Today's progress <span id="dailyPct">—</span></div><div class="meter" style="margin-bottom:0"><i id="dailyMeter" style="width:0%"></i></div></div>
 <div id="taskList"></div>
 <button class="cta" id="quickAdd">＋ Quick add task</button>
 </section>
 
 <!-- GERMAN -->
 <section class="page" data-page="german">
-<div class="greet">German</div><p class="sub">Word of the day · Du und Du streak: 12 days</p>
+<div class="greet">German</div><p class="sub">Word of the day · <span id="germanStreak">streak loading…</span></p>
 <div class="card"><span class="tag">Noun · der</span><div class="bigword">der Mut</div><div class="pron">/muːt/ — courage</div>
 <p class="sub" style="margin:12px 0">„Mut ist, weiterzumachen, wenn niemand zuschaut.“</p>
-<button class="cta coral" id="speak">🔊&ensp;Hear it spoken</button></div>
+<button class="cta coral" id="speak">Hear it spoken</button></div>
 <div class="card"><div class="head"><h3>Quick match</h3><span class="hint2" id="matchHint">Tap the meaning</span></div>
 <p style="font-weight:800;color:#241a4d;margin:0 0 12px">„die Geduld“ means…</p>
 <div class="chips" id="matchChips"><button class="chip">speed</button><button class="chip" data-right="1">patience</button><button class="chip">anger</button><button class="chip">luck</button></div></div>
-<button class="cta soft">Open Duolingo →</button>
+<button class="cta soft" id="duolingoBtn">Open Duolingo →</button><button class="cta" id="germanCourseBtn">Open A1 course →</button>
 </section>
 
 <!-- CODING -->
 <section class="page" data-page="coding">
-<div class="greet">Coding</div><p class="sub">Today's rotation · Python &amp; Django</p>
-<div class="card"><div class="head"><h3>Smart Campus</h3><span class="tag hot">In progress</span></div>
-<p class="sub">Faculty locator and room allocation. Next: polish the Live Board and test on campus Wi-Fi.</p>
-<div class="limit">Weekly coding goal <span>4h 10m / 6h</span></div><div class="meter" style="margin-bottom:0"><i style="width:69%"></i></div></div>
-<button class="row"><span class="check">✓</span><span><span class="rt">GitHub push</span><div class="rs">Detected automatically this week</div></span><span class="tag good">Done</span></button>
-<button class="row"><span class="check"></span><span><span class="rt">One LeetCode problem</span><div class="rs">Arrays · easy warm-up</div></span><span class="tag">25 min</span></button>
-<button class="cta">Start 25-min focus →</button>
+<div class="greet">Coding</div><p class="sub">Today's rotation · <span id="codingRotation">loading…</span></p>
+<div class="card"><div class="head"><h3 id="codingTitle">Coding</h3><span class="tag" id="codingTag">Loading</span></div>
+<p class="sub" id="codingText">Loading your coding tasks…</p>
+<div class="limit">Weekly coding <span id="codingGoal">—</span></div><div class="meter" style="margin-bottom:0"><i id="codingMeter" style="width:0%"></i></div></div>
+<button class="row" id="githubRow"><span class="check" id="githubCheck"></span><span><span class="rt">GitHub push</span><div class="rs" id="githubSub">Checking this week…</div></span><span class="tag" id="githubTag">—</span></button>
+<button class="row" id="leetcodeRow"><span class="check" id="leetcodeCheck"></span><span><span class="rt">One LeetCode problem</span><div class="rs" id="leetcodeSub">Open LeetCode</div></span><span class="tag">Open</span></button>
+<button class="cta" id="focusBtn">Start 25-min focus →</button>
 </section>
 
 <!-- CAREER -->
 <section class="page" data-page="career">
 <div class="greet">Career</div><p class="sub">Small useful steps, every day.</p>
-<div class="card"><div class="head"><h3>LinkedIn</h3><span class="tag good">+15 XP today</span></div>
-<p class="sub">You spent 18 useful minutes here today. One post this week keeps the streak alive.</p>
-<button class="cta">Open LinkedIn →</button></div>
-<div class="card"><div class="head"><h3>Coursera</h3><span class="tag">Starts 15 Dec</span></div>
-<p class="sub">Machine Learning Specialization is first in your plan — enrol Tuesday, start studying after the deadlines.</p>
-<div class="limit">Plan readiness <span>Ready</span></div><div class="meter" style="margin-bottom:0"><i style="width:92%"></i></div></div>
-<button class="row"><span class="check"></span><span><span class="rt">Update CV contact details</span><div class="rs">Needed for Purdue &amp; ETH</div></span><span class="tag hot">Urgent</span></button>
+<div class="card"><div class="head"><h3>LinkedIn</h3><span class="tag" id="linkedinTag">—</span></div>
+<p class="sub" id="linkedinText">Loading LinkedIn activity…</p>
+<button class="cta" id="linkedinBtn">Open LinkedIn →</button></div>
+<div class="card"><div class="head"><h3>Coursera</h3><span class="tag" id="courseraTag">—</span></div>
+<p class="sub" id="courseraText">Loading Coursera task…</p>
+<div class="limit">Course progress <span id="courseraPct">—</span></div><div class="meter" style="margin-bottom:0"><i id="courseraMeter" style="width:0%"></i></div></div>
+<div id="careerTask"></div><button class="cta soft" id="courseraBtn">Open Coursera →</button>
 </section>
 
 <!-- PHONE -->
 <section class="page" data-page="phone">
-<div class="greet">Phone</div><p class="sub">Connected to your laptop · reporting automatically</p>
+<div class="greet">Phone</div><p class="sub"><span id="phoneConn">Checking connection…</span></p>
 <div class="kpis">
-<div class="card kpi"><label>Screen time</label><strong>2h 14m</strong><span class="up">▼ 38m vs yesterday</span></div>
-<div class="card kpi"><label>Unlocks</label><strong>23</strong><span>First pickup 8:12 am</span></div>
+<div class="card kpi"><label>Screen time</label><strong id="phoneScreen">—</strong><span id="phoneScreenSub">No data yet</span></div>
+<div class="card kpi"><label>Unlocks</label><strong id="phoneUnlocks">—</strong><span id="phoneUnlocksSub">No data yet</span></div>
 </div>
 <div class="card"><div class="head"><h3>App limits</h3><span class="hint2">Gentle, then firm</span></div>
-<div class="limit">Instagram <span>14 / 20 min</span></div><div class="meter"><i style="width:70%"></i></div>
-<div class="limit">Facebook <span>6 / 15 min</span></div><div class="meter"><i style="width:40%"></i></div>
-<div class="limit">YouTube <span>41 / 60 min</span></div><div class="meter"><i style="width:68%"></i></div>
-<div class="limit">TikTok <span>0 / 10 min</span></div><div class="meter" style="margin-bottom:2px"><i style="width:2%"></i></div>
-<p class="sub" style="margin:10px 0 0">At the limit, Markbook suggests LinkedIn, German or Coursera instead.</p></div>
+<div id="limitsList"><p class="sub">Loading app limits…</p></div><p class="sub" style="margin:10px 0 0">At the limit, Markbook suggests LinkedIn, German or Coursera instead.</p></div>
 <div class="important"><small>Focus lock</small><h3>Lock until your laptop says so</h3><p>Start a lock here; the unlock code appears only on your laptop. It always expires on its own — you can never trap yourself.</p>
 <button id="lockBtn">Start 25-min focus lock</button></div>
 <div class="card"><div class="head"><h3>Permissions</h3><span class="hint2">All friendly, all explained</span></div>
-<div class="limit">Usage access <span style="color:#177245">On ✓</span></div><div class="meter"><i style="width:100%"></i></div>
-<div class="limit">Focus blocker <span style="color:#177245">On ✓</span></div><div class="meter"><i style="width:100%"></i></div>
-<div class="limit">Device admin <span style="color:#177245">On ✓</span></div><div class="meter" style="margin-bottom:0"><i style="width:100%"></i></div></div>
+<div id="permList"><p class="sub">Checking permissions…</p></div><button class="cta" data-go="settings">Open Settings &amp; Permissions →</button></div>
 </section>
 
 <!-- REVIEWS -->
 <section class="page" data-page="reviews">
 <div class="greet">Reviews</div><p class="sub">Your week, honestly.</p>
-<div class="card"><div class="head"><h3>Weekly report card</h3><span class="tag">Grade B+</span></div>
-<div class="limit">Tasks completed <span>41 / 52</span></div><div class="meter"><i style="width:79%"></i></div>
-<div class="limit">German days <span>6 / 7</span></div><div class="meter"><i style="width:86%"></i></div>
-<div class="limit">Waste time <span>▼ 22%</span></div><div class="meter" style="margin-bottom:0"><i style="width:34%"></i></div></div>
+<div class="card"><div class="head"><h3>Weekly report card</h3><span class="tag" id="reviewGrade">—</span></div>
+<div class="limit">Tasks completed <span id="reviewTasks">—</span></div><div class="meter"><i id="reviewTasksMeter" style="width:0%"></i></div>
+<div class="limit">German days <span id="reviewGerman">—</span></div><div class="meter"><i id="reviewGermanMeter" style="width:0%"></i></div>
+<div class="limit">Waste time <span id="reviewWaste">—</span></div><div class="meter" style="margin-bottom:0"><i id="reviewWasteMeter" style="width:0%"></i></div></div>
 <div class="card"><h3>What Markbook noticed</h3>
-<p class="sub" style="margin:10px 0 0;line-height:1.65">You finish hard tasks after 9 pm, and Instagram spikes right after lunch. Moving German to your lunch break could break that loop.</p></div>
-<button class="cta soft">Sunday report · arrives 8:30 pm</button>
+<p class="sub" style="margin:10px 0 0;line-height:1.65"><span id="reviewInsight">Not enough real activity yet for an honest insight.</span></p></div>
+<button class="cta soft" id="sundayBtn">Sunday report</button>
+</section>
+<!-- SETTINGS -->
+<section class="page" data-page="settings">
+<div class="greet">Settings</div><p class="sub">Permissions, theme, connection and limits.</p>
+<div class="card"><div class="head"><h3>Permissions</h3><span class="hint2">Tap to open Android Settings</span></div>
+<div id="settingsPermList"><p class="sub">Checking permissions…</p></div></div>
+<div class="card"><div class="head"><h3>App</h3></div>
+<button class="row" id="setThemeRow"><span class="tasktext"><span class="rt">Dark theme</span><div class="rs">Easier at night</div></span><span class="tag" id="setThemeTag">Off</span></button>
+<button class="row" id="setConnRow"><span class="tasktext"><span class="rt">Laptop connection</span><div class="rs" id="setConnSub">Checking…</div></span><span class="tag">Sync now</span></button>
+<button class="row" data-go="phone"><span class="tasktext"><span class="rt">App limits</span><div class="rs">Instagram, Facebook, YouTube, TikTok</div></span><span class="chev">›</span></button>
+<button class="row" id="setAppInfoRow"><span class="tasktext"><span class="rt">Android App Info</span><div class="rs">All system settings for Markbook</div></span><span class="chev">›</span></button>
+<p class="sub" style="margin:10px 0 0">Markbook · Version 2.1.0 · Your data stays on your phone and laptop.</p></div>
 </section>
 </div>
 
@@ -334,21 +362,22 @@ html,body{height:100%;margin:0!important;padding:0!important;overflow:hidden}
 <div class="scrim" id="scrim"></div>
 <div class="sheet" id="sheet" role="dialog" aria-label="More sections">
 <div class="handle"></div><h3>More</h3>
-<button class="sheetitem" data-go="coding"><span class="sic"><svg viewBox="0 0 24 24"><path d="M8 6l-5 6 5 6M16 6l5 6-5 6"/></svg></span><span><b>Coding</b><small>Today's rotation · Python &amp; Django</small></span><span class="chev">›</span></button>
+<button class="sheetitem" data-go="coding"><span class="sic"><svg viewBox="0 0 24 24"><path d="M8 6l-5 6 5 6M16 6l5 6-5 6"/></svg></span><span><b>Coding</b><small>Today's coding rotation</small></span><span class="chev">›</span></button>
 <button class="sheetitem" data-go="career"><span class="sic"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="3"/><path d="M9 7V5a3 3 0 016 0v2"/></svg></span><span><b>Career</b><small>LinkedIn, Coursera, CV</small></span><span class="chev">›</span></button>
 <button class="sheetitem" data-go="reviews"><span class="sic"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg></span><span><b>Reviews</b><small>Weekly report card &amp; insights</small></span><span class="chev">›</span></button>
+<button class="sheetitem" data-go="settings"><span class="sic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg></span><span><b>Settings</b><small>Permissions, theme, connection</small></span><span class="chev">›</span></button>
 </div>
 
 <div class="sheet" id="profileSheet" role="dialog" aria-label="Profile">
 <div class="handle"></div>
-<div class="profhead"><span class="profava">A<i></i></span><div><b>Ali</b><span>● Connected · synced just now</span></div></div>
+<div class="profhead"><span class="profava">A<i></i></span><div><b>Ali</b><span id="profileConn">○ Checking connection…</span></div></div>
 <div class="statrow">
-<div class="statbox"><strong>6 days</strong><span>Streak</span></div>
-<div class="statbox"><strong>82</strong><span>Momentum</span></div>
-<div class="statbox"><strong>7 / 10</strong><span>Today</span></div>
+<div class="statbox"><strong id="profStreak">—</strong><span>Streak</span></div>
+<div class="statbox"><strong id="profMomentum">—</strong><span>Momentum</span></div>
+<div class="statbox"><strong id="profToday">—</strong><span>Today</span></div>
 </div>
-<button class="sheetitem" id="settingsRow"><span class="sic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg></span><span><b>Settings</b><small>Notifications, theme, limits</small></span><span class="chev">›</span></button>
-<button class="sheetitem" data-go="phone"><span class="sic"><svg viewBox="0 0 24 24"><path d="M5 12.5a10 10 0 0114 0M8.5 16a5 5 0 017 0"/><circle cx="12" cy="19.4" r="1.3" fill="currentColor" stroke="none"/></svg></span><span><b>Connection</b><small>Reporting to your laptop</small></span><span class="val">Connected</span></button>
+<button class="sheetitem" id="settingsRow"><span class="sic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg></span><span><b>Settings</b><small>Permissions, theme, connection</small></span><span class="chev">›</span></button>
+<button class="sheetitem" data-go="phone"><span class="sic"><svg viewBox="0 0 24 24"><path d="M5 12.5a10 10 0 0114 0M8.5 16a5 5 0 017 0"/><circle cx="12" cy="19.4" r="1.3" fill="currentColor" stroke="none"/></svg></span><span><b>Connection</b><small>Reporting to your laptop</small></span><span class="val" id="profileConnVal">—</span></button>
 <button class="sheetitem" data-go="phone"><span class="sic"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 018 0v3"/></svg></span><span><b>Focus lock</b><small>Unlock code stays on laptop</small></span><span class="chev">›</span></button>
 <div class="divider"></div>
 <button class="sheetitem danger" id="logoutRow"><span class="sic"><svg viewBox="0 0 24 24"><path d="M9 21H6a2 2 0 01-2-2V5a2 2 0 012-2h3M16 17l5-5-5-5M21 12H9"/></svg></span><span><b id="logoutLabel">Log out</b><small>Your data stays on your laptop</small></span></button>
@@ -356,32 +385,21 @@ html,body{height:100%;margin:0!important;padding:0!important;overflow:hidden}
 
 <div class="sheet" id="settingsSheet" role="dialog" aria-label="Settings">
 <div class="handle"></div><h3>Settings</h3>
-<div class="sheetitem"><span class="sic"><svg viewBox="0 0 24 24"><path d="M18 9a6 6 0 10-12 0c0 6-2.5 7-2.5 7h17S18 15 18 9"/><path d="M10 20a2.2 2.2 0 004 0"/></svg></span><span><b>Notifications</b><small>Reminders &amp; limit warnings</small></span><button class="switch" role="switch" aria-checked="true" aria-label="Notifications"><i></i></button></div>
+<div class="sheetitem"><span class="sic"><svg viewBox="0 0 24 24"><path d="M18 9a6 6 0 10-12 0c0 6-2.5 7-2.5 7h17S18 15 18 9"/><path d="M10 20a2.2 2.2 0 004 0"/></svg></span><span><b>Notifications</b><small>Reminders &amp; limit warnings</small></span><button class="switch" role="switch" aria-checked="true" id="notifSwitch" aria-label="Notifications"><i></i></button></div>
 <div class="sheetitem"><span class="sic"><svg viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 119.5 4a7 7 0 0010.5 10.5z"/></svg></span><span><b>Dark theme</b><small>Easier at night</small></span><button class="switch" id="themeSwitch" role="switch" aria-checked="false" aria-label="Dark theme"><i></i></button></div>
-<div class="sheetitem"><span class="sic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg></span><span><b>App limits</b><small>Instagram, Facebook, Shorts, TikTok</small></span><button class="switch" role="switch" aria-checked="true" aria-label="App limits"><i></i></button></div>
-<div class="sheetitem"><span class="sic"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 11-2.6-6.4M21 3v6h-6"/></svg></span><span><b>Auto-report</b><small>Send progress to laptop automatically</small></span><button class="switch" role="switch" aria-checked="true" aria-label="Auto-report"><i></i></button></div>
+<div class="sheetitem"><span class="sic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg></span><span><b>App limits</b><small>Instagram, Facebook, Shorts, TikTok</small></span><button class="switch" role="switch" aria-checked="true" id="limitsSwitch" aria-label="App limits"><i></i></button></div>
+<div class="sheetitem"><span class="sic"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 11-2.6-6.4M21 3v6h-6"/></svg></span><span><b>Auto-report</b><small>Send progress to laptop automatically</small></span><button class="switch" role="switch" aria-checked="true" id="reportSwitch" aria-label="Auto-report"><i></i></button></div>
 </div>
 
 <div class="sheet" id="searchSheet" role="dialog" aria-label="Search">
 <div class="handle"></div>
 <div class="searchbox"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg><input id="searchInput" type="text" placeholder="Search tasks, sections…" autocomplete="off"></div>
-<div id="searchResults">
-<button class="sheetitem" data-go="daily"><span class="sic"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 12l3 3 5-6"/></svg></span><span><b>University nomination checklist</b><small>Daily · urgent</small></span></button>
-<button class="sheetitem" data-go="german"><span class="sic"><svg viewBox="0 0 24 24"><path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2z"/><path d="M4 19a2 2 0 012-2h13"/></svg></span><span><b>German — der Mut</b><small>Word of the day</small></span></button>
-<button class="sheetitem" data-go="coding"><span class="sic"><svg viewBox="0 0 24 24"><path d="M8 6l-5 6 5 6M16 6l5 6-5 6"/></svg></span><span><b>Smart Campus coding</b><small>Coding rotation</small></span></button>
-<button class="sheetitem" data-go="career"><span class="sic"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="3"/><path d="M9 7V5a3 3 0 016 0v2"/></svg></span><span><b>LinkedIn &amp; Coursera</b><small>Career</small></span></button>
-<button class="sheetitem" data-go="phone"><span class="sic"><svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="3"/><path d="M11 18h2"/></svg></span><span><b>App limits &amp; focus lock</b><small>Phone</small></span></button>
-<button class="sheetitem" data-go="reviews"><span class="sic"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg></span><span><b>Weekly report card</b><small>Reviews</small></span></button>
-</div>
+<div id="searchResults"></div>
 <div class="noresult" id="noResult">Nothing matches — try “German” or “lock”.</div>
 </div>
 
 <div class="sheet" id="notifSheet" role="dialog" aria-label="Notifications">
-<div class="handle"></div><h3>Notifications</h3>
-<button class="sheetitem" data-go="daily"><span class="sic"><svg viewBox="0 0 24 24"><path d="M12 3l10 17H2z"/><path d="M12 10v4M12 17.2v.3"/></svg></span><span><b>Nominations close Tuesday</b><small>Purdue · Aydın · Białystok paperwork</small></span><span class="chev">›</span></button>
-<button class="sheetitem" data-go="phone"><span class="sic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg></span><span><b>Instagram at 14 of 20 min</b><small>6 minutes left today</small></span><span class="chev">›</span></button>
-<button class="sheetitem" data-go="reviews"><span class="sic"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg></span><span><b>Sunday report at 8:30 pm</b><small>Your week, honestly</small></span><span class="chev">›</span></button>
-</div>
+<div class="handle"></div><h3>Notifications</h3><div id="notifList"><p class="sub" style="padding:6px">No notifications yet.</p></div></div>
 
 <div class="toast" id="toast"></div>
 <div class="logout" id="logoutScreen">
@@ -400,7 +418,7 @@ var sections=[
  ["phone","Phone",'<rect x="7" y="2" width="10" height="20" rx="3"/><path d="M11 18h2"/>'],
  ["more","More",'<rect x="4" y="4" width="7" height="7" rx="2.2"/><rect x="13" y="4" width="7" height="7" rx="2.2"/><rect x="4" y="13" width="7" height="7" rx="2.2"/><rect x="13" y="13" width="7" height="7" rx="2.2"/>']
 ];
-var moreIds=["coding","career","reviews"];
+var moreIds=["coding","career","reviews","settings"];
 var nav=document.getElementById('nav'),vp=document.getElementById('vp');
 var scrim=document.getElementById('scrim');
 function openSheet(id){
@@ -439,7 +457,7 @@ document.querySelectorAll('[data-go]').forEach(function(el){if(!el.closest('#nav
 /* top bar: profile, search, notifications, theme */
 var screenEl=document.querySelector('.screen');
 document.getElementById('avatarBtn').onclick=function(){openSheet('profileSheet')};
-document.getElementById('settingsRow').onclick=function(){openSheet('settingsSheet')};
+document.getElementById('settingsRow').onclick=function(){go('settings')};
 document.getElementById('searchBtn').onclick=function(){
  openSheet('searchSheet');
  setTimeout(function(){document.getElementById('searchInput').focus()},380);
@@ -489,54 +507,33 @@ document.getElementById('logoutRow').onclick=function(){
 };
 document.getElementById('loginBtn').onclick=function(){
  document.getElementById('logoutScreen').classList.remove('on');
- toast('Welcome back, Ali — streak intact');
+ toast('Welcome back, Ali');
 };
 
-/* week stacked bars */
-var week=[["M",38,22,14],["T",46,18,20],["W",30,26,12],["T",52,20,24],["F",44,30,16],["S",58,24,28],["S",50,34,22]];
-var wb=document.getElementById('weekBars');
-week.forEach(function(d,i){
- var total=d[1]+d[2]+d[3],h=Math.round(total*0.72);
- var c=document.createElement('div');c.className='barcol'+(i===6?' today':'');
- c.innerHTML='<div class="stack" style="height:'+h+'px"><i style="background:#8b6cf0;height:'+(d[1]/total*100)+'%"></i><i style="background:#ff7f5c;height:'+(d[2]/total*100)+'%"></i><i style="background:#5ea8f2;height:'+(d[3]/total*100)+'%"></i></div><span>'+d[0]+'</span>';
- wb.appendChild(c);
-});
-/* heatmaps (seeded pattern, preview data) */
-function seed(n){var x=Math.sin(n*127.1)*43758.5453;return x-Math.floor(x)}
-var heat=document.getElementById('heat');
-for(var i=0;i<112;i++){var v=seed(i+3);var el=document.createElement('i');el.className=v>.82?'l4':v>.62?'l3':v>.42?'l2':v>.22?'l1':'';heat.appendChild(el)}
-var hh=document.getElementById('hourHeat');
-for(var j=0;j<84;j++){var hr=j%12,day=Math.floor(j/12);var peak=Math.exp(-Math.pow(hr-10,2)/6)+.55*Math.exp(-Math.pow(hr-4,2)/4);var e=document.createElement('i');e.style.background=peak>.85?'#ff7f5c':peak>.6?'#8b6cf0':peak>.38?'#a88cff':peak>.2?'#cfc3f7':'#e3def5';if(day===6&&hr>9)e.style.background='#e3def5';hh.appendChild(e)}
+/* charts are drawn by real.js from real logs/activity only */
+var week=[];var wb=document.getElementById('weekBars');
+function seed(n){return 0}
+var heat=document.getElementById('heat');var hh=document.getElementById('hourHeat');
+/* daily tasks (real tasks injected by real.js; empty until laptop sync) */
 
-/* daily tasks */
-var tasks=[
- ["University nomination checklist","Purdue · Aydın · Białystok","hot","Urgent",true],
- ["German lesson + 10 words","Duolingo · Du und Du","", "20 min",true],
- ["Smart Campus: Live Board polish","Coding rotation","","45 min",true],
- ["LinkedIn: one useful post","Career","","15 min",false],
- ["Coursera plan check","Starts Tuesday","","10 min",false],
- ["Evening review + journal","One honest line","","5 min",false]
-];
-var list=document.getElementById('taskList'),doneBase=4;
+var tasks=[];
+var list=document.getElementById('taskList'),doneBase=0;
 function renderTasks(){
  list.innerHTML='';var done=doneBase;
  tasks.forEach(function(t,idx){
   if(t[4])done++;
   var b=document.createElement('button');b.className='row'+(t[4]?' done':'');
-  b.innerHTML='<span class="check">'+(t[4]?'✓':'')+'</span><span><span class="rt">'+t[0]+'</span><div class="rs">'+t[1]+'</div></span><span class="tag '+t[2]+'">'+t[3]+'</span>';
+  b.innerHTML='<span class="check">'+(t[4]?'✓':'')+'</span><span class="tasktext"><span class="rt"></span><div class="rs"></div></span><span class="tag '+t[2]+'"></span>';b.querySelector('.rt').textContent=t[0];b.querySelector('.rs').textContent=t[1];b.querySelector('.tag').textContent=t[3];
   b.onclick=function(){tasks[idx][4]=!tasks[idx][4];renderTasks()};
   list.appendChild(b);
  });
- var pct=Math.round(done/10*100);
+ var pct=tasks.length?Math.round(done/tasks.length*100):0;
  document.getElementById('dailyPct').textContent=pct+'%';
  document.getElementById('dailyMeter').style.width=pct+'%';
- document.getElementById('dailySub').textContent=done+' of 10 done — tap a task to complete it.';
+ document.getElementById('dailySub').textContent=tasks.length?(done+' of '+tasks.length+' done — tap a task to complete it.'):'No daily tasks yet — connect your laptop or quick-add one.'; if(!tasks.length){var e=document.createElement('div');e.className='card';e.innerHTML='<p class="sub" style="margin:0">No tasks yet.</p>';list.appendChild(e)}
 }
 renderTasks();
-document.getElementById('quickAdd').onclick=function(){
- tasks.push(["New task — tap to complete","Just added","","Today",false]);renderTasks();
- vp.scrollTo({top:vp.scrollHeight,behavior:'smooth'});
-};
+document.getElementById('quickAdd').onclick=function(){toast('Connect your laptop to add a task')};
 /* german */
 document.getElementById('speak').onclick=function(){
  try{var u=new SpeechSynthesisUtterance('der Mut. Mut ist, weiterzumachen, wenn niemand zuschaut.');u.lang='de-DE';u.rate=.88;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}
@@ -544,220 +541,372 @@ document.getElementById('speak').onclick=function(){
 document.querySelectorAll('#matchChips .chip').forEach(function(c){
  c.onclick=function(){
   document.querySelectorAll('#matchChips .chip').forEach(function(x){x.classList.remove('sel','right')});
-  if(c.dataset.right){c.classList.add('right');document.getElementById('matchHint').textContent='Correct ✓ +10 XP'}
+  if(c.dataset.right){c.classList.add('right');document.getElementById('matchHint').textContent='Correct ✓'}
   else{c.classList.add('sel');document.getElementById('matchHint').textContent='Not quite — try again'}
  };
 });
-document.getElementById('lockBtn').onclick=function(){
- this.textContent='Locked · unlock code is on your laptop';
- setTimeout(function(){document.getElementById('lockBtn').textContent='Start 25-min focus lock'},3200);
-};
-
+document.getElementById('lockBtn').onclick=function(){toast('Focus lock is available in the phone app')};
 </script>
-<script>/* Real data + native wiring under the exact preview-artifact UI.
-   Visual layer is the artifact verbatim; this file only replaces sample
-   data with real laptop state and connects native admin/lock/limits. */
-(function () {
-  'use strict';
-  var bridge = window.AndroidMarkbook || null;
-  function base() {
-    try { if (bridge && bridge.getBaseUrl) return bridge.getBaseUrl(); } catch (e) {}
-    return 'http://100.91.30.63:17321';
-  }
-  function $(s, r) { return (r || document).querySelector(s); }
-  function $all(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
-  function todayKey() { return new Date().toISOString().slice(0, 10); }
-  var realTasks = []; // {id,title,done}
+<script>/* Real data only under exact artifact UI. No sample values anywhere:
+   every number computed from laptop state or native phone usage, else —. */
+(function(){
+'use strict';
+var bridge=window.AndroidMarkbook||null;
+function base(){try{if(bridge&&bridge.getBaseUrl)return bridge.getBaseUrl()}catch(e){}return 'http://100.91.30.63:17321'}
+function $(s){return document.querySelector(s)} function $all(s){return Array.prototype.slice.call(document.querySelectorAll(s))}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function key(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function today(){return key(new Date())} function addDays(k,n){var d=new Date(k+'T12:00:00');d.setDate(d.getDate()+n);return key(d)}
+function fmtMin(m){m=Math.round(m||0);if(!m)return '0m';var h=Math.floor(m/60);return h?h+'h '+(m%60)+'m':m+'m'}
+function store(k,v){try{if(bridge&&bridge.storageSet)bridge.storageSet(k,v);else localStorage.setItem(k,v)}catch(e){}}
+function readStore(k){try{if(bridge&&bridge.storageGet)return bridge.storageGet(k)||'';return localStorage.getItem(k)||''}catch(e){return ''}}
+var S=null,online=false,phone=null,realTasks=[],queue=[];
+try{queue=JSON.parse(readStore('mb-queue')||'[]')}catch(e){queue=[]}
+function saveQueue(){store('mb-queue',JSON.stringify(queue.slice(-50)))}
+function setText(id,t){var e=document.getElementById(id);if(e)e.textContent=t}
+function setMeter(id,p){var e=document.getElementById(id);if(e)e.style.width=Math.max(0,Math.min(100,p||0))+'%'}
 
-  function setConn(online) {
-    var c = $('.conn');
-    if (c) c.textContent = online ? '● Connected' : '○ Offline — will sync';
-    var sub = document.getElementById('headSub');
-    if (sub && c) sub.innerHTML = new Date().toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }) +
-      ' · <span class="conn">' + (online ? '● Connected' : '○ Offline — will sync') + '</span>';
-  }
+/* ---------- German: 60 A1 words, 5/day rotating by date ---------- */
+var WORDS=[["der Apfel","the apple","Der Apfel ist rot."],["das Wasser","the water","Ich trinke Wasser."],["der Hund","the dog","Der Hund ist klein."],["die Zeit","the time","Die Zeit vergeht schnell."],["das Haus","the house","Das Haus ist groß."],["der Freund","the friend","Mein Freund hilft mir."],["die Arbeit","the work","Die Arbeit beginnt um neun."],["das Buch","the book","Das Buch ist interessant."],["der Tag","the day","Heute ist ein guter Tag."],["die Nacht","the night","Die Nacht ist ruhig."],["das Geld","the money","Das Geld liegt auf dem Tisch."],["der Weg","the way","Der Weg ist lang."],["die Stadt","the city","Die Stadt ist laut."],["das Leben","the life","Das Leben ist schön."],["der Kopf","the head","Mein Kopf tut weh."],["die Hand","the hand","Gib mir deine Hand."],["das Herz","the heart","Mein Herz schlägt schnell."],["der Morgen","the morning","Am Morgen trinke ich Tee."],["die Sprache","the language","Deutsch ist eine Sprache."],["das Ziel","the goal","Mein Ziel ist klar."],["der Mut","courage","Mut ist, weiterzumachen."],["die Geduld","patience","Geduld hilft beim Lernen."],["die Schule","the school","Die Schule beginnt früh."],["der Lehrer","the teacher","Der Lehrer erklärt gut."],["die Frage","the question","Ich habe eine Frage."],["die Antwort","the answer","Die Antwort ist richtig."],["das Essen","the food","Das Essen ist warm."],["der Kaffee","the coffee","Der Kaffee ist heiß."],["die Milch","the milk","Die Milch ist frisch."],["das Brot","the bread","Das Brot liegt hier."],["der Tisch","the table","Der Tisch ist rund."],["der Stuhl","the chair","Der Stuhl ist bequem."],["die Tür","the door","Die Tür ist offen."],["das Fenster","the window","Das Fenster ist sauber."],["der Schlüssel","the key","Wo ist der Schlüssel?"],["die Straße","the street","Die Straße ist breit."],["das Auto","the car","Das Auto fährt schnell."],["der Zug","the train","Der Zug kommt um zehn."],["die Reise","the trip","Die Reise war schön."],["das Wetter","the weather","Das Wetter ist gut heute."],["die Sonne","the sun","Die Sonne scheint."],["der Regen","the rain","Der Regen ist kalt."],["der Winter","the winter","Im Winter ist es kalt."],["der Sommer","the summer","Im Sommer ist es warm."],["die Familie","the family","Meine Familie ist groß."],["die Mutter","the mother","Meine Mutter kocht gut."],["der Vater","the father","Mein Vater arbeitet viel."],["das Kind","the child","Das Kind spielt draußen."],["die Schwester","the sister","Meine Schwester lernt Deutsch."],["der Bruder","the brother","Mein Bruder ist jung."],["die Gesundheit","health","Gesundheit ist wichtig."],["der Körper","the body","Sport ist gut für den Körper."],["die Übung","the exercise","Die Übung ist leicht."],["das Wort","the word","Dieses Wort ist neu."],["der Satz","the sentence","Der Satz ist kurz."],["die Geschichte","the story","Die Geschichte ist spannend."],["die Musik","the music","Ich liebe Musik."],["der Film","the film","Der Film beginnt jetzt."],["die Zukunft","the future","Die Zukunft beginnt heute."],["der Anfang","the beginning","Der Anfang ist schwer."]];
+var gIdx=0,gDay=Math.floor(Date.now()/86400000),gWords=[];
+for(var gi=0;gi<5;gi++)gWords.push(WORDS[(gDay*5+gi)%WORDS.length]);
+var gKnown={};try{gKnown=JSON.parse(readStore('mb-german-known')||'{}')}catch(e){}
+function renderGerman(){
+ var w=gWords[gIdx],page=$('[data-page="german"]');if(!page)return;
+ var tag=page.querySelector('.tag');if(tag)tag.textContent='Word '+(gIdx+1)+' of 5 today · A1';
+ var bw=page.querySelector('.bigword');if(bw)bw.textContent=w[0];
+ var pr=page.querySelector('.pron');if(pr)pr.textContent=w[1];
+ var ex=page.querySelector('.card .sub');if(ex)ex.textContent='„'+w[2]+'“';
+ var known=gWords.filter(function(x){return gKnown[x[0]]}).length;
+ setText('germanStreak',known+' of 5 words known today');
+ // match: current word + 3 rotating distractors
+ var chips=document.getElementById('matchChips');
+ if(chips){chips.innerHTML='';var opts=[w[1]];for(var i=1;i<4;i++)opts.push(gWords[(gIdx+i)%5][1]);
+  opts.sort(function(a,b){return (a.length*7+gDay)%5-(b.length*7+gDay)%5});
+  opts.forEach(function(o){var b=document.createElement('button');b.className='chip';b.textContent=o;
+   b.onclick=function(){if(o===w[1]){b.classList.add('right');setText('matchHint','Correct ✓');gKnown[w[0]]=true;store('mb-german-known',JSON.stringify(gKnown));report('german-word','German word learned: '+w[0]+' = '+w[1]);renderGermanStats()}
+    else{b.classList.add('sel');setText('matchHint','Not quite — try again')}};
+   chips.appendChild(b)});}
+ var q=page.querySelector('.card p[style]');if(q)q.textContent='„'+w[0]+'“ means…';
+}
+function renderGermanStats(){var known=gWords.filter(function(x){return gKnown[x[0]]}).length;setText('germanStreak',known+' of 5 words known today')}
 
-  function applyState(state, summary) {
-    if (!state) return;
-    var logs = state.logs || [];
-    var today = todayKey();
-    var doneIds = {};
-    logs.forEach(function (l) { if (l.date === today && l.status === 'done') doneIds[l.taskId] = true; });
-    var daily = (state.tasks || []).filter(function (t) { return (t.level || 'daily') === 'daily'; });
-    if (daily.length && typeof tasks !== 'undefined' && typeof renderTasks === 'function') {
-      realTasks = daily.map(function (t) {
-        return { id: t.id, title: t.title, done: !!doneIds[t.id] };
-      });
-      tasks.length = 0;
-      daily.forEach(function (t) {
-        tasks.push([t.title, t.category || 'Daily', t.priority === 'high' ? 'hot' : '',
-          t.priority === 'high' ? 'Urgent' : 'Today', !!doneIds[t.id]]);
-      });
-      doneBase = 0;
-      renderTasks();
-      // renderTasks uses /10; correct to real total
-      var done = realTasks.filter(function (t) { return t.done; }).length;
-      var pct = daily.length ? Math.round(done / daily.length * 100) : 0;
-      var p = document.getElementById('dailyPct'); if (p) p.textContent = pct + '%';
-      var m = document.getElementById('dailyMeter'); if (m) m.style.width = pct + '%';
-      var s = document.getElementById('dailySub');
-      if (s) s.textContent = done + ' of ' + daily.length + ' done — tap a task to complete it.';
-    }
-    // KPI values in order, only where real numbers exist
-    var momentum = typeof state.momentum === 'number' ? Math.round(state.momentum) : null;
-    var streak = 0, d = new Date(), doneDays = {};
-    logs.forEach(function (l) { if (l.status === 'done' && l.date) doneDays[l.date] = true; });
-    if (!doneDays[d.toISOString().slice(0, 10)]) d.setDate(d.getDate() - 1);
-    while (doneDays[d.toISOString().slice(0, 10)]) { streak++; d.setDate(d.getDate() - 1); }
-    var vals = $all('.kpi .val');
-    if (vals[0] && momentum != null) vals[0].textContent = momentum;
-    if (vals[1]) vals[1].textContent = streak + (streak === 1 ? ' day' : ' days');
-    // Profile sheet stats
-    $all('.statbox').forEach(function (box) {
-      var t = box.textContent || '';
-      var v = box.querySelector('.val,strong,b');
-      if (!v) return;
-      if (/streak/i.test(t)) v.textContent = streak + (streak === 1 ? ' day' : ' days');
-      if (/momentum/i.test(t) && momentum != null) v.textContent = momentum;
-    });
-    // Important banner: nearest deadline task
-    var deadlines = (state.tasks || []).filter(function (t) { return t.dueDate && t.dueDate >= today; })
-      .sort(function (a, b) { return a.dueDate < b.dueDate ? -1 : 1; });
-    var imp = $('.important');
-    if (imp && deadlines.length) {
-      var days = Math.round((new Date(deadlines[0].dueDate) - new Date(today)) / 86400000);
-      var h = imp.querySelector('h2,h3,strong,.ttl');
-      var p2 = imp.querySelector('p,.sub');
-      if (h) h.textContent = deadlines[0].title;
-      if (p2) p2.textContent = days === 0 ? 'Due today' : days === 1 ? 'Due tomorrow' : 'Due in ' + days + ' days';
-    }
-    setConn(true);
-  }
+/* ---------- connection / sync ---------- */
+function setConn(on){
+ online=on;var d=new Date();
+ var label=on?'● Connected':'○ Offline — will sync';
+ var sub=document.getElementById('headSub');
+ if(sub)sub.innerHTML=d.toLocaleDateString([],{weekday:'short',day:'numeric',month:'short'})+' · <span class="conn">'+label+'</span>';
+ setText('profileConn',on?'● Connected · synced '+d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):'○ Offline — changes will sync automatically');
+ setText('profileConnVal',on?'Connected':'Offline');
+ setText('phoneConn',on?'Connected to your laptop · reporting automatically':'Offline — reporting will resume automatically');
+ var av=document.getElementById('avatarBtn');if(av)av.setAttribute('aria-label','Profile — Ali, '+(on?'connected':'offline'));
+}
+function post(path,body,queueable){
+ return fetch(base()+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})})
+ .then(function(r){if(!r.ok)throw new Error(r.status);return r.json().catch(function(){return{}})})
+ .then(function(j){setConn(true);return j})
+ .catch(function(e){setConn(false);if(queueable){queue.push({path:path,body:body,at:Date.now()});saveQueue()}throw e});
+}
+function flushQueue(){if(!queue.length)return;var item=queue[0];
+ post(item.path,item.body,false).then(function(){queue.shift();saveQueue();flushQueue();load()}).catch(function(){});}
+function report(type,msg){if(bridge&&bridge.reportEvent){try{bridge.reportEvent(type,msg,'false');return}catch(e){}}
+ post('/api/phone-report',{type:type,message:msg,important:false},true).catch(function(){});}
+function load(){
+ return fetch(base()+'/api/progress').then(function(r){if(!r.ok)throw 0;return r.json()})
+ .then(function(j){S=j.data||j.state||j;if(S&&S.phoneLock)S.phoneLock={active:!!S.phoneLock.active,expiresAt:S.phoneLock.expiresAt||null};
+  store('mb-state',JSON.stringify(S));setConn(true);apply();flushQueue()})
+ .catch(function(){setConn(false);if(!S){try{var c=readStore('mb-state');if(c){S=JSON.parse(c);apply()}}catch(e){}}});
+}
 
-  function load() {
-    return fetch(base() + '/api/progress').then(function (r) { return r.json(); })
-      .then(function (j) {
-        var state = j.state || j.progress || j;
-        if (state && state.phoneLock) state.phoneLock = Object.assign({}, state.phoneLock, { code: '' });
-        try { localStorage.setItem('markbook-real-state', JSON.stringify(state)); } catch (e) {}
-        applyState(state);
-      }).catch(function () {
-        setConn(false);
-        try {
-          var cached = localStorage.getItem('markbook-real-state');
-          if (cached) { applyState(JSON.parse(cached)); setConn(false); }
-        } catch (e) {}
-      });
-  }
-
-  function post(path, body) {
-    return fetch(base() + path, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body || {})
-    }).then(function (r) { return r.json().catch(function () { return {}; }); });
-  }
-
-  // Task toggle -> real complete/undo (artifact handler toggles visuals first)
-  var list = document.getElementById('taskList');
-  if (list) list.addEventListener('click', function (e) {
-    var row = e.target.closest && e.target.closest('.row');
-    if (!row || !realTasks.length) return;
-    var idx = Array.prototype.indexOf.call(list.children, row);
-    var t = realTasks[idx];
-    if (!t || !t.id) return;
-    var nowDone = row.classList.contains('done');
-    post(nowDone ? '/api/complete' : '/api/undo', { taskId: t.id, title: t.title })
-      .then(function () { t.done = nowDone; setConn(true); })
-      .catch(function () { setConn(false); });
-  });
-
-  // Quick add -> real task (replace dummy add)
-  var qa = document.getElementById('quickAdd');
-  if (qa) qa.addEventListener('click', function (e) {
-    e.stopImmediatePropagation(); e.preventDefault();
-    var title = window.prompt ? window.prompt('New daily task') : null;
-    if (!title) return;
-    post('/api/tasks', { title: title, level: 'daily' }).then(load).catch(function () { setConn(false); });
-  }, true);
-
-  // Focus lock -> native Device Admin lock, unlock code only on laptop
-  var lockBtn = document.getElementById('lockBtn');
-  if (lockBtn) lockBtn.addEventListener('click', function (e) {
-    e.stopImmediatePropagation(); e.preventDefault();
-    if (bridge && bridge.startPhoneLock) {
-      if (window.confirm('Lock phone for 25 minutes? Unlock code will show only on your laptop. Emergency calls always work.')) {
-        bridge.startPhoneLock(25);
-      }
-    } else if (typeof toast === 'function') toast('Open Markbook on your phone to use focus lock');
-  }, true);
-
-  // German speak -> native TTS
-  var speak = document.getElementById('speak');
-  if (speak && bridge && bridge.speak) speak.addEventListener('click', function (e) {
-    e.stopImmediatePropagation(); e.preventDefault();
-    bridge.speak('der Mut. Mut ist, weiterzumachen, wenn niemand zuschaut.', 'de-DE');
-  }, true);
-
-  // External useful links + permission rows + limits from native status
-  function wireNative() {
-    var st = null;
-    try { if (bridge && bridge.getStatusJson) st = JSON.parse(bridge.getStatusJson()); } catch (e) {}
-    $all('button,.cta').forEach(function (b) {
-      var t = (b.textContent || '').trim();
-      var url = /Duolingo/i.test(t) ? 'https://www.duolingo.com'
-        : /LinkedIn/i.test(t) ? 'https://www.linkedin.com/feed/'
-        : /Coursera/i.test(t) ? 'https://www.coursera.org'
-        : /GitHub/i.test(t) ? 'https://github.com/alithecoder-hue' : null;
-      if (url && !b.dataset.realLink) {
-        b.dataset.realLink = '1';
-        b.addEventListener('click', function () {
-          if (bridge && bridge.openExternal) bridge.openExternal(url);
-          else window.open(url, '_blank');
-        });
-      }
-    });
-    if (!st) return;
-    var permMap = { 'Usage access': 'usage', 'Focus blocker': 'overlay', 'Device admin': 'deviceAdmin',
-      'Accessibility': 'accessibility', 'Notifications': 'notifications', 'Battery': 'battery' };
-    $all('.limit,.row,.sheetitem').forEach(function (row) {
-      var t = row.textContent || '';
-      Object.keys(permMap).forEach(function (label) {
-        if (t.indexOf(label) > -1 && bridge && bridge.grantPermission && !row.dataset.realPerm) {
-          row.dataset.realPerm = '1';
-          row.style.cursor = 'pointer';
-          row.addEventListener('click', function () { bridge.grantPermission(permMap[label]); });
-          var on = st.permissions && st.permissions[permMap[label]];
-          var tag = row.querySelector('.tag');
-          if (tag) { tag.textContent = on ? 'On' : 'Tap to allow'; tag.className = 'tag ' + (on ? 'good' : 'hot'); }
-        }
-      });
-      (st.budgets || []).forEach(function (b) {
-        if (t.indexOf(b.label) > -1) {
-          var used = ((st.usage && st.usage.apps) || []).filter(function (a) { return a.package === b.package; })[0];
-          var tag = row.querySelector('.tag');
-          if (tag) tag.textContent = (used ? used.minutes : 0) + ' / ' + b.minutes + ' min';
-        }
-      });
-    });
-    var phoneSub = $all('[data-page="phone"] .sub')[0];
-    if (phoneSub && st.usage) {
-      phoneSub.textContent = 'Screen ' + Math.floor((st.usage.screenMinutes || 0) / 60) + 'h ' +
-        ((st.usage.screenMinutes || 0) % 60) + 'm today · reporting automatically';
-    }
-  }
-
-  // Back button: close sheet first (native calls this if present)
-  window.__markbookBack = function () {
-    var open = document.querySelector('.sheet.on');
-    if (open && typeof closeSheet === 'function') { closeSheet(); return true; }
-    return false;
-  };
-
-  wireNative();
-  load();
-  setInterval(load, 60000);
-  setInterval(wireNative, 30000);
-  if (bridge && bridge.syncNow) { try { bridge.syncNow(); } catch (e) {} }
+/* ---------- real computations ---------- */
+function logs(){return (S&&S.logs)||[]} function tasksAll(){return (S&&S.tasks)||[]}
+function doneOn(k){var ids={};logs().forEach(function(l){if(l.date===k&&l.status==='done')ids[l.taskId]=1});return Object.keys(ids).length}
+function dailyTasks(){return tasksAll().filter(function(t){return (t.level||'daily')==='daily'})}
+function ratioOn(k){var d=dailyTasks();return d.length?doneOn(k)/d.length:0}
+function streakCalc(match){var s=0,k=today();if(!match(k))k=addDays(k,-1);while(match(k)){s++;k=addDays(k,-1);if(s>3650)break}return s}
+function bestStreak(){var days={};logs().forEach(function(l){if(l.status==='done'&&l.date)days[l.date]=1});
+ var best=0,cur=0,k=addDays(today(),-364);for(var i=0;i<365;i++){cur=days[k]?cur+1:0;best=Math.max(best,cur);k=addDays(k,1)}return best}
+function focusOn(k){return ((S&&S.focus)||[]).filter(function(f){return f.date===k&&f.kind==='focus'}).reduce(function(n,f){return n+(f.minutes||0)},0)}
+function actOn(k){return ((S&&S.activity)||[]).filter(function(a){return a.date===k})}
+function actMin(k,re,verdict){return actOn(k).filter(function(a){return(!re||re.test((a.category||'')+' '+(a.app||'')+' '+(a.title||'')+' '+(a.site||'')))&&(!verdict||a.verdict===verdict)}).reduce(function(n,a){return n+(a.minutes||0)},0)}
+function apply(){
+ if(!S)return;var tk=today(),daily=dailyTasks(),done=doneOn(tk);
+ var momentum=daily.length?Math.round(done/daily.length*100):null;
+ var momWeek=daily.length?Math.round((ratioOn(tk)-ratioOn(addDays(tk,-7)))*100):null;
+ var streak=streakCalc(function(k){return doneOn(k)>0});
+ var focus=focusOn(tk),focusY=focusOn(addDays(tk,-1));
+ var hr=new Date().getHours();
+ setText('greet',(hr<12?'Good morning':hr<17?'Good afternoon':'Good evening')+', Ali');
+ setText('homeSub',daily.length?done+' of '+daily.length+' daily tasks done so far.':'No daily tasks yet — quick-add one in Daily.');
+ setText('kpiMomentum',momentum==null?'—':momentum);
+ setText('kpiMomentumSub',momentum==null?'No daily tasks yet':(momWeek>0?'▲ '+momWeek+' vs last week':momWeek<0?'▼ '+Math.abs(momWeek)+' vs last week':'Same as last week'));
+ setText('kpiStreak',streak+(streak===1?' day':' days'));setText('kpiStreakSub','Best: '+bestStreak()+' days');
+ setText('kpiToday',daily.length?done+' / '+daily.length:'—');setText('kpiTodaySub',daily.length?(daily.length-done)+' tasks left':'No daily tasks yet');
+ setText('kpiFocus',fmtMin(focus));setText('kpiFocusSub',focus===focusY?'Same as yesterday':(focus>focusY?'▲ ':'▼ ')+fmtMin(Math.abs(focus-focusY))+' vs yesterday');
+ setText('profStreak',streak+(streak===1?' day':' days'));setText('profMomentum',momentum==null?'—':momentum);
+ setText('profToday',daily.length?done+' / '+daily.length:'—');
+ // deadline (real field is due, fallback dueDate)
+ var deadlines=tasksAll().map(function(t){return{t:t,due:t.due||t.dueDate}}).filter(function(x){return x.due&&x.due>=tk})
+  .sort(function(a,b){return a.due<b.due?-1:1});
+ if(deadlines.length){var days=Math.round((new Date(deadlines[0].due+'T12:00:00')-new Date(tk+'T12:00:00'))/86400000);
+  setText('importantTitle',deadlines[0].t.title);
+  setText('importantText',days===0?'Due today.':days===1?'Due tomorrow.':'Due in '+days+' days ('+deadlines[0].due+').');
+ }else{setText('importantTitle','No upcoming deadline');setText('importantText','Add a due date on your laptop and it will appear here.')}
+ // momentum graph 14 real days
+ var pts=[];for(var i=13;i>=0;i--)pts.push(Math.round(ratioOn(addDays(tk,-i))*100));
+ var line=pts.map(function(v,i){return (i?'L':'M')+Math.round(i*320/13)+','+Math.round(112-v*0.92)}).join(' ');
+ var ml=document.getElementById('momLine'),mf=document.getElementById('momFill'),md=document.getElementById('momDot');
+ if(ml)ml.setAttribute('d',line);if(mf)mf.setAttribute('d',line+' L320,118 L0,118 Z');
+ if(md){md.setAttribute('cx','320');md.setAttribute('cy',String(Math.round(112-pts[13]*0.92)))}
+ setText('momToday','Today · '+(momentum==null?'—':momentum));
+ // balance donut from today's real activity categories
+ var study=actMin(tk,/study|course|university|learning/i),german=actMin(tk,/german|duolingo/i),coding=actMin(tk,/coding|github|vs code|leetcode/i);
+ var tot=study+german+coding,circ=201,off=0;
+ [['donut1',study],['donut2',german],['donut3',coding]].forEach(function(pair){var el=document.getElementById(pair[0]);if(!el)return;
+  var len=tot?pair[1]/tot*circ:0;el.setAttribute('stroke-dasharray',len+' '+circ);el.setAttribute('stroke-dashoffset',String(-off));off+=len});
+ setText('bal1','Study · '+(tot?Math.round(study/tot*100)+'%':'—'));
+ setText('bal2','German · '+(tot?Math.round(german/tot*100)+'%':'—'));
+ setText('bal3','Coding · '+(tot?Math.round(coding/tot*100)+'%':'—'));
+ // week bars last 7 real days: study/german/coding minutes
+ var wb=document.getElementById('weekBars');if(wb){wb.innerHTML='';
+  for(var d=6;d>=0;d--){var k=addDays(tk,-d),a=actMin(k,/study|course|university/i),b=actMin(k,/german|duolingo/i),c=actMin(k,/coding|github|vs code/i);
+   var t=a+b+c,h=t?Math.max(8,Math.min(78,t)):3;
+   var col=document.createElement('div');col.className='barcol'+(d===0?' today':'');
+   col.innerHTML='<div class="stack" style="height:'+h+'px"><i style="background:#8b6cf0;height:'+(t?a/t*100:0)+'%"></i><i style="background:#ff7f5c;height:'+(t?b/t*100:0)+'%"></i><i style="background:#5ea8f2;height:'+(t?c/t*100:0)+'%"></i></div><span>'+'SMTWTFS'[new Date(k+'T12:00:00').getDay()]+'</span>';
+   wb.appendChild(col)}}
+ // consistency heat 112 real days
+ var heat=document.getElementById('heat');if(heat){heat.innerHTML='';
+  for(var h=111;h>=0;h--){var r=ratioOn(addDays(tk,-h)),el=document.createElement('i');
+   el.className=r>=.8?'l4':r>=.55?'l3':r>=.3?'l2':r>0?'l1':'';heat.appendChild(el)}}
+ // hour x day from real activity timestamps (7 rows x 12 two-hour blocks)
+ var grid=[];for(var r2=0;r2<7;r2++)grid.push(new Array(12).fill(0));
+ ((S&&S.activity)||[]).forEach(function(a){if(!a.at)return;var dt=new Date(a.at);grid[(dt.getDay()+6)%7][Math.floor(dt.getHours()/2)]+=a.minutes||1});
+ logs().forEach(function(l){if(!l.at)return;var dt=new Date(l.at);grid[(dt.getDay()+6)%7][Math.floor(dt.getHours()/2)]+=l.minutes||5});
+ var hh=document.getElementById('hourHeat'),max=0,best={v:0,r:0,c:0};
+ grid.forEach(function(row,r){row.forEach(function(v,c){max=Math.max(max,v);if(v>best.v)best={v:v,r:r,c:c}})});
+ if(hh){hh.innerHTML='';grid.forEach(function(row){row.forEach(function(v){var e=document.createElement('i');
+   var f=max?v/max:0;e.style.background=f>.8?'#ff7f5c':f>.55?'#8b6cf0':f>.3?'#a88cff':f>0?'#cfc3f7':'#e3def5';hh.appendChild(e)})})}
+ setText('bestWindow',best.v?'Your sharpest window is '+(best.c*2)+'–'+(best.c*2+2)+'h on '+['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][best.r]+'s, from real activity.':'Not enough activity yet to learn your best window.');
+ // inferred energy from real learning vs waste + phone waste
+ var learn=actMin(tk,null,'learning')+actMin(tk,null,'productive'),waste=actMin(tk,null,'waste');
+ if(phone&&phone.usage){learn+=phone.usage.learningMinutes||0;waste+=phone.usage.wasteMinutes||0}
+ if(learn+waste>0){var energy=Math.round(learn/(learn+waste)*100),risk=Math.round(waste/(learn+waste)*100);
+  setText('energyPct',energy+'%');setText('energyLabel',energy>=65?'High':energy>=40?'Steady':'Low');
+  setMeter('energyMeter',energy);setText('distractLabel',risk>=50?'High':risk>=25?'Medium':'Low');setMeter('distractMeter',risk);
+  var arc=document.getElementById('energyArc');if(arc)arc.setAttribute('stroke-dasharray',(energy/100*226)+' 226');
+  setText('energyHint',energy>=65?'Good moment for one hard task.':energy>=40?'Steady — finish one open task.':'Waste is winning today — one small useful step now.');
+ }else{setText('energyPct','—');setText('energyLabel','No data yet');setText('distractLabel','No data yet')}
+ renderTasksReal();renderCodingCareer();renderReviews();renderSearchNotifs(deadlines);
+}
+/* tasks */
+function renderTasksReal(){
+ var tk=today(),doneIds={};logs().forEach(function(l){if(l.date===tk&&l.status==='done')doneIds[l.taskId]=1});
+ realTasks=dailyTasks().map(function(t){return{id:t.id,title:t.title,done:!!doneIds[t.id],t:t}});
+ if(typeof tasks!=='undefined'){tasks.length=0;realTasks.forEach(function(rt){
+   tasks.push([rt.title,(rt.t.category||'Daily')+(rt.t.due?' · due '+rt.t.due:''),rt.t.priority==='High'?'hot':'',rt.t.priority==='High'?'Urgent':'Today',rt.done])});
+  doneBase=0;if(typeof renderTasks==='function')renderTasks();}
+}
+function renderCodingCareer(){
+ var tk=today(),coding=tasksAll().filter(function(t){return/coding|github|leetcode|web dev|smart campus/i.test((t.category||'')+' '+t.title)});
+ var open=coding.filter(function(t){return !logs().some(function(l){return l.taskId===t.id&&l.status==='done'&&l.date===tk})});
+ setText('codingRotation',open.length?open[0].title:'no open coding task');
+ setText('codingTitle',open.length?open[0].title:'Coding');
+ setText('codingTag',open.length?'Open':'—');
+ setText('codingText',open.length?'Next from your real task list. Tap focus below, or open GitHub/LeetCode.':'No open coding task on your laptop list.');
+ var weekMin=0;for(var i=0;i<7;i++)weekMin+=actMin(addDays(tk,-i),/coding|github|vs code|leetcode/i);
+ setText('codingGoal',fmtMin(weekMin)+' this week');setMeter('codingMeter',Math.min(100,weekMin/360*100));
+ var gh=coding.filter(function(t){return/github/i.test(t.title)})[0];
+ var ghDone=gh&&logs().some(function(l){return l.taskId===gh.id&&l.status==='done'&&l.date>=addDays(tk,-6)});
+ setText('githubSub',gh?(ghDone?'Done this week':'Open this week — tap to open GitHub'):'No GitHub task in your list');
+ setText('githubTag',gh?(ghDone?'Done':'Open'):'—');
+ var gc=document.getElementById('githubCheck');if(gc)gc.textContent=ghDone?'✓':'';
+ var lc=coding.filter(function(t){return/leetcode/i.test(t.title)})[0];
+ var lcDone=lc&&logs().some(function(l){return l.taskId===lc.id&&l.status==='done'&&l.date===tk});
+ setText('leetcodeSub',lc?(lcDone?'Done today':'Open LeetCode'):'Open LeetCode');
+ var lcc=document.getElementById('leetcodeCheck');if(lcc)lcc.textContent=lcDone?'✓':'';
+ // career
+ var liMin=actMin(tk,/linkedin/i);if(phone&&phone.useful){var u=phone.useful.filter(function(x){return x.label==='LinkedIn'})[0];if(u)liMin+=u.minutes||0}
+ var xp=logs().filter(function(l){return l.date===tk&&l.status==='done'&&/linkedin|career/i.test((l.category||'')+' '+(l.title||''))}).reduce(function(n,l){return n+(l.points||0)},0);
+ setText('linkedinTag',xp?('+'+xp+' XP today'):'—');
+ setText('linkedinText',liMin?'You spent '+fmtMin(liMin)+' on LinkedIn today (real tracking).':'No LinkedIn time tracked yet today. One useful visit counts.');
+ var course=tasksAll().filter(function(t){return/coursera|course/i.test((t.category||'')+' '+t.title)})[0];
+ var courseDone=course&&logs().some(function(l){return l.taskId===course.id&&l.status==='done'&&l.date===tk});
+ setText('courseraTag',course?(course.due?'Due '+course.due:'In your plan'):'—');
+ setText('courseraText',course?course.title:'No Coursera task in your laptop list yet.');
+ setText('courseraPct',course?(courseDone?'Done today':'Open today'):'—');setMeter('courseraMeter',courseDone?100:0);
+ var ct=document.getElementById('careerTask');
+ if(ct){var urgent=tasksAll().filter(function(t){return(t.due||t.dueDate)&&((t.due||t.dueDate)>=tk)}).sort(function(a,b){return (a.due||a.dueDate)<(b.due||b.dueDate)?-1:1})[0];
+  ct.innerHTML=urgent?'<button class="row" data-go="daily"><span class="check"></span><span class="tasktext"><span class="rt">'+esc(urgent.title)+'</span><div class="rs">Due '+esc(urgent.due||urgent.dueDate)+'</div></span><span class="tag hot">Urgent</span></button>':'';}
+}
+function renderReviews(){
+ var tk=today(),weekLogs=logs().filter(function(l){return l.date>addDays(tk,-7)&&l.date<=tk&&l.status==='done'});
+ var expected=dailyTasks().length*7,doneWeek=weekLogs.length;
+ var pct=expected?Math.round(Math.min(1,doneWeek/expected)*100):0;
+ setText('reviewGrade',expected?(pct>=90?'Grade A':pct>=75?'Grade B':pct>=55?'Grade C':pct>=35?'Grade D':'Grade E'):'—');
+ setText('reviewTasks',expected?doneWeek+' / '+expected:'—');setMeter('reviewTasksMeter',pct);
+ var gDays=0;for(var i=0;i<7;i++){var k=addDays(tk,-i);
+  if(logs().some(function(l){return l.date===k&&l.status==='done'&&/german/i.test((l.category||'')+' '+(l.title||''))})||actMin(k,/german|duolingo/i)>=10)gDays++}
+ setText('reviewGerman',gDays+' / 7');setMeter('reviewGermanMeter',gDays/7*100);
+ var wasteNow=0,wastePrev=0;for(var j=0;j<7;j++){wasteNow+=actMin(addDays(tk,-j),null,'waste');wastePrev+=actMin(addDays(tk,-j-7),null,'waste')}
+ ((S&&S.phoneActivity)||[]).forEach(function(p){if(p.date>addDays(tk,-7))wasteNow+=p.wasteMinutes||0;else if(p.date>addDays(tk,-14))wastePrev+=p.wasteMinutes||0});
+ if(wastePrev>0){var ch=Math.round((wasteNow-wastePrev)/wastePrev*100);
+  setText('reviewWaste',(ch<=0?'▼ ':'▲ ')+Math.abs(ch)+'%');setMeter('reviewWasteMeter',Math.min(100,wasteNow/Math.max(1,wastePrev)*50));
+ }else{setText('reviewWaste',wasteNow?fmtMin(wasteNow)+' this week':'—');setMeter('reviewWasteMeter',wasteNow?50:0)}
+ // honest insight from real hour pattern
+ var hours=new Array(24).fill(0);logs().forEach(function(l){if(l.at&&l.status==='done')hours[new Date(l.at).getHours()]++});
+ var bh=hours.indexOf(Math.max.apply(null,hours));
+ setText('reviewInsight',hours[bh]?'You complete most tasks around '+bh+':00 ('+hours[bh]+' completions tracked). Protect that window for hard tasks.':'Not enough real activity yet for an honest insight.');
+ var sun=new Date();sun.setDate(sun.getDate()+((7-sun.getDay())%7||7));
+ setText('sundayBtn','Sunday report · '+sun.toLocaleDateString([],{day:'numeric',month:'short'}));
+}
+function renderSearchNotifs(deadlines){
+ var items=[];
+ tasksAll().slice(0,30).forEach(function(t){items.push({title:t.title,sub:(t.level||'daily')+(t.due?' · due '+t.due:''),go:'daily'})});
+ [['German words','German','german'],['Coding rotation','Coding','coding'],['LinkedIn & Coursera','Career','career'],['App limits & focus lock','Phone','phone'],['Weekly report card','Reviews','reviews']]
+ .forEach(function(x){items.push({title:x[0],sub:x[1],go:x[2]})});
+ var sr=document.getElementById('searchResults');
+ if(sr){sr.innerHTML=items.map(function(it){return '<button class="sheetitem" data-go="'+it.go+'"><span><b>'+esc(it.title)+'</b><small>'+esc(it.sub)+'</small></span></button>'}).join('');
+  $all('#searchResults [data-go]').forEach(function(b){b.onclick=function(){if(typeof go==='function')go(b.dataset.go)}});}
+ var notifs=[];
+ (deadlines||[]).slice(0,3).forEach(function(x){notifs.push({t:x.t.title,s:'Due '+x.due,go:'daily'})});
+ if(phone&&phone.budgets&&phone.usage){phone.budgets.forEach(function(b){
+   var used=(phone.usage.apps||[]).filter(function(a){return a.package===b.package})[0];
+   if(used&&b.minutes&&used.minutes>=b.minutes*0.8)notifs.push({t:b.label+' at '+used.minutes+' of '+b.minutes+' min',s:'Near your limit',go:'phone'})});}
+ var nl=document.getElementById('notifList');
+ if(nl)nl.innerHTML=notifs.length?notifs.map(function(n){return '<button class="sheetitem" data-go="'+n.go+'"><span><b>'+esc(n.t)+'</b><small>'+esc(n.s)+'</small></span><span class="chev">›</span></button>'}).join('')
+  :'<p class="sub" style="padding:6px">No notifications yet.</p>';
+ if(nl)$all('#notifList [data-go]').forEach(function(b){b.onclick=function(){if(typeof go==='function')go(b.dataset.go)}});
+ var badge=document.getElementById('notifBadge');
+ if(badge){badge.textContent=notifs.length;badge.style.display=notifs.length?'grid':'none'}
+}
+/* phone native status */
+function wireNative(){
+ try{phone=bridge&&bridge.getStatusJson?JSON.parse(bridge.getStatusJson()):null}catch(e){phone=null}
+ if(!phone){setText('phoneScreen','—');return}
+ var u=phone.usage||{};
+ setText('phoneScreen',fmtMin(u.screenMinutes||0));
+ var yest=((S&&S.phoneActivity)||[]).filter(function(p){return p.date===addDays(today(),-1)})[0];
+ setText('phoneScreenSub',yest?(((u.screenMinutes||0)<=yest.screenMinutes?'▼ ':'▲ ')+fmtMin(Math.abs((u.screenMinutes||0)-yest.screenMinutes))+' vs yesterday'):'Tracking today');
+ setText('phoneUnlocks',String(u.unlocks||0));setText('phoneUnlocksSub','Unlocks today');
+ var ll=document.getElementById('limitsList');
+ if(ll){ll.innerHTML=(phone.budgets||[]).map(function(b){
+   var used=(u.apps||[]).filter(function(a){return a.package===b.package})[0];
+   var mins=used?used.minutes:0,pct=b.minutes?Math.min(100,mins/b.minutes*100):0;
+   return '<div class="limit">'+esc(b.label.replace(' (Shorts watch)',''))+' <span>'+mins+' / '+b.minutes+' min'+(b.installed?'':' · not installed')+'</span></div><div class="meter"><i style="width:'+pct+'%"></i></div>'}).join('')||'<p class="sub">No limits set.</p>'}
+ var labels={usage:'Usage access',accessibility:'App tracking',notificationListener:'Notification counting',deviceAdmin:'Device admin',battery:'Battery unrestricted',overlay:'Focus blocker',exactAlarm:'Exact alarms',notifications:'Notifications'};
+ var permHtml=phone.permissions?Object.keys(labels).map(function(k){
+   var on=!!phone.permissions[k];
+   return '<button class="limit permrow" data-perm="'+k+'" style="width:100%;padding:10px 0;text-align:left;min-height:44px">'+labels[k]+' <span style="color:'+(on?'#177245':'#b3401e')+'">'+(on?'On ✓':'Tap to allow')+'</span></button>'}).join(''):'';
+ ['permList','settingsPermList'].forEach(function(id){var pl=document.getElementById(id);if(pl&&permHtml)pl.innerHTML=permHtml});
+ $all('.permrow').forEach(function(r){r.onclick=function(){if(bridge&&bridge.grantPermission)bridge.grantPermission(r.dataset.perm)}});
+ setText('setConnSub',online?'Connected to your laptop':'Offline — will sync automatically');
+ var dark=document.querySelector('.screen').classList.contains('dark');
+ setText('setThemeTag',dark?'On':'Off');
+ if(phone.lock&&phone.lock.active)setText('lockBtn','Locked · '+phone.lock.minutesLeft+' min left · unlock on laptop');
+ if(S)apply();
+}
+/* actions */
+function openUrl(url){if(bridge&&bridge.openExternal)bridge.openExternal(url);else window.open(url,'_blank')}
+function openApp(pkg,url){if(bridge&&bridge.openApp)bridge.openApp(pkg,url);else openUrl(url)}
+var list=document.getElementById('taskList');
+if(list)list.addEventListener('click',function(e){
+ var row=e.target.closest&&e.target.closest('.row');if(!row)return;
+ var idx=Array.prototype.indexOf.call(list.querySelectorAll('.row'),row),t=realTasks[idx];if(!t)return;
+ var nowDone=row.classList.contains('done');
+ post(nowDone?'/api/complete':'/api/undo',{taskId:t.id,title:t.title},true)
+  .then(function(){t.done=nowDone;load()}).catch(function(){if(typeof toast==='function')toast('Offline — will sync automatically')});
+});
+/* quick add: real input sheet (WebView prompt is unreliable) */
+var qa=document.getElementById('quickAdd');
+if(qa)qa.addEventListener('click',function(e){e.stopImmediatePropagation();e.preventDefault();showQuickAdd()},true);
+function showQuickAdd(){
+ var old=document.getElementById('qaSheet');if(old)old.remove();
+ var sh=document.createElement('div');sh.className='sheet on';sh.id='qaSheet';
+ sh.innerHTML='<div class="handle"></div><h3>Quick add task</h3><div class="searchbox"><input id="qaInput" type="text" placeholder="Task title…" autocomplete="off" maxlength="90"></div><button class="cta" id="qaSave">Add task</button>';
+ document.querySelector('.screen').appendChild(sh);
+ var sc=document.getElementById('scrim');if(sc)sc.classList.add('on');
+ var input=document.getElementById('qaInput');setTimeout(function(){input.focus()},80);
+ function close(){sh.remove();if(sc)sc.classList.remove('on')}
+ if(sc)sc.onclick=close;
+ function save(){var title=input.value.trim();if(!title){input.focus();return}
+  if(realTasks.some(function(t){return t.title.toLowerCase()===title.toLowerCase()})){if(typeof toast==='function')toast('That task already exists');return}
+  // immediate UI
+  realTasks.push({id:'pending-'+Date.now(),title:title,done:false,t:{title:title,category:'Personal',priority:'Medium'}});
+  if(typeof tasks!=='undefined'){tasks.push([title,'Personal','','Today',false]);doneBase=0;renderTasks()}
+  close();if(typeof toast==='function')toast('Added: '+title);
+  post('/api/tasks',{title:title,level:'daily'},true).then(load)
+   .catch(function(){if(typeof toast==='function')toast('Saved on phone — will sync to laptop')});}
+ document.getElementById('qaSave').onclick=save;
+ input.addEventListener('keydown',function(ev){if(ev.key==='Enter')save()});
+}
+/* german controls */
+function speakGerman(){var w=gWords[gIdx],text=w[0]+'. '+w[2];
+ if(bridge&&bridge.speak)bridge.speak(text,'de-DE');
+ else try{var u=new SpeechSynthesisUtterance(text);u.lang='de-DE';u.rate=.85;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}}
+var speakBtn=document.getElementById('speak');
+if(speakBtn)speakBtn.addEventListener('click',function(e){e.stopImmediatePropagation();e.preventDefault();speakGerman()},true);
+// next/prev/known buttons injected under speak
+(function(){var page=$('[data-page="german"] .card');if(!page||document.getElementById('gNext'))return;
+ var row=document.createElement('div');row.style.cssText='display:flex;gap:8px;margin-top:10px';
+ row.innerHTML='<button class="cta soft" id="gPrev">← Prev</button><button class="cta soft" id="gKnown">I know this ✓</button><button class="cta soft" id="gNext">Next →</button>';
+ page.appendChild(row);
+ document.getElementById('gNext').onclick=function(){gIdx=(gIdx+1)%5;renderGerman()};
+ document.getElementById('gPrev').onclick=function(){gIdx=(gIdx+4)%5;renderGerman()};
+ document.getElementById('gKnown').onclick=function(){gKnown[gWords[gIdx][0]]=true;store('mb-german-known',JSON.stringify(gKnown));report('german-word','German word known: '+gWords[gIdx][0]);gIdx=(gIdx+1)%5;renderGerman()};
+})();
+var duo=document.getElementById('duolingoBtn');if(duo)duo.onclick=function(){openApp('com.duolingo','https://www.duolingo.com')};
+var gc=document.getElementById('germanCourseBtn');if(gc)gc.onclick=function(){openApp('com.google.android.youtube','https://www.youtube.com/results?search_query=german+a1+course+9+hours')};
+var li=document.getElementById('linkedinBtn');if(li)li.onclick=function(){openApp('com.linkedin.android','https://www.linkedin.com/feed/')};
+var co=document.getElementById('courseraBtn');if(co)co.onclick=function(){openApp('org.coursera.android','https://www.coursera.org')};
+var gh=document.getElementById('githubRow');if(gh)gh.onclick=function(){openApp('com.github.android','https://github.com/alithecoder-hue')};
+var lc=document.getElementById('leetcodeRow');if(lc)lc.onclick=function(){openUrl('https://leetcode.com/problemset/')};
+/* focus timer real */
+var focusTimer=null,focusLeft=0;
+var fb=document.getElementById('focusBtn');
+if(fb)fb.onclick=function(){
+ if(focusTimer){clearInterval(focusTimer);focusTimer=null;fb.textContent='Start 25-min focus →';return}
+ focusLeft=25*60;fb.textContent='Focusing… 25:00 (tap to stop)';
+ focusTimer=setInterval(function(){focusLeft--;
+  fb.textContent='Focusing… '+Math.floor(focusLeft/60)+':'+String(focusLeft%60).padStart(2,'0')+' (tap to stop)';
+  if(focusLeft<=0){clearInterval(focusTimer);focusTimer=null;fb.textContent='Start 25-min focus →';
+   post('/api/focus',{minutes:25,kind:'focus'},true).then(load).catch(function(){});
+   if(typeof toast==='function')toast('Focus complete — 25 minutes logged')}},1000);
+};
+/* lock */
+var lockBtn=document.getElementById('lockBtn');
+if(lockBtn)lockBtn.addEventListener('click',function(e){e.stopImmediatePropagation();e.preventDefault();
+ if(phone&&phone.lock&&phone.lock.active){if(typeof toast==='function')toast('Locked — unlock code is on your laptop');return}
+ if(bridge&&bridge.startPhoneLock){if(window.confirm('Lock phone for 25 minutes? Unlock code will show only on your laptop. Emergency calls always work.'))bridge.startPhoneLock(25)}
+ else if(typeof toast==='function')toast('Focus lock is available in the phone app')},true);
+var setThemeRow=document.getElementById('setThemeRow');
+if(setThemeRow)setThemeRow.onclick=function(){var tb=document.getElementById('themeBtn');if(tb)tb.click();setTimeout(wireNative,50)};
+var setConnRow=document.getElementById('setConnRow');
+if(setConnRow)setConnRow.onclick=function(){if(bridge&&bridge.syncNow)bridge.syncNow();load();wireNative()};
+var setAppInfoRow=document.getElementById('setAppInfoRow');
+if(setAppInfoRow)setAppInfoRow.onclick=function(){if(bridge&&bridge.grantPermission)bridge.grantPermission('appInfo')};
+window.__markbookLockResult=function(ok,msg){if(typeof toast==='function')toast(msg||(ok?'Locked':'Lock failed'));wireNative()};
+/* settings persist + theme */
+function bindSwitch(id,key,fn){var el=document.getElementById(id);if(!el)return;
+ var saved=readStore('mb-set-'+key);if(saved!=='')el.setAttribute('aria-checked',saved);
+ el.addEventListener('click',function(){setTimeout(function(){var on=el.getAttribute('aria-checked')==='true';
+  store('mb-set-'+key,String(on));if(fn)fn(on);report('settings',key+' '+(on?'on':'off'))},0)});}
+bindSwitch('notifSwitch','notifications');bindSwitch('limitsSwitch','limits');bindSwitch('reportSwitch','autoreport');
+(function(){var dark=readStore('mb-theme')==='dark';if(dark&&typeof setTheme==='function')setTheme(true);
+ var tb=document.getElementById('themeBtn');if(tb)tb.addEventListener('click',function(){setTimeout(function(){
+  store('mb-theme',document.querySelector('.screen').classList.contains('dark')?'dark':'light')},0)});
+ var ts=document.getElementById('themeSwitch');if(ts)ts.addEventListener('click',function(){setTimeout(function(){
+  store('mb-theme',document.querySelector('.screen').classList.contains('dark')?'dark':'light')},0)});})();
+window.__markbookBack=function(){
+ var qa2=document.getElementById('qaSheet');if(qa2){qa2.remove();var sc=document.getElementById('scrim');if(sc)sc.classList.remove('on');return true}
+ var open=document.querySelector('.sheet.on');if(open&&typeof closeSheet==='function'){closeSheet();return true}
+ var home=document.querySelector('[data-page="home"]');
+ if(home&&!home.classList.contains('on')&&typeof go==='function'){go('home');return true}
+ return false};
+renderGerman();wireNative();load();
+setInterval(load,60000);setInterval(wireNative,30000);
+if(bridge&&bridge.syncNow){try{bridge.syncNow()}catch(e){}}
+window.__markbookReal={apply:apply,load:load,words:WORDS,gWords:function(){return gWords},queue:function(){return queue}};
 })();
 </script>
 </body>

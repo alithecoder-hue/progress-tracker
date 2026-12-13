@@ -35,6 +35,28 @@ html,body{height:100%;margin:0!important;padding:0!important;overflow:hidden}
    --mb-safe-* injected from real WindowInsets; env() fallback for safety. */
 :root{--mb-safe-top:0px;--mb-safe-bottom:0px}
 .notch,.status{display:none!important}
+/* Header geometry (Ali screenshot): native container already pads exactly
+   status-bar height. Artifact header inside it: 10px top, 12px bottom,
+   16px left, 12px right, 38px logo/actions, vertically centred.
+   Total from screen top = statusBarHeight + 10px; no extra gap, no clip. */
+.apphead{padding:10px 12px 12px 16px!important;gap:9px;align-items:center;min-height:60px;flex:none}
+.apphead img{width:38px;height:38px;flex:none}
+.apphead .ttl{flex:1 1 auto;min-width:0;overflow:hidden}
+.apphead b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.apphead span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.headacts{flex:none;gap:0}
+.iconbtn{width:40px;height:40px;flex:none}
+.avatar{width:38px;height:38px;flex:none;margin-left:2px}
+.viewport{padding:2px 16px 18px;min-height:0}
+.sheet{max-height:86%;overflow-y:auto;padding-bottom:calc(16px + var(--mb-safe-bottom))}
+.toast{white-space:normal;text-align:center;line-height:1.35}
+.row .tasktext{flex:1;min-width:0}
+.rt,.rs{overflow-wrap:anywhere}
+.kpi strong{font-size:clamp(24px,7vw,31px);white-space:nowrap}
+.limit{gap:10px}.limit span{text-align:right;overflow-wrap:anywhere}
+.chip{min-height:44px}.cta{min-height:48px}.sheetitem{min-height:56px}
+.permrow{border:0;background:none;font:inherit}
+@media (max-width:360px){.apphead{padding-left:12px!important;padding-right:8px!important;gap:6px}.iconbtn{width:36px}.kpis{gap:8px}.card{padding:13px}}
 """
 
 html = """<!DOCTYPE html>
@@ -56,6 +78,8 @@ html = """<!DOCTYPE html>
 assert 'data-page="home"' in html and 'id="nav"' in html and "AndroidMarkbook" in html
 if 'type="range"' in html:
     sys.exit("slider found in phone assets")
+for dummy in ('Momentum</label><strong>82','7 / 10','3h 20m','Grade B+','seed(i+3)','doneBase=4','preview data'):
+    if dummy in html: sys.exit('dummy data in assets: '+dummy)
 visible = html.split("<script>")[0]
 for leak in ("100.91.30.63", "/api/", "17321"):
     if leak in visible:

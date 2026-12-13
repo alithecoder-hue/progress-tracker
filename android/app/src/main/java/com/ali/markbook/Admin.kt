@@ -108,10 +108,24 @@ object Admin {
                             Uri.parse("package:${ctx.packageName}")))
                     }
                 }
-                "notifications" -> if (Build.VERSION.SDK_INT >= 33 && act != null) {
-                    act.requestPermissions(
-                        arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7)
+                "notifications" -> {
+                    // Open the app's notification settings page directly so
+                    // Ali can toggle it there (runtime prompt only once).
+                    try {
+                        ctx.startActivity(Intent(
+                            Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                            putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)
+                        })
+                    } catch (e: Exception) {
+                        if (Build.VERSION.SDK_INT >= 33 && act != null) {
+                            act.requestPermissions(
+                                arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7)
+                        }
+                    }
                 }
+                "appInfo" -> ctx.startActivity(Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:${ctx.packageName}")))
             }
         } catch (e: Exception) {
             Toast.makeText(ctx, "Could not open Settings", Toast.LENGTH_LONG).show()

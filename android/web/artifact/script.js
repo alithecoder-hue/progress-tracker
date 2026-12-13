@@ -7,7 +7,7 @@ var sections=[
  ["phone","Phone",'<rect x="7" y="2" width="10" height="20" rx="3"/><path d="M11 18h2"/>'],
  ["more","More",'<rect x="4" y="4" width="7" height="7" rx="2.2"/><rect x="13" y="4" width="7" height="7" rx="2.2"/><rect x="4" y="13" width="7" height="7" rx="2.2"/><rect x="13" y="13" width="7" height="7" rx="2.2"/>']
 ];
-var moreIds=["coding","career","reviews"];
+var moreIds=["coding","career","reviews","settings"];
 var nav=document.getElementById('nav'),vp=document.getElementById('vp');
 var scrim=document.getElementById('scrim');
 function openSheet(id){
@@ -46,7 +46,7 @@ document.querySelectorAll('[data-go]').forEach(function(el){if(!el.closest('#nav
 /* top bar: profile, search, notifications, theme */
 var screenEl=document.querySelector('.screen');
 document.getElementById('avatarBtn').onclick=function(){openSheet('profileSheet')};
-document.getElementById('settingsRow').onclick=function(){openSheet('settingsSheet')};
+document.getElementById('settingsRow').onclick=function(){go('settings')};
 document.getElementById('searchBtn').onclick=function(){
  openSheet('searchSheet');
  setTimeout(function(){document.getElementById('searchInput').focus()},380);
@@ -96,54 +96,33 @@ document.getElementById('logoutRow').onclick=function(){
 };
 document.getElementById('loginBtn').onclick=function(){
  document.getElementById('logoutScreen').classList.remove('on');
- toast('Welcome back, Ali — streak intact');
+ toast('Welcome back, Ali');
 };
 
-/* week stacked bars */
-var week=[["M",38,22,14],["T",46,18,20],["W",30,26,12],["T",52,20,24],["F",44,30,16],["S",58,24,28],["S",50,34,22]];
-var wb=document.getElementById('weekBars');
-week.forEach(function(d,i){
- var total=d[1]+d[2]+d[3],h=Math.round(total*0.72);
- var c=document.createElement('div');c.className='barcol'+(i===6?' today':'');
- c.innerHTML='<div class="stack" style="height:'+h+'px"><i style="background:#8b6cf0;height:'+(d[1]/total*100)+'%"></i><i style="background:#ff7f5c;height:'+(d[2]/total*100)+'%"></i><i style="background:#5ea8f2;height:'+(d[3]/total*100)+'%"></i></div><span>'+d[0]+'</span>';
- wb.appendChild(c);
-});
-/* heatmaps (seeded pattern, preview data) */
-function seed(n){var x=Math.sin(n*127.1)*43758.5453;return x-Math.floor(x)}
-var heat=document.getElementById('heat');
-for(var i=0;i<112;i++){var v=seed(i+3);var el=document.createElement('i');el.className=v>.82?'l4':v>.62?'l3':v>.42?'l2':v>.22?'l1':'';heat.appendChild(el)}
-var hh=document.getElementById('hourHeat');
-for(var j=0;j<84;j++){var hr=j%12,day=Math.floor(j/12);var peak=Math.exp(-Math.pow(hr-10,2)/6)+.55*Math.exp(-Math.pow(hr-4,2)/4);var e=document.createElement('i');e.style.background=peak>.85?'#ff7f5c':peak>.6?'#8b6cf0':peak>.38?'#a88cff':peak>.2?'#cfc3f7':'#e3def5';if(day===6&&hr>9)e.style.background='#e3def5';hh.appendChild(e)}
+/* charts are drawn by real.js from real logs/activity only */
+var week=[];var wb=document.getElementById('weekBars');
+function seed(n){return 0}
+var heat=document.getElementById('heat');var hh=document.getElementById('hourHeat');
+/* daily tasks (real tasks injected by real.js; empty until laptop sync) */
 
-/* daily tasks */
-var tasks=[
- ["University nomination checklist","Purdue · Aydın · Białystok","hot","Urgent",true],
- ["German lesson + 10 words","Duolingo · Du und Du","", "20 min",true],
- ["Smart Campus: Live Board polish","Coding rotation","","45 min",true],
- ["LinkedIn: one useful post","Career","","15 min",false],
- ["Coursera plan check","Starts Tuesday","","10 min",false],
- ["Evening review + journal","One honest line","","5 min",false]
-];
-var list=document.getElementById('taskList'),doneBase=4;
+var tasks=[];
+var list=document.getElementById('taskList'),doneBase=0;
 function renderTasks(){
  list.innerHTML='';var done=doneBase;
  tasks.forEach(function(t,idx){
   if(t[4])done++;
   var b=document.createElement('button');b.className='row'+(t[4]?' done':'');
-  b.innerHTML='<span class="check">'+(t[4]?'✓':'')+'</span><span><span class="rt">'+t[0]+'</span><div class="rs">'+t[1]+'</div></span><span class="tag '+t[2]+'">'+t[3]+'</span>';
+  b.innerHTML='<span class="check">'+(t[4]?'✓':'')+'</span><span class="tasktext"><span class="rt"></span><div class="rs"></div></span><span class="tag '+t[2]+'"></span>';b.querySelector('.rt').textContent=t[0];b.querySelector('.rs').textContent=t[1];b.querySelector('.tag').textContent=t[3];
   b.onclick=function(){tasks[idx][4]=!tasks[idx][4];renderTasks()};
   list.appendChild(b);
  });
- var pct=Math.round(done/10*100);
+ var pct=tasks.length?Math.round(done/tasks.length*100):0;
  document.getElementById('dailyPct').textContent=pct+'%';
  document.getElementById('dailyMeter').style.width=pct+'%';
- document.getElementById('dailySub').textContent=done+' of 10 done — tap a task to complete it.';
+ document.getElementById('dailySub').textContent=tasks.length?(done+' of '+tasks.length+' done — tap a task to complete it.'):'No daily tasks yet — connect your laptop or quick-add one.'; if(!tasks.length){var e=document.createElement('div');e.className='card';e.innerHTML='<p class="sub" style="margin:0">No tasks yet.</p>';list.appendChild(e)}
 }
 renderTasks();
-document.getElementById('quickAdd').onclick=function(){
- tasks.push(["New task — tap to complete","Just added","","Today",false]);renderTasks();
- vp.scrollTo({top:vp.scrollHeight,behavior:'smooth'});
-};
+document.getElementById('quickAdd').onclick=function(){toast('Connect your laptop to add a task')};
 /* german */
 document.getElementById('speak').onclick=function(){
  try{var u=new SpeechSynthesisUtterance('der Mut. Mut ist, weiterzumachen, wenn niemand zuschaut.');u.lang='de-DE';u.rate=.88;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}
@@ -151,12 +130,8 @@ document.getElementById('speak').onclick=function(){
 document.querySelectorAll('#matchChips .chip').forEach(function(c){
  c.onclick=function(){
   document.querySelectorAll('#matchChips .chip').forEach(function(x){x.classList.remove('sel','right')});
-  if(c.dataset.right){c.classList.add('right');document.getElementById('matchHint').textContent='Correct ✓ +10 XP'}
+  if(c.dataset.right){c.classList.add('right');document.getElementById('matchHint').textContent='Correct ✓'}
   else{c.classList.add('sel');document.getElementById('matchHint').textContent='Not quite — try again'}
  };
 });
-document.getElementById('lockBtn').onclick=function(){
- this.textContent='Locked · unlock code is on your laptop';
- setTimeout(function(){document.getElementById('lockBtn').textContent='Start 25-min focus lock'},3200);
-};
-
+document.getElementById('lockBtn').onclick=function(){toast('Focus lock is available in the phone app')};

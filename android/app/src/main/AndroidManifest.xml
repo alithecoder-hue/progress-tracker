@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.ali.markbook"
-    android:versionCode="7"
-    android:versionName="2.0.4">
+    android:versionCode="8"
+    android:versionName="2.1.0">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
     <supports-screens android:smallScreens="true" android:normalScreens="true"
         android:largeScreens="true" android:xlargeScreens="true" android:anyDensity="true" />
@@ -21,6 +21,19 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:ignore="QueryAllPackagesPermission" xmlns:tools="http://schemas.android.com/tools" />
+    <queries>
+        <package android:name="com.duolingo" />
+        <package android:name="com.linkedin.android" />
+        <package android:name="com.chess" />
+        <package android:name="org.coursera.android" />
+        <package android:name="com.github.android" />
+        <package android:name="com.google.android.youtube" />
+        <package android:name="com.instagram.android" />
+        <package android:name="com.facebook.katana" />
+        <package android:name="com.zhiliaoapp.musically" />
+        <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="https" /></intent>
+        <intent><action android:name="android.speech.tts.TextToSpeechService" /></intent>
+    </queries>
     <application
         android:label="Markbook"
         android:icon="@mipmap/ic_launcher"
