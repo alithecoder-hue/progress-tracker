@@ -181,8 +181,8 @@
         <button data-density="comfortable">Comfortable</button>
       </span>
     </label>
-    <label>Corner radius <input type="range" id="radiusRange" min="0" max="36" value="14"></label>
-    <label>Opacity <input type="range" id="opacityRange" min="45" max="100" value="100"></label>
+    <label>Corner radius <span class="seg"><button type="button" data-step="radius:-2">−</button><button type="button" id="radiusValue">14</button><button type="button" data-step="radius:2">+</button></span></label>
+    <label>Opacity <span class="seg"><button type="button" data-step="opacity:-5">−</button><button type="button" id="opacityValue">100</button><button type="button" data-step="opacity:5">+</button></span></label>
     <label>Show statistics <input type="checkbox" id="chkStats" checked></label>
     <label>Show urgent <input type="checkbox" id="chkUrgent" checked></label>
     <label>Show daily record <input type="checkbox" id="chkDaily" checked></label>
@@ -271,8 +271,8 @@
     $('#btnLock').innerHTML = prefs.lock ? ICONS.lock : ICONS.unlock;
     $('#btnLock').title = prefs.lock ? 'Locked to desktop — click to unlock and move' : 'Unlocked — drag to move, click to lock here';
     $('#themeSel').value = prefs.theme;
-    $('#radiusRange').value = prefs.radius;
-    $('#opacityRange').value = prefs.opacity;
+    $('#radiusValue').textContent = prefs.radius;
+    $('#opacityValue').textContent = prefs.opacity;
     $('#chkStats').checked = prefs.showStats !== false;
     $('#chkUrgent').checked = prefs.showUrgent !== false;
     $('#chkDaily').checked = prefs.showDaily !== false;
@@ -446,10 +446,12 @@ function speakReply(text) {
     if (prefs.theme === 'wallpaper' || prefs.theme === 'auto') await loadWallpaper();
     applyPrefs(); savePrefs();
   });
-  $('#radiusRange').addEventListener('input', (e) => { prefs.radius = parseInt(e.target.value, 10); applyPrefs(); });
-  $('#radiusRange').addEventListener('change', savePrefs);
-  $('#opacityRange').addEventListener('input', (e) => { prefs.opacity = parseInt(e.target.value, 10); applyPrefs(); });
-  $('#opacityRange').addEventListener('change', savePrefs);
+  document.querySelectorAll('[data-step]').forEach((b) => b.addEventListener('click', () => {
+    const [key, delta] = b.dataset.step.split(':');
+    const limits = { radius: [0, 36], opacity: [45, 100] };
+    prefs[key] = Math.max(limits[key][0], Math.min(limits[key][1], prefs[key] + parseInt(delta, 10)));
+    applyPrefs(); savePrefs();
+  }));
   [['chkStats', 'showStats'], ['chkUrgent', 'showUrgent'], ['chkDaily', 'showDaily'], ['chkAutoOpen', 'autoOpen']]
     .forEach(([id, key]) => $('#' + id).addEventListener('change', (e) => { prefs[key] = e.target.checked; applyPrefs(); savePrefs(); }));
 

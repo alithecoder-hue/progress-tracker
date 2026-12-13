@@ -248,7 +248,15 @@ function confetti() {
 function openModal(html) { $('#modalBox').innerHTML = html; $('#modalBackdrop').hidden = false; }
 function closeModal() { $('#modalBackdrop').hidden = true; $('#modalBox').innerHTML = ''; }
 $('#modalBackdrop').addEventListener('click', (e) => { if (e.target.id === 'modalBackdrop') closeModal(); });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeModal();
+  const tag=(e.target&&e.target.tagName)||'';
+  if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='k') { e.preventDefault(); openPalette(); return; }
+  if (tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT') return;
+  if (e.key==='?') openShortcuts();
+  else if (e.key.toLowerCase()==='v') { const b=document.querySelector('[data-action="voice"]'); if(b) b.click(); }
+  else if (/^[1-9]$/.test(e.key)) { const views=['dashboard','daily','german','coding','career','weekly','monthly','year','review']; view=views[Number(e.key)-1]; render(); }
+});
 
 /* ---------- focus timer ---------- */
 const timer = { total: 25 * 60, left: 25 * 60, running: false, handle: null, preset: 25 };
@@ -297,102 +305,313 @@ function coachMessage() {
   return { them: 'Morning, Ali. ' + d.total + ' tasks, one day, zero excuses needed. First win before noon: "' + (open[0] ? open[0].title : '') + '". I will be here checking every 30 minutes. ', me: 'Let\'s build momentum ' + m + ' → 100' };
 }
 
-/* ---------- dashboard ---------- */
-function renderDashboard() {
-  const daily = tasksFor('daily');
-  const d = levelStats('daily'), w = levelStats('weekly'), mo = levelStats('monthly');
-  const ranks = categoryRanks().slice(0, 4);
-  const maxRank = Math.max(1, ...ranks.map((r) => Math.max(r.points, r.potential)));
-  const coach = coachMessage();
-  const now = new Date();
-  const timeStr = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-
-  // week bars Mon..Sun
-  const monday = new Date(); const dow = (monday.getDay() + 6) % 7; monday.setDate(monday.getDate() - dow);
-  const dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  const weekData = dayNames.map((name, i) => {
-    const dt = new Date(monday); dt.setDate(monday.getDate() + i);
-    const key = dkey(dt);
-    return { name, key, focus: focusMinutesOn(key, 'focus'), brk: focusMinutesOn(key, 'break'), isToday: key === todayKey() };
-  });
-  const maxBar = Math.max(45, ...weekData.map((x) => Math.max(x.focus, x.brk)));
-  const barH = (v) => Math.max(12, Math.round((v / maxBar) * 150));
-
-  const dashDaily = daily.filter((t) => { const l = logFor(t); return !l || (l.status !== 'done' && l.status !== 'skipped'); })
-    .concat(daily.filter((t) => { const l = logFor(t); return l && (l.status === 'done' || l.status === 'skipped'); }))
-    .slice(0, 6);
-  const cards = dashDaily.length ? dashDaily.map((t, i) => {
-    const log = logFor(t);
-    const done = log && log.status === 'done';
-    const skipped = log && log.status === 'skipped';
-    const pct = done ? 100 : skipped ? 100 : 8;
-    return '<article class="task-card ' + COLORS[i % COLORS.length] + (done ? ' done' : '') + '">' +
-      '<span class="priority-chip ' + t.priority.toLowerCase() + '">' + esc(t.priority) + ' Priority</span>' +
-      '<h3 class="task-title">' + esc(t.title) + '</h3>' +
-      '<div class="task-cat">' + esc(t.category || 'Personal') + ' · ' + (t.points || 10) + ' pts</div>' +
-      '<div class="task-avatars"><span style="background:' + catColor(t.category) + '">' + esc(String(t.category || 'P').slice(0, 1)) + '</span><span style="background:#1c1a16">A</span></div>' +
-      ((t.subtasks || []).length ? '<div style="margin-top:10px;display:grid;gap:5px">' + t.subtasks.map((sub, idx) =>
-        '<label style="display:flex;gap:8px;align-items:center;font-size:13px;cursor:pointer;' + (sub.done ? 'opacity:.55;text-decoration:line-through' : '') + '">' +
-        '<input type="checkbox" data-action="toggle-subtask" data-task="' + t.id + '" data-idx="' + idx + '"' + (sub.done ? ' checked' : '') + '> ' + esc(sub.title) + '</label>').join('') + '</div>' : '') +
-      (t.due ? '<div style="margin-top:8px;font-size:12px;opacity:.75">Deadline ' + esc(t.due) + '</div>' : '') +
-      '<div class="task-spacer"></div>' +
-      (done ? '<span class="status-tag done">✓ Done' + (log.minutes ? ' · ' + log.minutes + ' min' : '') + (log.enjoyment ? ' · ' + '★'.repeat(log.enjoyment) : '') + '</span>'
-        : skipped ? '<span class="status-tag skipped">Skipped — ' + esc(log.reason || '') + '</span>' : '') +
-      '<div class="task-foot" style="margin-top:12px"><div class="progress-track"><div class="progress-fill" style="width:' + pct + '%"></div></div><span class="task-count">' + (done ? '1/1' : '0/1') + '</span></div>' +
-      (t.link ? '<div style="margin-top:8px"><button class="btn-ghost" data-open-url="' + esc(t.link) + '">↗ Open direct link</button></div>' : '') +
-      '<div class="task-actions">' +
-      (done || skipped
-        ? '<button class="btn-complete is-done" data-action="undo" data-id="' + t.id + '">↩ Undo</button>'
-        : '<button class="btn-complete" data-action="complete" data-id="' + t.id + '">✓ Complete</button><button class="btn-ghost" data-action="skip" data-id="' + t.id + '">Skip</button>') +
-      '</div></article>';
-  }).join('') : '<div class="empty"><div class="big"></div><strong>No daily tasks yet</strong>Add your first one with + New Task.</div>';
-
-  $('#main').innerHTML =
-    subhead("Ali's Markbook", 'Personal tracker · ' + periodLabel('daily')) + nowCardHTML() +
-    '<section class="dash-top">' +
-      '<div class="panel white"><div class="panel-head"><h2>Today Task</h2><button class="see-all" data-action="goto" data-view="daily">See All (' + daily.length + ')</button></div>' +
-      '<div class="today-cards' + (daily.length > 3 ? ' many' : '') + '">' + cards + '</div></div>' +
-      '<div class="panel"><div class="panel-head"><h2>Progress</h2><span class="hint">Momentum ' + momentumScore() + '/100</span></div>' +
-      '<div class="rings-wrap"><div class="ring-legend">' +
-        '<div class="legend-item"><span class="dot" style="background:#8a7a5c"></span><label>Daily Done</label><div class="pct">' + d.pct + '%</div></div>' +
-        '<div class="legend-item"><span class="dot" style="background:#c2502a"></span><label>Weekly</label><div class="pct">' + w.pct + '%</div></div>' +
-        '<div class="legend-item"><span class="dot" style="background:#4a6b7a"></span><label>Monthly</label><div class="pct">' + mo.pct + '%</div></div>' +
-      '</div>' + ringSVG([d.pct, w.pct, mo.pct]) + '</div></div>' +
-    '</section>' +
-    '<section class="dash-bottom">' +
-      '<div class="panel"><div class="panel-head"><h2>Rank Performance</h2><button class="see-all" data-action="goto" data-view="review">See All</button></div>' +
-        (ranks.length ? ranks.map((r) => '<div class="rank-row"><div class="rank-avatar" style="background:' + catColor(r.category) + '">' + esc(String(r.category || 'P').slice(0, 1)) + '</div>' +
-          '<div class="rank-info"><strong>' + esc(r.category) + '</strong><span>' + r.done + ' completed · ' + r.tasks + ' task' + (r.tasks === 1 ? '' : 's') + '</span>' +
-          '<div class="rank-bar"><i style="width:' + Math.round((Math.max(r.points, r.potential * 0.25) / maxRank) * 100) + '%;background:' + catColor(r.category) + '"></i></div></div>' +
-          '<div class="rank-points">' + r.points + ' Point</div></div>').join('')
-          : '<div class="empty"><strong>No categories yet</strong>Complete a task to start ranking.</div>') +
-      '</div>' +
-      '<div class="panel"><div class="panel-head"><h2>Tracker Detail</h2><button class="see-all" data-action="goto" data-view="review">See All</button></div>' +
-        '<div class="chart-legend"><span><i style="background:#c2502a"></i>Focus Session</span><span><i style="background:#a8b5ad"></i>Break Session</span></div>' +
-        '<div class="bars">' + weekData.map((x) =>
-          '<div class="bar-group" title="' + x.name + ': ' + x.focus + ' min focus, ' + x.brk + ' min break"><div class="bar-pair">' +
-          '<div class="bar focus" style="height:' + barH(x.focus) + 'px"><span class="bar-ghost"></span></div>' +
-          '<div class="bar break" style="height:' + barH(x.brk) + 'px"><span class="bar-ghost"></span></div>' +
-          '</div><span class="bar-day' + (x.isToday ? ' today' : '') + '">' + x.name + '</span></div>').join('') + '</div>' +
-        '<p style="text-align:center;color:var(--muted);font-size:13px;margin-top:6px">Today: <strong style="color:var(--ink)">' + focusMinutesOn(todayKey(), 'focus') + ' min</strong> focused</p>' +
-      '</div>' +
-      '<div class="panel"><div class="panel-head"><h2>Coach</h2><button class="see-all" data-action="goto" data-view="review">See All</button></div>' +
-        '<div class="coach-who"><span class="mini-av" style="background:#3f4a3a">C</span>Coach<time>' + timeStr + '</time></div>' +
-        '<div class="coach-msg them">' + esc(coach.them) + '</div>' +
-        '<div class="coach-who" style="justify-content:flex-end">Ali<span class="mini-av" style="background:#8a5a2b">' + equippedIcon() + '</span></div>' +
-        '<div class="coach-msg me">' + esc(coach.me) + '</div>' +
-        '<div class="timer-box"><div class="timer-top"><span>Focus Timer</span><span>' + focusMinutesOn(todayKey(), 'focus') + ' min today</span></div>' +
-        '<div class="timer-clock" id="timerClock">' + fmtClock(timer.left) + '</div>' +
-        '<div class="timer-presets">' + [15, 25, 45].map((m) => '<button data-action="timer-preset" data-min="' + m + '" class="' + (timer.preset === m ? 'sel' : '') + '">' + m + ' min</button>').join('') + '</div>' +
-        '<div class="timer-actions"><button class="start" data-action="timer-toggle" id="timerToggle">' + (timer.running ? '⏸ Pause' : 'Start Focus') + '</button>' +
-        '<button class="reset" data-action="timer-reset">Reset</button></div>' +
-        '<p class="timer-note">Finished sessions auto-log focus + break minutes to Tracker Detail.</p>' +
-        '<div style="display:flex;gap:8px;margin-top:8px">' +
-        '<button class="btn-soft" style="flex:1" data-action="voice">Talk to Markbook</button></div></div>' +
-      '</div>' +
-    '</section>' +
-    '<p class="footer-note">Saved on this laptop · works offline · reminders every 30 min (09:00–21:30) while the app runs</p>';
+/* ---------- v4 analytics helpers (real data, graceful empty states) ---------- */
+const V4_COLORS = { lime:'#b7f04a', cyan:'#38d6c4', violet:'#9b8cff', coral:'#ff7a59', amber:'#ffb84d', pink:'#ff6fae', blue:'#5ea8f2', muted:'#8b93a7' };
+function dayIndex() { return Math.floor((Date.now() - new Date(new Date().getFullYear(), 0, 0)) / 86400000); }
+function fmtMins(m) { m = Math.round(m || 0); return m >= 60 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm' : m + 'm'; }
+function deadlinesSoon(hours) {
+  const now = Date.now(); const limit = now + (hours || 72) * 3600000;
+  return state.tasks.filter((t) => t.due && ((logFor(t) || {}).status || 'open') === 'open')
+    .map((t) => ({ task:t, at:new Date(t.due + 'T23:59:59').getTime() }))
+    .filter((x) => x.at <= limit).sort((a,b)=>a.at-b.at);
 }
+function inferredEnergy() {
+  const h = new Date().getHours() + new Date().getMinutes()/60;
+  let score = h < 5 ? 28 : h < 8 ? 52 : h < 11 ? 78 : h < 14 ? 64 : h < 17 ? 72 : h < 20 ? 82 : h < 22.5 ? 68 : 42;
+  const today = activityToday();
+  const waste = (today['Social Media']||0)+(today['Streaming']||0);
+  const productive = PRODUCTIVE.reduce((n,c)=>n+(today[c]||0),0);
+  const idle = nowActivity && nowActivity.category === 'Idle' ? Math.round((nowActivity.idleSeconds||0)/60) : 0;
+  score += Math.min(10, productive/12) - Math.min(16, waste/8) - Math.min(12, idle/3);
+  if (nowActivity && PRODUCTIVE.includes(nowActivity.category)) score += 6;
+  if (nowActivity && nowActivity.verdict === 'waste') score -= 8;
+  score = Math.max(5, Math.min(98, Math.round(score)));
+  const label = score >= 75 ? 'Peak' : score >= 60 ? 'Steady' : score >= 45 ? 'Dipping' : 'Low';
+  const why = 'Inferred from time of day, ' + fmtMins(productive) + ' productive screen time, ' + fmtMins(waste) + ' waste' + (idle ? ', ' + idle + 'm idle' : '') + '. No manual input.';
+  return { score, label, why, productive, waste };
+}
+function learnedBestTimes() {
+  const lanes = [
+    { key:'German', match:/german/i, fallback:'15:00' },
+    { key:'Coding', match:/cod|github|web/i, fallback:'21:00' },
+    { key:'YouTube upload', match:/youtube/i, fallback:'18:20' },
+    { key:'LinkedIn', match:/linkedin|career/i, fallback:'13:10' }
+  ];
+  return lanes.map((lane) => {
+    const hours = {};
+    state.logs.filter((l)=>l.status==='done' && lane.match.test((l.title||'')+' '+(l.category||'')) && l.at)
+      .forEach((l)=>{ const h=new Date(l.at).getHours(); hours[h]=(hours[h]||0)+1; });
+    state.activity.filter((a)=>lane.match.test((a.category||'')+' '+(a.app||'')+' '+(a.title||'')) && a.at && a.verdict!=='waste')
+      .forEach((a)=>{ const h=new Date(a.at).getHours(); hours[h]=(hours[h]||0)+(a.minutes||1); });
+    const best = Object.entries(hours).sort((a,b)=>b[1]-a[1])[0];
+    return { lane:lane.key, time:best ? String(best[0]).padStart(2,'0')+':00' : lane.fallback, learned:!!best };
+  });
+}
+function behaviourInsights() {
+  const byCat = {};
+  state.activity.forEach((a)=>{ if(!byCat[a.category]) byCat[a.category]={mins:0,waste:0,learning:0}; byCat[a.category].mins+=a.minutes||0; if(a.verdict==='waste')byCat[a.category].waste+=a.minutes||0; if(a.verdict==='learning')byCat[a.category].learning+=a.minutes||0; });
+  const rows = Object.entries(byCat).sort((a,b)=>b[1].mins-a[1].mins).slice(0,5);
+  if (!rows.length) return '<p class="v4-empty">Behaviour learning starts as screen activity is recorded. Nothing is guessed as real data.</p>';
+  return rows.map(([cat,v])=>{
+    const verdict = v.waste > v.mins*.55 ? 'Drains you' : v.learning > v.mins*.4 || PRODUCTIVE.includes(cat) ? 'Feeds your goals' : 'Neutral';
+    const pct = Math.min(100, Math.round(v.mins / Math.max(1, rows[0][1].mins) * 100));
+    return '<div class="v4-behaviour"><div><strong>'+esc(cat)+'</strong><span>'+verdict+' · '+fmtMins(v.mins)+' recorded</span></div><div class="v4-track"><i style="width:'+pct+'%"></i></div></div>';
+  }).join('');
+}
+function smartInsights() {
+  const e=inferredEnergy(), b=browsingToday(), w=weeklyReport(), best=learnedBestTimes();
+  const out=[];
+  out.push(e.score>=65 ? 'Energy is '+e.label.toLowerCase()+' ('+e.score+'). Put the hardest open lane first, not inbox work.' : 'Energy is '+e.label.toLowerCase()+' ('+e.score+'). Start with a 15-minute win, then reassess.');
+  if (b.wasteMinutes > b.learningMinutes && b.wasteMinutes>0) out.push('Waste is beating learning today ('+fmtMins(b.wasteMinutes)+' vs '+fmtMins(b.learningMinutes)+'). Close one loop before opening another tab.');
+  else if (b.learningMinutes>0) out.push('Learning is ahead of waste today ('+fmtMins(b.learningMinutes)+' vs '+fmtMins(b.wasteMinutes)+'). Protect that ratio.');
+  out.push('Best learned slot: '+best.map(x=>x.lane+' '+x.time+(x.learned?'':' (starting estimate)')).join(' · ')+'.');
+  if (w.tasksDone===0) out.push('No completions in the last 7 days are recorded yet. The plan stays small until real wins appear.');
+  else out.push('Last 7 days: '+w.tasksDone+' completions, '+fmtMins(w.focusMinutes)+' focus, average day '+w.avgRatio+'%.');
+  return out;
+}
+function tickerItems() {
+  const items=[];
+  if (nowActivity && nowActivity.category!=='Unknown') items.push('Now: '+nowActivity.app+' · '+nowActivity.category+(nowActivity.detail?' · '+nowActivity.detail:''));
+  deadlinesSoon(72).slice(0,3).forEach(x=>items.push('Important: '+x.task.title+' due '+x.task.due));
+  state.logs.filter(l=>l.status==='done').slice(-3).reverse().forEach(l=>items.push('Done: '+l.title));
+  const b=browsingToday(); if(b.learningMinutes||b.wasteMinutes) items.push('Browsing today: learning '+fmtMins(b.learningMinutes)+' · waste '+fmtMins(b.wasteMinutes));
+  if(!items.length) items.push('Live activity will appear here as Markbook observes your screen','Deadlines inside 72 hours will surface automatically');
+  return items;
+}
+function lineChartSVG() {
+  const pts=[]; for(let i=13;i>=0;i--){ const k=addDays(todayKey(),-i); pts.push({k,v:Math.round(dayRatio(k)*100),focus:focusMinutesOn(k,'focus')}); }
+  const W=640,H=190,P=28, max=100;
+  const xy=pts.map((p,i)=>[P+i*(W-P*2)/(pts.length-1), H-P-(p.v/max)*(H-P*2)]);
+  const path=xy.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' ');
+  const area=path+' L'+xy[xy.length-1][0]+' '+(H-P)+' L'+xy[0][0]+' '+(H-P)+' Z';
+  const has=pts.some(p=>p.v>0||p.focus>0);
+  return '<svg class="v4-chart" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Momentum completion chart last 14 days">' +
+    [0,25,50,75,100].map(v=>{const y=H-P-v/100*(H-P*2);return '<line x1="'+P+'" x2="'+(W-P)+'" y1="'+y+'" y2="'+y+'" class="v4-grid"/><text x="2" y="'+(y+4)+'" class="v4-axis">'+v+'</text>';}).join('') +
+    '<path d="'+area+'" class="v4-area"/><path d="'+path+'" class="v4-line"/>' +
+    xy.map((p,i)=>'<circle cx="'+p[0]+'" cy="'+p[1]+'" r="4" class="v4-dot"><title>'+pts[i].k+': '+pts[i].v+'% daily done · '+pts[i].focus+'m focus</title></circle>').join('') +
+    '</svg>' + (has?'':'<p class="v4-empty">No completions recorded in the last 14 days yet — the line will move with real check-ins.</p>');
+}
+function donutSVG() {
+  const b=browsingToday(); const act=activityToday();
+  let parts=[['Learning',b.learningMinutes,V4_COLORS.cyan],['Productive',b.productiveMinutes,V4_COLORS.lime],['Neutral',b.neutralMinutes,V4_COLORS.muted],['Waste',b.wasteMinutes,V4_COLORS.coral]];
+  if(!parts.some(p=>p[1]>0)) parts=Object.entries(act).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([k,v],i)=>[k,v,[V4_COLORS.cyan,V4_COLORS.lime,V4_COLORS.violet,V4_COLORS.amber][i]]);
+  const total=parts.reduce((n,p)=>n+p[1],0); const r=70,c=2*Math.PI*r; let off=0;
+  const circles=total?parts.map(p=>{const len=c*p[1]/total;const s='<circle cx="90" cy="90" r="'+r+'" fill="none" stroke="'+p[2]+'" stroke-width="24" stroke-dasharray="'+len+' '+(c-len)+'" stroke-dashoffset="'+(-off)+'" transform="rotate(-90 90 90)"><title>'+esc(p[0])+' '+fmtMins(p[1])+'</title></circle>';off+=len;return s;}).join('')
+    :'<circle cx="90" cy="90" r="'+r+'" fill="none" stroke="var(--v4-line)" stroke-width="24"/>';
+  return '<div class="v4-donut-wrap"><svg viewBox="0 0 180 180" class="v4-donut">'+circles+'<text x="90" y="86" text-anchor="middle" class="v4-donut-num">'+fmtMins(total)+'</text><text x="90" y="108" text-anchor="middle" class="v4-axis">screen today</text></svg>' +
+    '<div class="v4-legend">'+(parts.length?parts.map(p=>'<span><i style="background:'+p[2]+'"></i>'+esc(p[0])+' <strong>'+fmtMins(p[1])+'</strong></span>').join(''):'<span>No screen activity recorded yet today.</span>')+'</div></div>';
+}
+function stackedBarsHTML() {
+  const monday=new Date(); monday.setDate(monday.getDate()-((monday.getDay()+6)%7));
+  const days=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map((name,i)=>{const d=new Date(monday);d.setDate(monday.getDate()+i);const k=dkey(d);
+    const act=state.activity.filter(a=>a.date===k);
+    return {name,k,focus:focusMinutesOn(k,'focus'),brk:focusMinutesOn(k,'break'),
+      learning:act.filter(a=>a.verdict==='learning').reduce((n,a)=>n+a.minutes,0),
+      waste:act.filter(a=>a.verdict==='waste').reduce((n,a)=>n+a.minutes,0)};});
+  const max=Math.max(45,...days.map(d=>d.focus+d.learning+d.waste));
+  return '<div class="v4-stacked">'+days.map(d=>{const h=v=>Math.max(0,Math.round(v/max*150));
+    return '<div class="v4-stack-col" title="'+d.k+' focus '+d.focus+'m learning '+d.learning+'m waste '+d.waste+'m"><div class="v4-stack"><i class="waste" style="height:'+h(d.waste)+'px"></i><i class="learning" style="height:'+h(d.learning)+'px"></i><i class="focus" style="height:'+h(d.focus)+'px"></i></div><span class="'+(d.k===todayKey()?'today':'')+'">'+d.name+'</span></div>';}).join('')+'</div>' +
+    '<div class="v4-legend inline"><span><i style="background:'+V4_COLORS.lime+'"></i>Focus</span><span><i style="background:'+V4_COLORS.cyan+'"></i>Learning</span><span><i style="background:'+V4_COLORS.coral+'"></i>Waste</span></div>';
+}
+function consistencyHeatmapHTML(weeks) {
+  weeks=weeks||26; const today=new Date(); const start=new Date(today); start.setDate(today.getDate()-((today.getDay()+6)%7)-(weeks-1)*7);
+  let cells='';
+  for(let col=0;col<weeks;col++) for(let row=0;row<7;row++){const d=new Date(start);d.setDate(start.getDate()+col*7+row);const k=dkey(d);
+    if(d>today){cells+='<i class="v4-heat future"></i>';continue;}
+    const r=dayRatio(k); const lvl=r>=1?4:r>=.66?3:r>=.34?2:r>0?1:0;
+    cells+='<i class="v4-heat l'+lvl+(k===todayKey()?' today':'')+'" title="'+k+' · '+Math.round(r*100)+'% daily done"></i>';}
+  return '<div class="v4-heatmap" style="grid-template-columns:repeat('+weeks+',1fr)">'+cells+'</div><div class="v4-heat-scale"><span>Less</span><i class="v4-heat l0"></i><i class="v4-heat l1"></i><i class="v4-heat l2"></i><i class="v4-heat l3"></i><i class="v4-heat l4"></i><span>More</span></div>';
+}
+function hourHeatmapHTML() {
+  const grid=Array.from({length:7},()=>Array(24).fill(0));
+  state.activity.forEach(a=>{if(!a.at)return;const d=new Date(a.at);grid[(d.getDay()+6)%7][d.getHours()]+=a.minutes||1;});
+  state.logs.filter(l=>l.status==='done'&&l.at).forEach(l=>{const d=new Date(l.at);grid[(d.getDay()+6)%7][d.getHours()]+=15;});
+  const max=Math.max(1,...grid.flat()); const days=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+  return '<div class="v4-hourmap"><div class="v4-hour-head"><span></span>'+Array.from({length:24},(_,h)=>'<span>'+(h%3===0?String(h).padStart(2,'0'):'')+'</span>').join('')+'</div>' +
+    grid.map((row,i)=>'<div class="v4-hour-row"><span>'+days[i]+'</span>'+row.map((v,h)=>'<i style="opacity:'+(v?(.18+.82*v/max):.08)+'" title="'+days[i]+' '+String(h).padStart(2,'0')+':00 · '+Math.round(v)+' activity minutes"></i>').join('')+'</div>').join('')+'</div>' +
+    (max<=1?'<p class="v4-empty">Hour patterns appear after activity and completions are timestamped.</p>':'');
+}
+function germanPanelHTML() {
+  const words=[['der Apfel','the apple'],['das Wasser','the water'],['der Hund','the dog'],['die Zeit','the time'],['das Haus','the house'],['der Freund','the friend'],['die Arbeit','the work'],['das Buch','the book'],['der Tag','the day'],['die Nacht','the night'],['das Geld','the money'],['der Weg','the way'],['die Stadt','the city'],['das Leben','the life'],['der Kopf','the head'],['die Hand','the hand'],['das Herz','the heart'],['der Morgen','the morning'],['die Sprache','the language'],['das Ziel','the goal']];
+  const i=dayIndex(), a=words[i%words.length], b=words[(i+7)%words.length];
+  return '<section class="panel v4-card reveal"><div class="panel-head"><h2>German A1</h2><span class="hint">30 min today</span></div>' +
+    '<p class="v4-copy">Watch <strong>30 minutes</strong> of your 9-hour A1 course. Six-month backup: A1 Dec–Jan · A2 Feb–Mar · B1 Apr–Jun.</p>' +
+    '<div class="v4-words"><button class="v4-word" data-action="match-reveal" data-answer="'+esc(a[1])+'"><strong>'+esc(a[0])+'</strong><span>Tap to reveal English</span></button>' +
+    '<button class="v4-word" data-action="match-reveal" data-answer="'+esc(b[1])+'"><strong>'+esc(b[0])+'</strong><span>Tap to reveal English</span></button></div>' +
+    '<div class="v4-actions"><button class="btn-soft" data-open-url="https://www.youtube.com/results?search_query=german+a1+course+9+hours">↗ A1 course</button>' +
+    '<button class="btn-soft" data-action="speak-german" data-words="'+esc(a[0]+'. '+b[0]+'.')+'">Speak pronunciation</button>' +
+    '<button class="btn-soft" data-open-url="https://www.duolingo.com">↗ Duolingo</button></div></section>';
+}
+function codingPanelHTML() {
+  const plan=[['GitHub workflow','Branch, commit, pull request on a real repo','https://github.com/alithecoder-hue'],['LeetCode easy ×2','Arrays/strings, timed 25 min','https://leetcode.com/problemset/'],['AI coding tools','Try Copilot / Antigravity on a small feature','https://github.com/features/copilot'],['Build a small tool','One script that saves you 10 minutes','https://github.com/alithecoder-hue'],['File management','Organize folders, README, .gitignore','https://github.com/alithecoder-hue'],['API practice','Fetch a public API and display the data','https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API'],['Code puzzle','Codeforces / HackerRank problem','https://codeforces.com/problemset'],['Prompt engineering','Write 5 reusable prompts for coding tasks','https://platform.openai.com/docs/guides/prompt-engineering'],['Automation','Automate one repetitive task with a script','https://github.com/alithecoder-hue'],['System design basics','How a URL shortener or chat app scales','https://github.com/donnemartin/system-design-primer'],['Open source','Read one issue and understand the codebase','https://github.com/explore'],['Cloud deploy','Ship one small project publicly','https://github.com/alithecoder-hue']];
+  const cp=plan[dayIndex()%plan.length];
+  return '<section class="panel v4-card reveal"><div class="panel-head"><h2>Coding · AI Era</h2><span class="hint">Rotates daily</span></div>' +
+    '<p class="v4-big">'+esc(cp[0])+'</p><p class="v4-copy">'+esc(cp[1])+' · 45 min session.</p>' +
+    '<div class="v4-chips"><span>GitHub</span><span>LeetCode</span><span>Copilot</span><span>Antigravity</span><span>Automation</span><span>System design</span></div>' +
+    '<div class="v4-actions"><button class="btn-soft" data-open-url="'+cp[2]+'">↗ Today’s task</button><button class="btn-soft" data-open-url="https://leetcode.com">↗ LeetCode</button><button class="btn-soft" data-open-url="https://github.com/alithecoder-hue">↗ GitHub</button></div></section>';
+}
+function careerPanelHTML() {
+  return '<section class="panel v4-card reveal"><div class="panel-head"><h2>Career</h2><span class="hint">LinkedIn · Coursera</span></div>' +
+    '<p class="v4-copy"><strong>LinkedIn 10 min:</strong> engage with 3 posts, connect with 2 developers, read 1 useful article. Weekly post stays in Weekly.</p>' +
+    '<p class="v4-copy"><strong>Coursera:</strong> current course session from your plan; verify the included badge before enrolling and pay nothing extra.</p>' +
+    '<div class="v4-actions"><button class="btn-soft" data-open-url="https://www.linkedin.com/feed/">↗ LinkedIn feed</button><button class="btn-soft" data-open-url="https://www.linkedin.com/pulse/">↗ Articles</button><button class="btn-soft" data-open-url="https://www.coursera.org">↗ Coursera</button></div></section>';
+}
+function balancePanelHTML() {
+  const lanes=[['Fun',V4_COLORS.pink,['Chess game','Music + walk 15 min','Call a friend','One quality video, guilt-free']],['Productive',V4_COLORS.blue,['Inbox zero sprint','Clean downloads','Plan tomorrow top 3','Backup important files']],['Learning',V4_COLORS.cyan,['German match game','Read one tech article','Coursera 30 min','Teach one concept']],['Career',V4_COLORS.lime,['LinkedIn engage 10 min','GitHub commit + README','Apply to one opportunity','Update one CV bullet']],['Future',V4_COLORS.violet,['Review roadmap','Check this week’s deadlines','Research one internship','Write three lines about June 2027']]];
+  return '<section class="panel v4-card reveal"><div class="panel-head"><h2>Today’s Balance</h2><span class="hint">Handled daily</span></div>' +
+    lanes.map(([name,color,items])=>'<div class="v4-lane"><i style="background:'+color+'"></i><strong>'+name+'</strong><span>'+esc(items[dayIndex()%items.length])+'</span></div>').join('')+'</section>';
+}
+function roadmapPanelHTML() {
+  const lanes=[['YouTube','Daily uploads → retention → monetization'],['German','A1 → A2 → B1'],['Coding','Projects → RAG → portfolio'],['Coursera','ML → GenAI → Deep Learning'],['Career','LinkedIn → applications → internship'],['University','Deadlines → exchange → CGPA 3.8+']];
+  return '<section class="panel v4-card reveal"><div class="panel-head"><h2>6-Month Roadmap</h2><button class="see-all" data-action="goto" data-view="review">Full review</button></div>' +
+    lanes.map(([n,s])=>'<div class="v4-lane"><i></i><strong>'+n+'</strong><span>'+s+'</span></div>').join('') +
+    '<p class="v4-copy">Dec 2026 → Jun 2027. Monthly tasks pull from this direction; the full month-by-month table lives in Review.</p></section>';
+}
+function reviewsHTML() {
+  const w=weeklyReport();
+  const prevDays=[]; for(let i=13;i>=7;i--) prevDays.push(addDays(todayKey(),-i));
+  const prevDone=state.logs.filter(l=>l.status==='done'&&prevDays.includes(l.date)).length;
+  const prevFocus=state.focus.filter(f=>f.kind==='focus'&&prevDays.includes(f.date)).reduce((n,f)=>n+f.minutes,0);
+  const grade=w.avgRatio>=80?'A':w.avgRatio>=60?'B':w.avgRatio>=40?'C':w.avgRatio>=20?'D':'—';
+  const monthLogs=state.logs.filter(l=>l.status==='done'&&String(l.date||'').startsWith(monthKey(new Date())));
+  const delta=(a,b)=>a===b?'same as previous 7 days':(a>b?'▲ ':'▼ ')+Math.abs(a-b)+' vs previous 7 days';
+  return '<section class="panel v4-card reveal"><div class="panel-head"><h2>Reviews</h2><button class="see-all" data-action="export-report">Export report</button></div>' +
+    '<div class="v4-review-grid"><div class="v4-grade"><span>Weekly grade</span><strong>'+grade+'</strong><small>'+w.avgRatio+'% average day</small></div>' +
+    '<div><p class="v4-copy"><strong>'+w.tasksDone+'</strong> completions · '+delta(w.tasksDone,prevDone)+'</p><p class="v4-copy"><strong>'+fmtMins(w.focusMinutes)+'</strong> focus · '+delta(w.focusMinutes,prevFocus)+' min</p>' +
+    '<p class="v4-copy">Learning '+fmtMins(w.learningMinutes)+' vs waste '+fmtMins(w.wasteMinutes)+' · best '+(w.bestDay||'—')+' · weakest '+(w.worstDay||'—')+'</p>' +
+    '<p class="v4-copy"><strong>Monthly:</strong> '+monthLogs.length+' completions this month · momentum '+momentumScore()+'/100 · streak '+currentStreak()+' days.</p></div></div></section>';
+}
+function notificationItems() {
+  const items=[];
+  deadlinesSoon(72).forEach(x=>items.push({title:'Deadline inside 72 hours',body:x.task.title+' · due '+x.task.due,view:x.task.level==='yearly'?'year':x.task.level}));
+  const yt=state.tasks.find(t=>t.level==='daily'&&/youtube/i.test(t.title+' '+t.category));
+  if(yt && !logFor(yt)) items.push({title:'Du und Du not uploaded yet',body:'Auto-monitor is watching. Evening reminder is armed if it stays open.',view:'daily'});
+  const b=browsingToday(); if(b.wasteMinutes>b.learningMinutes&&b.wasteMinutes>20) items.push({title:'Waste ahead of learning',body:fmtMins(b.wasteMinutes)+' waste vs '+fmtMins(b.learningMinutes)+' learning today.',view:'review'});
+  const open=tasksFor('daily').filter(t=>!logFor(t)); if(open.length) items.push({title:open.length+' daily task(s) open',body:'First open: '+open[0].title,view:'daily'});
+  if(!items.length) items.push({title:'All clear',body:'No urgent deadlines or open daily tasks right now.',view:'dashboard'});
+  return items;
+}
+function exportReport() {
+  const w=weeklyReport(), e=inferredEnergy();
+  const text=['# Markbook Report — '+todayKey(),'','Momentum: '+momentumScore()+'/100','Streak: '+currentStreak()+' days (best '+bestStreak()+')','Inferred energy: '+e.score+' ('+e.label+')','',
+    '## Last 7 days','Completions: '+w.tasksDone,'Average day: '+w.avgRatio+'%','Focus: '+fmtMins(w.focusMinutes),'Learning: '+fmtMins(w.learningMinutes),'Waste: '+fmtMins(w.wasteMinutes),'',
+    '## Insights',...smartInsights().map(x=>'- '+x),'','## Deadlines inside 72 hours',...(deadlinesSoon(72).map(x=>'- '+x.task.title+' due '+x.task.due)||[]),
+    '','Generated locally by Markbook.'].join('\n');
+  const blob=new Blob([text],{type:'text/markdown'}); const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob); a.download='markbook-report-'+todayKey()+'.md'; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000); toast('Report exported.');
+}
+function openPalette() {
+  const cmds=[['Dashboard','dashboard'],['Daily tasks','daily'],['German','german'],['Coding','coding'],['Career','career'],['Weekly tasks','weekly'],['Monthly tasks','monthly'],['Year','year'],['Reviews','review']];
+  openModal('<h3>Command palette</h3><p class="modal-sub">Jump anywhere. Ctrl+K opens this; ? shows shortcuts.</p>' +
+    '<div class="field"><input id="paletteInput" placeholder="Type a section…" autocomplete="off"></div><div id="paletteList">' +
+    cmds.map(([label,v])=>'<button class="v4-palette-item" data-action="goto" data-view="'+v+'">'+label+'<span>↵</span></button>').join('') +
+    '<button class="v4-palette-item" data-action="voice">Talk to Markbook<span>voice</span></button>' +
+    '<button class="v4-palette-item" data-action="export-report">Export report<span>.md</span></button></div>');
+  const input=$('#paletteInput'); if(input){input.focus();input.addEventListener('input',()=>{
+    const q=input.value.toLowerCase(); $$('#paletteList .v4-palette-item').forEach(b=>{b.style.display=b.textContent.toLowerCase().includes(q)?'':'none';});
+  }); input.addEventListener('keydown',(e)=>{if(e.key==='Enter'){const first=$$('#paletteList .v4-palette-item').find(b=>b.style.display!=='none');if(first)first.click();}});}
+}
+function openShortcuts() {
+  openModal('<h3>Keyboard shortcuts</h3><p class="modal-sub">No sliders, no hunting through menus.</p>' +
+    [['Ctrl+K','Command palette'],['?','This shortcuts panel'],['Esc','Close dialog'],['1–9','Jump to sidebar sections'],['V','Talk to Markbook']].map(([k,v])=>'<div class="toggle-row"><strong>'+k+'</strong><span>'+v+'</span></div>').join('') +
+    '<div class="modal-actions"><button class="btn-dark" data-action="close-modal">Done</button></div>');
+}
+function openNotifications() {
+  openModal('<h3>Notification center</h3><p class="modal-sub">Important first. Everything else can wait.</p>' +
+    notificationItems().map(n=>'<button class="v4-notice" data-action="goto" data-view="'+n.view+'"><strong>'+esc(n.title)+'</strong><span>'+esc(n.body)+'</span></button>').join('') +
+    '<div class="modal-actions"><button class="btn-soft" data-action="test-notif">Test desktop notification</button><button class="btn-dark" data-action="close-modal">Done</button></div>');
+}
+function bindReveal() {
+  const els=$$('.reveal'); if(!('IntersectionObserver' in window)){els.forEach(e=>e.classList.add('in'));return;}
+  const io=new IntersectionObserver((entries)=>entries.forEach(en=>{if(en.isIntersecting){en.target.classList.add('in');io.unobserve(en.target);}}),{threshold:.08});
+  els.forEach(e=>io.observe(e));
+}
+function quickAddSubmit(e) {
+  e.preventDefault(); const input=$('#quickAddInput'); const title=String(input&&input.value||'').trim().slice(0,90); if(!title)return;
+  const lower=title.toLowerCase();
+  const level=/year|b1|monet|internship/.test(lower)?'yearly':/month|course|project/.test(lower)?'monthly':/week|post|push/.test(lower)?'weekly':'daily';
+  const category=/german/.test(lower)?'German':/youtube|video/.test(lower)?'YouTube':/chess/.test(lower)?'Chess':/github|code|leetcode/.test(lower)?'Coding':/linkedin|career/.test(lower)?'Career':'Personal';
+  state.tasks.push({id:uid(),title,level,category,priority:'Medium',points:level==='daily'?20:level==='weekly'?40:100,createdAt:new Date().toISOString(),auto:false});
+  saveState(); view=level==='yearly'?'year':level; render(); toast('Quick-added to '+level+': '+title);
+}
+
+
+/* ---------- dashboard (v4 analytics; tasks live in their tabs) ---------- */
+function renderDashboard() {
+  const d=levelStats('daily'), w=levelStats('weekly'), mo=levelStats('monthly');
+  const e=inferredEnergy(), best=learnedBestTimes(), coach=coachMessage();
+  const soon=deadlinesSoon(72);
+  const weekDots=Array.from({length:7},(_,i)=>{const k=addDays(todayKey(),i-6);return '<i class="'+(dayRatio(k)>0?'on':'')+'" title="'+k+'"></i>';}).join('');
+  const ticker=tickerItems();
+  $('#main').innerHTML =
+    '<div class="v4-hero reveal in"><div><p class="v4-eyebrow">'+esc(periodLabel('daily'))+'</p><h1>Good '+(new Date().getHours()<12?'morning':new Date().getHours()<18?'afternoon':'evening')+', Ali.</h1>' +
+    '<p>Markbook is watching the real signals — screen, completions, deadlines — and deciding the next move with you.</p></div>' +
+    '<form id="quickAddForm" class="v4-quick"><input id="quickAddInput" maxlength="90" placeholder="Quick-add: German 20 min, LinkedIn post, monthly project…" autocomplete="off"><button class="btn-dark" type="submit">Add</button></form></div>' +
+
+    '<div class="v4-ticker reveal" aria-label="Live activity ticker"><span>LIVE</span><div class="v4-ticker-track">' +
+      ticker.concat(ticker).map(t=>'<em>'+esc(t)+'</em>').join('') + '</div></div>' +
+
+    (soon.length ? '<section class="v4-important reveal"><div><p class="v4-eyebrow">Important · next 72 hours</p><h2>'+esc(soon[0].task.title)+'</h2><p>Due '+esc(soon[0].task.due)+' · '+esc(soon[0].task.category||'Personal')+(soon.length>1?' · +'+(soon.length-1)+' more deadline(s)':'')+'</p></div>' +
+      '<button class="btn-dark" data-action="goto" data-view="'+(soon[0].task.level==='yearly'?'year':soon[0].task.level)+'">Open '+(soon[0].task.level==='yearly'?'Year':soon[0].task.level)+' tab</button></section>'
+      : '<section class="v4-important calm reveal"><div><p class="v4-eyebrow">Important · next 72 hours</p><h2>No deadline emergency</h2><p>Nothing due inside 72 hours. Use the calm for German, coding, or the channel.</p></div><button class="btn-soft" data-action="goto" data-view="monthly">Check monthly</button></section>') +
+
+    '<section class="v4-kpis">' +
+      '<article class="panel v4-card v4-kpi reveal"><span>Momentum</span><strong>'+momentumScore()+'<small>/100</small></strong><p>Weighted last 7 days</p></article>' +
+      '<article class="panel v4-card v4-kpi reveal"><span>Streak</span><strong>'+currentStreak()+' <small>days</small></strong><div class="v4-week-dots">'+weekDots+'</div><p>Best '+bestStreak()+' days</p></article>' +
+      '<article class="panel v4-card v4-kpi reveal"><span>Focus today</span><strong>'+fmtMins(focusMinutesOn(todayKey(),'focus'))+'</strong><p>'+d.done+'/'+d.total+' daily done · tasks in Daily</p></article>' +
+      '<article class="panel v4-card v4-kpi reveal"><span>Points</span><strong>'+totalPoints()+'</strong><p>Balance '+pointsBalance()+' pts</p></article>' +
+    '</section>' +
+
+    '<section class="v4-grid-main">' +
+      '<article class="panel v4-card reveal"><div class="panel-head"><h2>Momentum graph</h2><span class="hint">Daily completion · 14 days</span></div>'+lineChartSVG()+'</article>' +
+      '<article class="panel v4-card reveal"><div class="panel-head"><h2>Screen time</h2><span class="hint">Real tracked activity</span></div>'+donutSVG()+'</article>' +
+    '</section>' +
+
+    '<section class="v4-grid-main">' +
+      '<article class="panel v4-card reveal"><div class="panel-head"><h2>Focus stack</h2><span class="hint">This week</span></div>'+stackedBarsHTML()+'</article>' +
+      '<article class="panel v4-card reveal"><div class="panel-head"><h2>Goal rings</h2><span class="hint">Daily · Weekly · Monthly</span></div>' +
+        '<div class="rings-wrap"><div class="ring-legend">' +
+        '<div class="legend-item"><span class="dot" style="background:#b7f04a"></span><label>Daily</label><div class="pct">'+d.pct+'%</div></div>' +
+        '<div class="legend-item"><span class="dot" style="background:#ff7a59"></span><label>Weekly</label><div class="pct">'+w.pct+'%</div></div>' +
+        '<div class="legend-item"><span class="dot" style="background:#38d6c4"></span><label>Monthly</label><div class="pct">'+mo.pct+'%</div></div></div>' +
+        ringSVG([d.pct,w.pct,mo.pct])+'</div></article>' +
+    '</section>' +
+
+    nowCardHTML() +
+
+    '<section class="v4-grid-main">' +
+      '<article class="panel v4-card reveal"><div class="panel-head"><h2>Consistency heat map</h2><span class="hint">Last 26 weeks</span></div>'+consistencyHeatmapHTML(26)+'</article>' +
+      '<article class="panel v4-card reveal"><div class="panel-head"><h2>Activity by hour</h2><span class="hint">Learned from timestamps</span></div>'+hourHeatmapHTML()+'</article>' +
+    '</section>' +
+
+    '<section class="v4-grid-3">' +
+      '<article class="panel v4-card reveal"><div class="panel-head"><h2>Inferred energy</h2><span class="hint">Automatic</span></div>' +
+        '<div class="v4-energy"><strong>'+e.score+'</strong><span>'+e.label+'</span></div><div class="v4-track big"><i style="width:'+e.score+'%"></i></div><p class="v4-copy">'+esc(e.why)+'</p></article>' +
+      '<article class="panel v4-card reveal"><div class="panel-head"><h2>Best times</h2><span class="hint">Learned, not asked</span></div>' +
+        best.map(x=>'<div class="v4-lane"><i></i><strong>'+esc(x.lane)+'</strong><span>'+x.time+(x.learned?' · learned':' · starting estimate')+'</span></div>').join('') +
+        '<p class="v4-copy">Plan auto-adjusts as completions and screen behaviour accumulate.</p></article>' +
+      '<article class="panel v4-card reveal"><div class="panel-head"><h2>Behaviour toward apps</h2><span class="hint">Observed</span></div>'+behaviourInsights()+'</article>' +
+    '</section>' +
+
+    '<section class="v4-grid-main">' +
+      '<article class="panel v4-card reveal"><div class="panel-head"><h2>Smart insights</h2><span class="hint">Coach</span></div>' +
+        smartInsights().map(x=>'<p class="v4-insight">'+esc(x)+'</p>').join('')+'<p class="v4-copy">'+esc(coach.them)+'</p></article>' +
+      '<article class="panel v4-card reveal"><div class="panel-head"><h2>Focus cocoon</h2><span class="hint">'+focusMinutesOn(todayKey(),'focus')+' min today</span></div>' +
+        '<div class="timer-box"><div class="timer-top"><span>Focus timer</span><span>Buttons only</span></div><div class="timer-clock" id="timerClock">'+fmtClock(timer.left)+'</div>' +
+        '<div class="timer-presets">'+[15,25,45,60].map(m=>'<button data-action="timer-preset" data-min="'+m+'" class="'+(timer.preset===m?'sel':'')+'">'+m+' min</button>').join('')+'</div>' +
+        '<div class="timer-actions"><button class="start" data-action="timer-toggle" id="timerToggle">'+(timer.running?'Pause':'Start focus')+'</button><button class="reset" data-action="timer-reset">Reset</button></div>' +
+        '<p class="timer-note">Finished sessions auto-log focus + break minutes.</p><button class="btn-soft v4-voice" data-action="voice">Talk to Markbook</button></div></article>' +
+    '</section>' +
+
+    '<section class="v4-grid-3">'+germanPanelHTML()+codingPanelHTML()+careerPanelHTML()+'</section>' +
+    '<section class="v4-grid-main">'+balancePanelHTML()+roadmapPanelHTML()+'</section>' +
+    reviewsHTML() +
+    '<section class="panel v4-card reveal"><div class="panel-head"><h2>Useful News</h2><span class="hint">Top tech stories</span></div><div id="newsPanel">Loading news…</div></section>' +
+    '<p class="footer-note">Local-first · tasks live in Daily / Weekly / Monthly / Year · Ctrl+K palette · ? shortcuts</p>';
+  const qf=$('#quickAddForm'); if(qf) qf.addEventListener('submit',quickAddSubmit);
+}
+
 
 /* ---------- list pages ---------- */
 function renderList(level) {
@@ -410,7 +629,10 @@ function renderList(level) {
     return '<div class="list-row">' +
       '<button class="check' + (done ? ' on' : skipped ? ' skipped' : '') + '" data-action="' + (log ? 'undo' : 'complete') + '" data-id="' + t.id + '" title="' + (log ? 'Undo' : 'Complete') + '">' +
       (skipped ? '–' : '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg>') + '</button>' +
-      '<div class="list-info"><strong style="' + (done ? 'text-decoration:line-through' : '') + '">' + esc(t.title) + '</strong>' + meta + '</div>' +
+      '<div class="list-info"><strong style="' + (done ? 'text-decoration:line-through' : '') + '">' + esc(t.title) + '</strong>' + meta +
+      (t.due ? '<span> · Due ' + esc(t.due) + '</span>' : '') +
+      ((t.subtasks||[]).length ? '<div class="v4-subtasks">' + t.subtasks.map((sub,idx)=>'<label><input type="checkbox" data-action="toggle-subtask" data-task="'+t.id+'" data-idx="'+idx+'"'+(sub.done?' checked':'')+'> '+esc(sub.title)+'</label>').join('') + '</div>' : '') +
+      (t.link ? '<div style="margin-top:7px"><button class="row-btn" data-open-url="'+esc(t.link)+'">↗ Open direct link</button></div>' : '') + '</div>' +
       (log ? '<button class="row-btn" data-action="undo" data-id="' + t.id + '">Undo</button>'
            : '<button class="row-btn primary" data-action="complete" data-id="' + t.id + '">Complete</button><button class="row-btn" data-action="skip" data-id="' + t.id + '">Skip</button>') +
       '<button class="row-btn" data-action="edit-task" data-id="' + t.id + '">Edit</button>' +
@@ -425,6 +647,12 @@ function renderList(level) {
       '<div class="stat-card"><label>Streak</label><div class="value">' + currentStreak() + '</div><div class="sub">Best: ' + bestStreak() + ' days</div></div>' +
       '<div class="stat-card"><label>Momentum</label><div class="value">' + momentumScore() + '<span style="font-size:18px;color:var(--muted)">/100</span></div><div class="sub">Last 7 days, weighted to today</div></div>' +
     '</div>' +
+    (level === 'daily' ? (() => { const yt = tasks.find((t)=>/youtube/i.test(t.title+' '+t.category)); const log = yt && logFor(yt);
+      const ideas=['Warum du dich ständig entschuldigst','Die Psychologie des Schweigens','Menschen, die alles persönlich nehmen','Warum gute Menschen einsam sind','Die stille Kraft des Nein-Sagens','Warum du nachts alles überdenkst'];
+      return '<section class="panel v4-card reveal" style="margin-bottom:18px"><div class="panel-head"><h2>Du und Du — daily upload</h2><span class="hint">Auto-monitored</span></div>' +
+      '<p class="v4-copy">Status: <strong>'+(log&&log.status==='done'?'Uploaded / done today':log&&log.status==='skipped'?'Skipped today':'Not detected yet today')+'</strong>. Upload detection completes the task automatically; if it is still open in the evening, Markbook sends a reminder notification.</p>' +
+      '<p class="v4-copy">Next-video suggestion: <strong>'+esc(ideas[dayIndex()%ideas.length])+'</strong></p>' +
+      '<div class="v4-actions"><button class="btn-soft" data-open-url="https://studio.youtube.com">↗ Check progress (Studio analytics)</button><button class="btn-soft" data-open-url="https://www.youtube.com/@DuUndDuMotivation">↗ Channel</button></div></section>'; })() : '') +
     '<div class="panel white"><div class="panel-head"><h2>' + titles[level] + '</h2><button class="see-all" data-action="new-task" data-level="' + level + '">+ Add ' + level + ' task</button></div>' + rows + '</div>';
 }
 
@@ -464,7 +692,13 @@ function renderYear() {
       '<div class="stat-card"><label>Pace</label><div class="value">' + pace + '</div><div class="sub">Projected completions this year at current pace (' + doneThisYear + ' so far)</div></div>' +
     '</div>' +
     '<div class="panel white"><div class="panel-head"><h2>52-Week Grid</h2><span class="hint">Darker = more daily tasks done that week · outlined = this week</span></div>' +
-    '<div class="year-grid">' + cells + '</div></div>';
+    '<div class="year-grid">' + cells + '</div></div>' +
+    '<div class="panel white" style="margin-top:22px"><div class="panel-head"><h2>Yearly Tasks</h2><span class="hint">'+levelStats('yearly').done+'/'+levelStats('yearly').total+' done</span></div>' +
+    (tasksFor('yearly').length ? tasksFor('yearly').map((t)=>{const log=logFor(t);const done=log&&log.status==='done';const skipped=log&&log.status==='skipped';
+      return '<div class="list-row"><div class="list-info"><strong style="'+(done?'text-decoration:line-through':'')+'">'+esc(t.title)+'</strong><span>'+esc(t.category||'Personal')+' · '+(t.points||10)+' pts'+(t.due?' · due '+esc(t.due):'')+'</span></div>' +
+      (log?'<button class="row-btn" data-action="undo" data-id="'+t.id+'">Undo</button>':'<button class="row-btn primary" data-action="complete" data-id="'+t.id+'">Complete</button><button class="row-btn" data-action="skip" data-id="'+t.id+'">Skip</button>') +
+      '<button class="row-btn" data-action="edit-task" data-id="'+t.id+'">Edit</button></div>';}).join('')
+      : '<p class="v4-empty">No yearly tasks yet. Quick-add one from Dashboard with words like B1, monetization, or internship.</p>') + '</div>';
 }
 
 /* ---------- review ---------- */
@@ -511,6 +745,8 @@ function renderReview() {
       '<div class="stat-card"><label>Focus time</label><div class="value">' + Math.floor(focusTotal / 60) + 'h ' + (focusTotal % 60) + 'm</div><div class="sub">' + focusMinutesOn(todayKey(), 'focus') + ' min today</div></div>' +
       '<div class="stat-card"><label>Avg enjoyment</label><div class="value">' + avgEnjoy + '<span style="font-size:18px;color:var(--muted)">/5 ★</span></div><div class="sub">From ' + enjoys.length + ' check-ins</div></div>' +
     '</div>' +
+    reviewsHTML() +
+    '<div class="panel white" style="margin-bottom:22px"><div class="panel-head"><h2>Activity by Hour</h2><span class="hint">Learned from timestamps</span></div>' + hourHeatmapHTML() + '</div>' +
     '<div class="panel white" style="margin-bottom:22px"><div class="panel-head"><h2>Consistency Heatmap</h2><span class="hint">Last 26 weeks · each square is a day</span></div><div class="heatmap">' + heat + '</div></div>' +
     '<div class="insight-grid" style="margin-bottom:22px">' +
       '<div class="insight"><div class="ico"></div><strong>Your power time</strong><p>' + (bestTime ? 'Most completions happen in the <b>' + esc(bestTime[0]) + '</b> (' + bestTime[1] + ' tasks). Protect that slot.' : 'Complete tasks at different times and your best slot will show here.') + '</p></div>' +
@@ -597,132 +833,24 @@ function normalizeState() {
 }
 function render() {
   normalizeState();
-  normalizeState();
   $$('#nav button').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
-  $('#profileSub').textContent = 'Momentum ' + momentumScore() + ' · ' + currentStreak();
-  $('#bellDot').classList.toggle('off', !state.settings.notifications);
-  if (view === 'dashboard') {
-    try { renderDashboard(); } catch (err) {
-      const m = document.getElementById('main');
-      if (m) m.innerHTML = '<div class="panel white" style="margin:22px"><h2>Dashboard hit a snag</h2><p style="margin-top:8px">' + esc(String(err && err.message || err)) + '</p><p style="margin-top:8px">Your tasks and data are safe. Tell Muse this message.</p></div>';
-      return;
-    }
-    const main = document.getElementById('main') || document.querySelector('main');
-    if (main && !document.getElementById('newsPanel')) {
-      const panel = document.createElement('div');
-      panel.className = 'panel white';
-      panel.style.margin = '22px 0';
-      panel.innerHTML = '<div class="panel-head"><h2>Useful News</h2><span class="hint">Top tech stories, refreshed live</span></div><div id="newsPanel">Loading news…</div>';
-      main.appendChild(panel);
-    }
-    // Smart daily panels: YouTube / German / Coding / LinkedIn
-    const mainSmart = document.getElementById('main');
-    if (mainSmart && !document.getElementById('smartPanels')) {
-      const dayIdx = Math.floor((Date.now() - new Date(new Date().getFullYear(), 0, 0)) / 86400000);
-      const germanWords = [
-        ['der Apfel','the apple'],['das Wasser','the water'],['der Hund','the dog'],['die Zeit','the time'],
-        ['das Haus','the house'],['der Freund','the friend'],['die Arbeit','the work'],['das Buch','the book'],
-        ['der Tag','the day'],['die Nacht','the night'],['das Geld','the money'],['der Weg','the way'],
-        ['die Stadt','the city'],['das Leben','the life'],['der Kopf','the head'],['die Hand','the hand'],
-        ['das Herz','the heart'],['der Morgen','the morning'],['die Sprache','the language'],['das Ziel','the goal']
-      ];
-      const gw = germanWords[dayIdx % germanWords.length];
-      const gw2 = germanWords[(dayIdx + 7) % germanWords.length];
-      const codingPlan = [
-        ['GitHub workflow', 'Branch, commit, pull request on a real repo', 'https://github.com/alithecoder-hue'],
-        ['LeetCode easy x2', 'Arrays/strings, timed 25 min', 'https://leetcode.com/problemset/'],
-        ['AI coding tools', 'Try Copilot / Antigravity on a small feature', 'https://github.com/features/copilot'],
-        ['Build a small tool', 'One script that saves you 10 minutes', 'https://github.com/alithecoder-hue'],
-        ['File management', 'Organize project folders, README, .gitignore', 'https://github.com/alithecoder-hue'],
-        ['API practice', 'Fetch a public API, display data in a page', 'https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API'],
-        ['Code puzzle', 'Codeforces / HackerRank problem', 'https://codeforces.com/problemset'],
-        ['Prompt engineering', 'Write 5 reusable prompts for coding tasks', 'https://platform.openai.com/docs/guides/prompt-engineering'],
-        ['Automation', 'Automate one repetitive task with a script/cron', 'https://github.com/alithecoder-hue'],
-        ['System design basics', 'How a URL shortener / chat app scales', 'https://github.com/donnemartin/system-design-primer']
-      ];
-      const cp = codingPlan[dayIdx % codingPlan.length];
-      const ytIdeas = ['Warum du dich ständig entschuldigst','Die Psychologie des Schweigens','Menschen, die alles persönlich nehmen','Warum gute Menschen einsam sind','Die stille Kraft des Nein-Sagens','Warum du nachts alles überdenkst'];
-      const ytIdea = ytIdeas[dayIdx % ytIdeas.length];
-      const wrap = document.createElement('div');
-      wrap.id = 'smartPanels';
-      wrap.innerHTML =
-        '<div class="panel white" style="margin:22px 0"><div class="panel-head"><h2>Du und Du — Daily Video</h2><span class="hint">Auto-monitored: upload detected = task done</span></div>' +
-        '<p style="font-size:14px;line-height:1.6">Today\'s suggested next video: <strong>' + esc(ytIdea) + '</strong></p>' +
-        '<div style="display:flex;gap:9px;flex-wrap:wrap;margin-top:10px">' +
-        '<button class="btn-soft" data-open-url="https://studio.youtube.com">↗ Check progress (Studio analytics)</button>' +
-        '<button class="btn-soft" data-open-url="https://www.youtube.com/@DuUndDuMotivation">↗ Channel</button></div></div>' +
-
-        '<div class="panel white" style="margin:22px 0"><div class="panel-head"><h2>German A1 — Today</h2><span class="hint">9-hour A1 course · watch 30 min today</span></div>' +
-        '<p style="font-size:14px;line-height:1.7">Assigned: <strong>30 minutes</strong> of the A1 course (6-month backup plan: A1 Dec–Jan, A2 Feb–Mar, B1 Apr–Jun).</p>' +
-        '<p style="font-size:15px;margin-top:8px">Words of the day: <strong>' + esc(gw[0]) + '</strong> = ' + esc(gw[1]) + ' · <strong>' + esc(gw2[0]) + '</strong> = ' + esc(gw2[1]) + '</p>' +
-        '<div style="display:flex;gap:9px;flex-wrap:wrap;margin-top:10px">' +
-        '<button class="btn-soft" data-open-url="https://www.youtube.com/results?search_query=german+a1+course+9+hours">↗ Open A1 course video</button>' +
-        '<button class="btn-soft" id="speakGerman">🔊 Speak pronunciation</button>' +
-        '<button class="btn-soft" data-open-url="https://www.duolingo.com">↗ Duolingo</button></div>' +
-        '<p style="font-size:13px;opacity:.75;margin-top:8px">Match game: cover the English, say the meaning aloud, then check. Speak button reads both words in German.</p></div>' +
-
-        '<div class="panel white" style="margin:22px 0"><div class="panel-head"><h2>Coding — AI Era Plan</h2><span class="hint">Rotating daily: a different skill each day</span></div>' +
-        '<p style="font-size:15px">Today: <strong>' + esc(cp[0]) + '</strong></p>' +
-        '<p style="font-size:14px;opacity:.85;margin-top:4px">' + esc(cp[1]) + ' · 45 min session</p>' +
-        '<div style="display:flex;gap:9px;flex-wrap:wrap;margin-top:10px">' +
-        '<button class="btn-soft" data-open-url="' + cp[2] + '">↗ Open today\'s coding task</button>' +
-        '<button class="btn-soft" data-open-url="https://leetcode.com">↗ LeetCode</button>' +
-        '<button class="btn-soft" data-open-url="https://github.com/alithecoder-hue">↗ GitHub</button></div></div>' +
-
-        '<div class="panel white" style="margin:22px 0"><div class="panel-head"><h2>LinkedIn — Daily Habit</h2><span class="hint">10 min: feed, engage, learn</span></div>' +
-        '<p style="font-size:14px;line-height:1.6">Today: react/comment on 3 posts in your feed, connect with 2 developers, read 1 useful article. Weekly post stays on your weekly list.</p>' +
-        '<div style="display:flex;gap:9px;flex-wrap:wrap;margin-top:10px">' +
-        '<button class="btn-soft" data-open-url="https://www.linkedin.com/feed/">↗ Open LinkedIn feed</button>' +
-        '<button class="btn-soft" data-open-url="https://www.linkedin.com/pulse/">↗ Useful articles</button></div></div>';
-      const lanes = [
-        ['Fun', '#db2777', ['Chess game vs computer', 'Watch 1 quality video guilt-free', 'Music + walk 15 min', 'Try a new game/puzzle', 'Call a friend, no agenda']],
-        ['Productive', '#2563eb', ['Inbox zero sprint 15 min', 'Clean downloads folder', 'Plan tomorrow top 3', 'Backup important files', 'Organize desktop']],
-        ['Learning', '#059669', ['German words match game', 'Read 1 tech article deeply', 'Coursera session 30 min', 'Watch 1 lecture, take notes', 'Teach someone 1 concept']],
-        ['Career', '#0891b2', ['LinkedIn engage 10 min', 'GitHub commit + README', 'Apply to 1 opportunity', 'Update CV 1 bullet', 'Message 1 developer']],
-        ['Future', '#7c3aed', ['Review 6-month roadmap', 'Check deadlines this week', 'Save/invest small amount', 'Research 1 scholarship/internship', 'Visualize June 2027, write 3 lines']]
-      ];
-      wrap.innerHTML += '<div class="panel white" style="margin:22px 0"><div class="panel-head"><h2>Today\'s Balance</h2><span class="hint">Fun · Productive · Learning · Career · Future — handled daily</span></div>' +
-        lanes.map(([name, color, items]) =>
-          '<div class="list-row"><div class="list-info"><strong><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:' + color + ';margin-right:7px"></span>' + name + '</strong>' +
-          '<span>' + esc(items[dayIdx % items.length]) + '</span></div></div>').join('') + '</div>';
-      mainSmart.appendChild(wrap);
-      const speakBtn = document.getElementById('speakGerman');
-      if (speakBtn) speakBtn.addEventListener('click', () => {
-        try {
-          const u = new SpeechSynthesisUtterance(gw[0] + '. ' + gw2[0] + '.');
-          u.lang = 'de-DE'; u.rate = .82;
-          speechSynthesis.speak(u);
-        } catch (e) {}
-      });
-    }
-    fillNews();
-    const mainEl = document.getElementById('main');
-    if (mainEl && !document.getElementById('quickLinks')) {
-      const q = document.createElement('div');
-      q.className = 'panel white'; q.style.margin = '22px 0'; q.id = 'quickLinks';
-      const links = [
-        ['VS Code (web)', 'https://vscode.dev'],
-        ['YouTube Studio', 'https://studio.youtube.com'],
-        ['Du und Du channel', 'https://www.youtube.com/@DuUndDuMotivation'],
-        ['GitHub', 'https://github.com/alithecoder-hue'],
-        ['LinkedIn', 'https://www.linkedin.com'],
-        ['Coursera', 'https://www.coursera.org'],
-        ['German A1 course', 'https://www.youtube.com/results?search_query=german+a1+course'],
-        ['Chess.com', 'https://www.chess.com']
-      ];
-      q.innerHTML = '<div class="panel-head"><h2>Direct Links</h2><span class="hint">One click to work</span></div>' +
-        '<div style="display:flex;flex-wrap:wrap;gap:9px">' +
-        links.map(([label, url]) => '<button class="btn-soft" data-open-url="' + url + '">↗ ' + label + '</button>').join('') + '</div>';
-      mainEl.appendChild(q);
-    }
-    document.querySelectorAll('[data-open-url]').forEach((b) => {
-      if (b.dataset.bound) return; b.dataset.bound = '1';
-      b.addEventListener('click', () => { if (window.desktop && window.desktop.openExternal) window.desktop.openExternal(b.dataset.openUrl); });
-    });
+  const ps=$('#profileSub'); if(ps) ps.textContent = 'Momentum ' + momentumScore() + ' · streak ' + currentStreak();
+  const bd=$('#bellDot'); if(bd) bd.classList.toggle('off', !state.settings.notifications);
+  const titles={dashboard:'Dashboard',daily:'Daily',german:'German',coding:'Coding',career:'Career',weekly:'Weekly',monthly:'Monthly',year:'Year',review:'Reviews'};
+  const crumb=$('#crumb'); if(crumb) crumb.textContent=titles[view]||view;
+  try {
+    if (view === 'dashboard') { renderDashboard(); fillNews(); }
+    else if (view === 'german') { $('#main').innerHTML=subhead('German','A1 now, B1 by June — direct buttons inside the section.',false)+'<section class="v4-grid-main">'+germanPanelHTML()+balancePanelHTML()+'</section>'+roadmapPanelHTML(); }
+    else if (view === 'coding') { $('#main').innerHTML=subhead('Coding','AI-era survival plan, rotating daily.',false)+'<section class="v4-grid-main">'+codingPanelHTML()+careerPanelHTML()+'</section>'+roadmapPanelHTML(); }
+    else if (view === 'career') { $('#main').innerHTML=subhead('Career','LinkedIn habit, Coursera, useful articles.',false)+'<section class="v4-grid-main">'+careerPanelHTML()+balancePanelHTML()+'</section><section class="panel v4-card reveal"><div class="panel-head"><h2>Useful News</h2><span class="hint">Top tech stories</span></div><div id="newsPanel">Loading news…</div></section>'; fillNews(); }
+    else if (view === 'year') renderYear();
+    else if (view === 'review') { renderReview(); fillActivityMap(); }
+    else renderList(view);
+  } catch (err) {
+    const m=document.getElementById('main');
+    if(m) m.innerHTML='<div class="panel white" style="margin:22px"><h2>This section hit a snag</h2><p style="margin-top:8px">'+esc(String(err&&err.message||err))+'</p><p style="margin-top:8px">Your tasks and data are safe. Tell Muse this message.</p></div>';
   }
-  else if (view === 'year') renderYear();
-  else if (view === 'review') { renderReview(); fillActivityMap(); }
-  else renderList(view);
+  bindReveal();
   pushReminderState();
 }
 
@@ -735,7 +863,7 @@ function taskFormModal(task, presetLevel) {
     '<form id="taskForm">' +
     '<div class="field"><label>Task title</label><input name="title" required maxlength="80" placeholder="e.g. German 20 min" value="' + esc(t.title) + '"></div>' +
     '<div class="field-row"><div class="field"><label>Level</label><select name="level">' +
-      ['daily', 'weekly', 'monthly'].map((l) => '<option value="' + l + '"' + (t.level === l ? ' selected' : '') + '>' + l[0].toUpperCase() + l.slice(1) + '</option>').join('') + '</select></div>' +
+      ['daily', 'weekly', 'monthly', 'yearly'].map((l) => '<option value="' + l + '"' + (t.level === l ? ' selected' : '') + '>' + l[0].toUpperCase() + l.slice(1) + '</option>').join('') + '</select></div>' +
     '<div class="field"><label>Category</label><input name="category" list="catList" maxlength="30" value="' + esc(t.category || 'Personal') + '"><datalist id="catList">' + cats.map((c) => '<option value="' + esc(c) + '">').join('') + '</datalist></div></div>' +
     '<div class="field-row"><div class="field"><label>Priority</label><select name="priority">' +
       ['High', 'Medium', 'Low'].map((p) => '<option' + (t.priority === p ? ' selected' : '') + '>' + p + '</option>').join('') + '</select></div>' +
@@ -980,11 +1108,20 @@ function importData(file) {
 
 /* ---------- actions ---------- */
 document.addEventListener('click', (e) => {
+  const openEl = e.target.closest('[data-open-url]');
+  if (openEl) { if (window.desktop && window.desktop.openExternal) window.desktop.openExternal(openEl.dataset.openUrl); else window.open(openEl.dataset.openUrl,'_blank'); return; }
   const el = e.target.closest('[data-action]');
   if (!el) return;
   const action = el.dataset.action;
   const task = el.dataset.id ? state.tasks.find((t) => t.id === el.dataset.id) : null;
-  if (action === 'goto') { view = el.dataset.view; render(); }
+  if (action === 'goto') { view = el.dataset.view; closeModal(); render(); window.scrollTo({top:0,behavior:'smooth'}); }
+  else if (action === 'palette') openPalette();
+  else if (action === 'shortcuts') openShortcuts();
+  else if (action === 'notifications') openNotifications();
+  else if (action === 'export-report') exportReport();
+  else if (action === 'theme-toggle') { state.settings.theme=state.settings.theme==='dark'?'light':'dark'; saveState(); render(); toast(state.settings.theme==='dark'?'Dark theme on.':'Light theme on.'); }
+  else if (action === 'match-reveal') { el.querySelector('span').textContent = el.dataset.answer; el.classList.add('revealed'); }
+  else if (action === 'speak-german') { try { const u=new SpeechSynthesisUtterance(el.dataset.words||''); u.lang='de-DE'; u.rate=.82; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch(err) { toast('Speech is unavailable right now.'); } }
   else if (action === 'new-task') taskFormModal(null, el.dataset.level);
   else if (action === 'edit-task' && task) taskFormModal(task);
   else if (action === 'delete-task' && task) {
@@ -1089,7 +1226,9 @@ $('#nav').addEventListener('click', (e) => {
   if (b) { view = b.dataset.view; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
 });
 $('#btnSettings').addEventListener('click', settingsModal);
-$('#btnBell').addEventListener('click', settingsModal);
+$('#btnBell').addEventListener('click', openNotifications);
+const btnTheme=$('#btnTheme'); if(btnTheme) btnTheme.addEventListener('click',()=>{state.settings.theme=state.settings.theme==='dark'?'light':'dark';saveState();render();});
+const btnPalette=$('#btnPalette'); if(btnPalette) btnPalette.addEventListener('click',openPalette);
 $('#importFile').addEventListener('change', (e) => { if (e.target.files[0]) importData(e.target.files[0]); e.target.value = ''; });
 
 /* browser fallback reminders (desktop app uses Electron notifications) */
@@ -1465,6 +1604,19 @@ function applyLinkAction(action, p) {
   setInterval(checkGithubPush, 30 * 60 * 1000);
 checkYoutubeUpload();
 setInterval(checkYoutubeUpload, 30 * 60 * 1000);
+const youtubeEveningReminder=()=>{
+  normalizeState();
+  const hour=new Date().getHours();
+  const task=state.tasks.find((t)=>t.level==='daily'&&/youtube/i.test(t.title+' '+t.category));
+  if(!task||hour<18||hour>=22||logFor(task)) return;
+  if(state.settings.lastYoutubeReminder===todayKey()) return;
+  state.settings.lastYoutubeReminder=todayKey(); saveState();
+  const body='Du und Du video not uploaded yet today. Auto-monitor has not detected an upload.';
+  toast(body);
+  if(window.desktop&&window.desktop.notify) window.desktop.notify('Markbook reminder',body);
+};
+youtubeEveningReminder();
+setInterval(youtubeEveningReminder,15*60*1000);
 })();
 
 const ACT_COLORS = { Coding: '#2563eb', German: '#d97706', Chess: '#7c3aed', YouTube: '#dc2626',
