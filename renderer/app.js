@@ -615,6 +615,75 @@ function render() {
       panel.innerHTML = '<div class="panel-head"><h2>Useful News</h2><span class="hint">Top tech stories, refreshed live</span></div><div id="newsPanel">Loading news…</div>';
       main.appendChild(panel);
     }
+    // Smart daily panels: YouTube / German / Coding / LinkedIn
+    const mainSmart = document.getElementById('main');
+    if (mainSmart && !document.getElementById('smartPanels')) {
+      const dayIdx = Math.floor((Date.now() - new Date(new Date().getFullYear(), 0, 0)) / 86400000);
+      const germanWords = [
+        ['der Apfel','the apple'],['das Wasser','the water'],['der Hund','the dog'],['die Zeit','the time'],
+        ['das Haus','the house'],['der Freund','the friend'],['die Arbeit','the work'],['das Buch','the book'],
+        ['der Tag','the day'],['die Nacht','the night'],['das Geld','the money'],['der Weg','the way'],
+        ['die Stadt','the city'],['das Leben','the life'],['der Kopf','the head'],['die Hand','the hand'],
+        ['das Herz','the heart'],['der Morgen','the morning'],['die Sprache','the language'],['das Ziel','the goal']
+      ];
+      const gw = germanWords[dayIdx % germanWords.length];
+      const gw2 = germanWords[(dayIdx + 7) % germanWords.length];
+      const codingPlan = [
+        ['GitHub workflow', 'Branch, commit, pull request on a real repo', 'https://github.com/alithecoder-hue'],
+        ['LeetCode easy x2', 'Arrays/strings, timed 25 min', 'https://leetcode.com/problemset/'],
+        ['AI coding tools', 'Try Copilot / Antigravity on a small feature', 'https://github.com/features/copilot'],
+        ['Build a small tool', 'One script that saves you 10 minutes', 'https://github.com/alithecoder-hue'],
+        ['File management', 'Organize project folders, README, .gitignore', 'https://github.com/alithecoder-hue'],
+        ['API practice', 'Fetch a public API, display data in a page', 'https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API'],
+        ['Code puzzle', 'Codeforces / HackerRank problem', 'https://codeforces.com/problemset'],
+        ['Prompt engineering', 'Write 5 reusable prompts for coding tasks', 'https://platform.openai.com/docs/guides/prompt-engineering'],
+        ['Automation', 'Automate one repetitive task with a script/cron', 'https://github.com/alithecoder-hue'],
+        ['System design basics', 'How a URL shortener / chat app scales', 'https://github.com/donnemartin/system-design-primer']
+      ];
+      const cp = codingPlan[dayIdx % codingPlan.length];
+      const ytIdeas = ['Warum du dich ständig entschuldigst','Die Psychologie des Schweigens','Menschen, die alles persönlich nehmen','Warum gute Menschen einsam sind','Die stille Kraft des Nein-Sagens','Warum du nachts alles überdenkst'];
+      const ytIdea = ytIdeas[dayIdx % ytIdeas.length];
+      const wrap = document.createElement('div');
+      wrap.id = 'smartPanels';
+      wrap.innerHTML =
+        '<div class="panel white" style="margin:22px 0"><div class="panel-head"><h2>Du und Du — Daily Video</h2><span class="hint">Auto-monitored: upload detected = task done</span></div>' +
+        '<p style="font-size:14px;line-height:1.6">Today\'s suggested next video: <strong>' + esc(ytIdea) + '</strong></p>' +
+        '<div style="display:flex;gap:9px;flex-wrap:wrap;margin-top:10px">' +
+        '<button class="btn-soft" data-open-url="https://studio.youtube.com">↗ Check progress (Studio analytics)</button>' +
+        '<button class="btn-soft" data-open-url="https://www.youtube.com/@DuUndDuMotivation">↗ Channel</button></div></div>' +
+
+        '<div class="panel white" style="margin:22px 0"><div class="panel-head"><h2>German A1 — Today</h2><span class="hint">9-hour A1 course · watch 30 min today</span></div>' +
+        '<p style="font-size:14px;line-height:1.7">Assigned: <strong>30 minutes</strong> of the A1 course (6-month backup plan: A1 Dec–Jan, A2 Feb–Mar, B1 Apr–Jun).</p>' +
+        '<p style="font-size:15px;margin-top:8px">Words of the day: <strong>' + esc(gw[0]) + '</strong> = ' + esc(gw[1]) + ' · <strong>' + esc(gw2[0]) + '</strong> = ' + esc(gw2[1]) + '</p>' +
+        '<div style="display:flex;gap:9px;flex-wrap:wrap;margin-top:10px">' +
+        '<button class="btn-soft" data-open-url="https://www.youtube.com/results?search_query=german+a1+course+9+hours">↗ Open A1 course video</button>' +
+        '<button class="btn-soft" id="speakGerman">🔊 Speak pronunciation</button>' +
+        '<button class="btn-soft" data-open-url="https://www.duolingo.com">↗ Duolingo</button></div>' +
+        '<p style="font-size:13px;opacity:.75;margin-top:8px">Match game: cover the English, say the meaning aloud, then check. Speak button reads both words in German.</p></div>' +
+
+        '<div class="panel white" style="margin:22px 0"><div class="panel-head"><h2>Coding — AI Era Plan</h2><span class="hint">Rotating daily: a different skill each day</span></div>' +
+        '<p style="font-size:15px">Today: <strong>' + esc(cp[0]) + '</strong></p>' +
+        '<p style="font-size:14px;opacity:.85;margin-top:4px">' + esc(cp[1]) + ' · 45 min session</p>' +
+        '<div style="display:flex;gap:9px;flex-wrap:wrap;margin-top:10px">' +
+        '<button class="btn-soft" data-open-url="' + cp[2] + '">↗ Open today\'s coding task</button>' +
+        '<button class="btn-soft" data-open-url="https://leetcode.com">↗ LeetCode</button>' +
+        '<button class="btn-soft" data-open-url="https://github.com/alithecoder-hue">↗ GitHub</button></div></div>' +
+
+        '<div class="panel white" style="margin:22px 0"><div class="panel-head"><h2>LinkedIn — Daily Habit</h2><span class="hint">10 min: feed, engage, learn</span></div>' +
+        '<p style="font-size:14px;line-height:1.6">Today: react/comment on 3 posts in your feed, connect with 2 developers, read 1 useful article. Weekly post stays on your weekly list.</p>' +
+        '<div style="display:flex;gap:9px;flex-wrap:wrap;margin-top:10px">' +
+        '<button class="btn-soft" data-open-url="https://www.linkedin.com/feed/">↗ Open LinkedIn feed</button>' +
+        '<button class="btn-soft" data-open-url="https://www.linkedin.com/pulse/">↗ Useful articles</button></div></div>';
+      mainSmart.appendChild(wrap);
+      const speakBtn = document.getElementById('speakGerman');
+      if (speakBtn) speakBtn.addEventListener('click', () => {
+        try {
+          const u = new SpeechSynthesisUtterance(gw[0] + '. ' + gw2[0] + '.');
+          u.lang = 'de-DE'; u.rate = .82;
+          speechSynthesis.speak(u);
+        } catch (e) {}
+      });
+    }
     fillNews();
     const mainEl = document.getElementById('main');
     if (mainEl && !document.getElementById('quickLinks')) {
