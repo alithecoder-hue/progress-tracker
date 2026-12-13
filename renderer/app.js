@@ -674,6 +674,17 @@ function render() {
         '<div style="display:flex;gap:9px;flex-wrap:wrap;margin-top:10px">' +
         '<button class="btn-soft" data-open-url="https://www.linkedin.com/feed/">↗ Open LinkedIn feed</button>' +
         '<button class="btn-soft" data-open-url="https://www.linkedin.com/pulse/">↗ Useful articles</button></div></div>';
+      const lanes = [
+        ['Fun', '#db2777', ['Chess game vs computer', 'Watch 1 quality video guilt-free', 'Music + walk 15 min', 'Try a new game/puzzle', 'Call a friend, no agenda']],
+        ['Productive', '#2563eb', ['Inbox zero sprint 15 min', 'Clean downloads folder', 'Plan tomorrow top 3', 'Backup important files', 'Organize desktop']],
+        ['Learning', '#059669', ['German words match game', 'Read 1 tech article deeply', 'Coursera session 30 min', 'Watch 1 lecture, take notes', 'Teach someone 1 concept']],
+        ['Career', '#0891b2', ['LinkedIn engage 10 min', 'GitHub commit + README', 'Apply to 1 opportunity', 'Update CV 1 bullet', 'Message 1 developer']],
+        ['Future', '#7c3aed', ['Review 6-month roadmap', 'Check deadlines this week', 'Save/invest small amount', 'Research 1 scholarship/internship', 'Visualize June 2027, write 3 lines']]
+      ];
+      wrap.innerHTML += '<div class="panel white" style="margin:22px 0"><div class="panel-head"><h2>Today\'s Balance</h2><span class="hint">Fun · Productive · Learning · Career · Future — handled daily</span></div>' +
+        lanes.map(([name, color, items]) =>
+          '<div class="list-row"><div class="list-info"><strong><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:' + color + ';margin-right:7px"></span>' + name + '</strong>' +
+          '<span>' + esc(items[dayIdx % items.length]) + '</span></div></div>').join('') + '</div>';
       mainSmart.appendChild(wrap);
       const speakBtn = document.getElementById('speakGerman');
       if (speakBtn) speakBtn.addEventListener('click', () => {
