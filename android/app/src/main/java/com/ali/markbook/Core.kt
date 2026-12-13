@@ -3,7 +3,10 @@ package com.ali.markbook
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.os.BatteryManager
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -17,16 +20,14 @@ import java.util.Date
 import java.util.Locale
 
 object Prefs {
-    fun host(ctx: Context): String =
-        ctx.getSharedPreferences("markbook", Context.MODE_PRIVATE)
-            .getString("host", "100.91.30.63") ?: "100.91.30.63"
-    fun port(ctx: Context): Int =
-        ctx.getSharedPreferences("markbook", Context.MODE_PRIVATE).getInt("port", 17321)
+    fun prefs(ctx: Context) = ctx.getSharedPreferences("markbook", Context.MODE_PRIVATE)
+    fun host(ctx: Context): String = prefs(ctx).getString("host", "100.91.30.63") ?: "100.91.30.63"
+    fun port(ctx: Context): Int = prefs(ctx).getInt("port", 17321)
     fun save(ctx: Context, host: String, port: Int) {
-        ctx.getSharedPreferences("markbook", Context.MODE_PRIVATE).edit()
-            .putString("host", host.trim()).putInt("port", port).apply()
+        prefs(ctx).edit().putString("host", host.trim()).putInt("port", port).apply()
     }
     fun base(ctx: Context) = "http://${host(ctx)}:${port(ctx)}"
+    fun todayKey(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 }
 
 object Api {
@@ -39,13 +40,11 @@ object Api {
             conn = (URL(Prefs.base(ctx) + path).openConnection() as HttpURLConnection).apply {
                 requestMethod = method
                 connectTimeout = 6000
-                readTimeout = 8000
+                readTimeout = 9000
                 setRequestProperty("Content-Type", "application/json")
                 if (body != null) doOutput = true
             }
-            if (body != null) {
-                OutputStreamWriter(conn.outputStream).use { it.write(body.toString()) }
-            }
+            if (body != null) OutputStreamWriter(conn.outputStream).use { it.write(body.toString()) }
             val stream = if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream
             if (stream == null) null else {
                 val text = BufferedReader(InputStreamReader(stream)).use { it.readText() }
@@ -59,7 +58,127 @@ object Api {
     }
 }
 
+/**
+ * Automatic reporting queue. Events are sent immediately when the laptop is
+ * reachable over Tailscale; otherwise they queue on-device and retry.
+ * No manual sync needed.
+ */
+object ReportQueue {
+    private const val KEY = "reportQueue"
+
+    @Synchronized
+    fun enqueue(ctx: Context, type: String, message: String, important: Boolean, data: JSONObject? = null) {
+        val prefs = Prefs.prefs(ctx)
+        val arr = try { JSONArray(prefs.getString(KEY, "[]")) } catch (e: Exception) { JSONArray() }
+        arr.put(
+            JSONObject()
+                .put("type", type)
+                .put("message", message)
+                .put("important", important)
+                .put("at", SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).format(Date()))
+                .put("data", data ?: JSONObject())
+        )
+        // Keep the newest 200 queued reports.
+        val trimmed = JSONArray()
+        for (i in maxOf(0, arr.length() - 200) until arr.length()) trimmed.put(arr.get(i))
+        prefs.edit().putString(KEY, trimmed.toString()).apply()
+        Thread { flush(ctx.applicationContext) }.start()
+    }
+
+    fun size(ctx: Context): Int = try {
+        JSONArray(Prefs.prefs(ctx).getString(KEY, "[]")).length()
+    } catch (e: Exception) { 0 }
+
+    /** Returns number of reports delivered. Safe to call repeatedly. */
+    @Synchronized
+    fun flush(ctx: Context): Int {
+        val prefs = Prefs.prefs(ctx)
+        val arr = try { JSONArray(prefs.getString(KEY, "[]")) } catch (e: Exception) { JSONArray() }
+        if (arr.length() == 0) return 0
+        var sent = 0
+        val remaining = JSONArray()
+        for (i in 0 until arr.length()) {
+            val item = arr.optJSONObject(i) ?: continue
+            if (remaining.length() > 0) { remaining.put(item); continue }
+            val r = Api.post(ctx, "/api/phone-report", item)
+            if (r != null && r.optBoolean("ok", false)) sent++ else remaining.put(item)
+        }
+        prefs.edit().putString(KEY, remaining.toString()).apply()
+        return sent
+    }
+}
+
+object Battery {
+    fun level(ctx: Context): Pair<Int?, Boolean> {
+        return try {
+            val intent = ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+            val status = intent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+            val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+                status == BatteryManager.BATTERY_STATUS_FULL
+            Pair(if (level >= 0 && scale > 0) level * 100 / scale else null, charging)
+        } catch (e: Exception) { Pair(null, false) }
+    }
+}
+
 data class AppUse(val name: String, val pkg: String, val minutes: Int, val verdict: String)
+
+/** Daily budgets for time-wasting apps. Configurable, no sliders. */
+object Budgets {
+    // package -> (label, default minutes)
+    val defaults = linkedMapOf(
+        "com.instagram.android" to Pair("Instagram", 20),
+        "com.facebook.katana" to Pair("Facebook", 15),
+        "com.google.android.youtube" to Pair("YouTube (Shorts watch)", 60),
+        "com.zhiliaoapp.musically" to Pair("TikTok", 10)
+    )
+    val useful = linkedMapOf(
+        "com.linkedin.android" to "LinkedIn",
+        "com.duolingo" to "Duolingo",
+        "org.coursera.android" to "Coursera",
+        "com.github.android" to "GitHub",
+        "com.chess" to "Chess"
+    )
+
+    fun limit(ctx: Context, pkg: String): Int =
+        Prefs.prefs(ctx).getInt("budget:$pkg", defaults[pkg]?.second ?: 0)
+
+    fun setLimit(ctx: Context, pkg: String, minutes: Int) {
+        Prefs.prefs(ctx).edit().putInt("budget:$pkg", minutes.coerceIn(0, 600)).apply()
+    }
+
+    fun overrideUntil(ctx: Context, pkg: String): Long =
+        Prefs.prefs(ctx).getLong("overrideUntil:$pkg", 0L)
+
+    fun grantOverride(ctx: Context, pkg: String, minutes: Int = 5) {
+        Prefs.prefs(ctx).edit()
+            .putLong("overrideUntil:$pkg", System.currentTimeMillis() + minutes * 60_000L)
+            .putLong("overrideDay:$pkg", System.currentTimeMillis())
+            .apply()
+        ReportQueue.enqueue(
+            ctx, "limit-override",
+            "${defaults[pkg]?.first ?: pkg}: +$minutes min override requested on phone",
+            true, JSONObject().put("package", pkg).put("minutes", minutes)
+        )
+    }
+
+    fun toJson(ctx: Context): JSONArray {
+        val arr = JSONArray()
+        defaults.forEach { (pkg, labelDefault) ->
+            arr.put(
+                JSONObject().put("package", pkg).put("label", labelDefault.first)
+                    .put("minutes", limit(ctx, pkg))
+                    .put("installed", isInstalled(ctx, pkg))
+            )
+        }
+        return arr
+    }
+
+    fun isInstalled(ctx: Context, pkg: String): Boolean = try {
+        ctx.packageManager.getPackageInfo(pkg, 0); true
+    } catch (e: Exception) { false }
+}
 
 object Usage {
     fun hasAccess(ctx: Context): Boolean {
@@ -73,10 +192,11 @@ object Usage {
         val s = (pkg + " " + name).lowercase()
         return when {
             listOf("duolingo", "anki", "coursera", "udemy", "khan", "leetcode", "github",
-                "chess", "kindle", "notion", "docs", "drive", "wikipedia", "ted").any { s.contains(it) } -> "learning"
+                "chess", "kindle", "notion", "docs", "drive", "wikipedia", "ted",
+                "linkedin").any { s.contains(it) } -> "learning"
             listOf("instagram", "tiktok", "facebook", "snapchat", "twitter", "reddit",
                 "youtube", "shorts", "reels", "game", "pubg", "freefire").any { s.contains(it) } -> "waste"
-            listOf("whatsapp", "telegram", "gmail", "outlook", "linkedin", "zoom", "meet",
+            listOf("whatsapp", "telegram", "gmail", "outlook", "zoom", "meet",
                 "calendar", "bank", "jazzcash", "easypaisa").any { s.contains(it) } -> "productive"
             else -> "neutral"
         }
@@ -118,6 +238,9 @@ object Usage {
         return Triple(apps, apps.sumOf { it.minutes }, unlocks)
     }
 
+    fun minutesFor(ctx: Context, pkg: String): Int =
+        today(ctx).first.firstOrNull { it.pkg == pkg }?.minutes ?: 0
+
     fun payload(ctx: Context): JSONObject {
         val (apps, total, unlocks) = today(ctx)
         val arr = JSONArray()
@@ -125,9 +248,10 @@ object Usage {
             arr.put(JSONObject().put("name", a.name).put("package", a.pkg)
                 .put("minutes", a.minutes).put("verdict", a.verdict))
         }
-        val prefs = ctx.getSharedPreferences("markbook", Context.MODE_PRIVATE)
+        val prefs = Prefs.prefs(ctx)
+        val (battery, charging) = Battery.level(ctx)
         return JSONObject()
-            .put("date", SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()))
+            .put("date", Prefs.todayKey())
             .put("device", android.os.Build.MODEL ?: "Android phone")
             .put("screenMinutes", total)
             .put("unlocks", unlocks)
@@ -136,9 +260,17 @@ object Usage {
             .put("topApps", arr)
             .put("currentApp", prefs.getString("currentApp", "") ?: "")
             .put("notificationsToday", prefs.getInt("notifCount", 0))
+            .put("battery", battery ?: JSONObject.NULL)
+            .put("charging", charging)
+            .put("permissions", Admin.permissionsJson(ctx))
+            .put("lock", JSONObject()
+                .put("active", LockManager.isLocked(ctx))
+                .put("expiresAt", LockManager.expiresAtIso(ctx) ?: JSONObject.NULL))
+            .put("budgets", Budgets.toJson(ctx))
+            .put("shortsMinutes", prefs.getInt("shortsMinutes:${Prefs.todayKey()}", 0))
     }
 
-    /** Returns true if laptop accepted the phone summary. */
+    /** Automatic report to laptop. Returns true if accepted. */
     fun syncToLaptop(ctx: Context): Boolean {
         val r = Api.post(ctx, "/api/phone-activity", payload(ctx)) ?: return false
         return r.optBoolean("ok", false)

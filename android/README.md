@@ -1,68 +1,72 @@
-# Markbook Android — companion app
+# Markbook Android 2.0.0 — exact v4 app on phone
 
-Native Kotlin app that connects your phone to Markbook on your laptop.
-Dark analytics dashboard, tasks (complete/skip/undo), journal, focus logging,
-phone screen-time tracking, and two-way sync over **Tailscale only**.
-Data goes phone → your laptop. Nothing goes to any cloud.
+Not a native imitation: the phone renders the **exact Markbook v4 frontend**
+(`renderer/index.html` + `app.js` + `styles.css`, copied verbatim into APK
+assets by `tools/build-web-assets.py`) in a WebView, adapted to phone
+viewport with bottom navigation. A native Kotlin bridge provides admin
+tracking, TTS/voice, app limits, laptop-unlock lock, and automatic reporting.
 
-## Install (Ali, step by step)
+Exact logo: launcher/splash use the Electron app's `build/icon.png`;
+in-app header uses the same v4 sidebar SVG as the web app.
 
-1. **Tailscale on phone**: install Tailscale from Play Store, sign in with the
-   **same account** as your laptop, turn the VPN on. Your laptop is
-   `100.91.30.63` on the tailnet.
-2. **Markbook on laptop**: make sure Markbook v4+ is running (it serves the
-   API on port 17321, Tailscale + localhost only).
-3. **Install the APK**: download `markbook-android-debug.apk`, tap it, allow
-   "Install unknown apps" for your browser/file manager when Android asks.
-4. Open Markbook → **Setup** tab → confirm laptop IP `100.91.30.63`, port
-   `17321` → **Save + test connection**. You should see "Synced with laptop ✓".
-5. **Grant tracking permissions** in Setup, one by one (Android requires you
-   to approve each in system settings — the app cannot bypass this):
-   1. **Usage Access** — screen time per app + unlocks (core tracking).
-   2. **Accessibility** — which app is in front, name only, never screen content.
-   3. **Notification access** (optional) — counts notifications/day, text not stored.
-   4. **Device Admin** (optional) — focus lock: lock screen on demand from Phone tab.
-   5. **Battery unrestricted** — stops Android killing background sync.
-6. Tap **Start tracking service**. A permanent "Markbook is tracking"
-   notification appears; phone summary syncs to the laptop every 15 minutes
-   and after reboot.
+## Features
 
-## What syncs
+- Exact v4: Dashboard analytics (Important banner, KPI, momentum graph,
+  donut, stacked bars, heat maps, inferred energy, best times, behaviour
+  insights, balance, roadmap, news), Daily/German/Coding/Career/Weekly/
+  Monthly/Year/Reviews, search palette, notification center, dark/light,
+  quick-add, focus timer, German words/match/speak (native TTS), direct
+  links opening external apps, zero sliders.
+- Full state sync with laptop over Tailscale (`GET /api/progress`,
+  `POST /api/state`): same tasks/logs/settings. Offline cache + queued
+  edits auto-sync on reconnect; stale writes are rejected (409) instead of
+  overwriting newer laptop data.
+- **Automatic reporting — no manual sync:** foreground service reports phone
+  activity every 15 min and immediately on lock start/end, unlock attempts,
+  waste threshold, limit hits/overrides, useful-app milestones, permission
+  changes, battery events, and task completion. Offline reports queue
+  on-device and retry every minute. Laptop shows Phone Reports on Dashboard
+  + notification center; important events notify on laptop.
+- **Laptop Unlock Lock:** start from phone or laptop; Device Admin `lockNow`
+  + persistent lock screen + accessibility redirect. Unlock **only** via
+  laptop: 6-digit code shown on laptop Markbook (never returned to phone),
+  or laptop Unlock button (phone polls ~10s while locked). Timed auto-expire
+  (15–120m, default 25m), wrong-code rate limit, emergency call preserved.
+- **App limits:** Instagram 20m, Facebook 15m, YouTube 60m with Shorts
+  detection/warning, TikTok 10m defaults; configurable with −5/+5 steppers
+  in Phone section. 80% warning; 100% overlay blocker offering LinkedIn,
+  German/Duolingo, GitHub, Coursera, Close app, or reported +5 min override.
+  Useful apps (LinkedIn, Duolingo, Coursera, GitHub, Chess) earn
+  encouragement notifications + XP reports to laptop.
+- Admin: Usage Access, Accessibility (app name + Shorts title only, never
+  screen content), Notification Listener (count only), Device Admin
+  (lock/focus lock/camera), Overlay, Exact alarms, Battery, Notifications,
+  foreground service, boot restart. Each has status + grant + test/action
+  in the Phone section.
 
-- Phone → laptop: `POST /api/phone-activity` — screen minutes, unlocks,
-  learning vs waste minutes, top 12 apps, current app, notification count.
-  Stored in Markbook state (`state.phoneActivity`, last 60 days) and included
-  in `GET /api/summary`.
-- Laptop → phone: `GET /api/summary` — tasks, momentum, streak, urgent
-  deadlines, weekly report, laptop current activity.
-- Phone actions: complete/skip (reason required)/undo tasks, journal,
-  focus minutes — same endpoints Muse uses.
+Honest limits: without Device Owner, Android cannot make a truly
+inescapable kiosk. Lock/limits use Device Admin + overlay + accessibility;
+Device Admin can still be removed in Android Settings, and emergency calls
+always stay available. All permissions are user-approved in system settings.
 
-## Permissions honesty
+## Install (Ali)
 
-"Admin access" on Android = Device Admin, which you grant in system
-settings and can revoke anytime (Settings → Security → Device admin apps).
-Accessibility and Usage Access work the same way. This app uses only those
-official, user-approved routes — no root, no bypass, no hidden tracking.
-The foreground service always shows a notification while tracking.
+1. Laptop: `cd ~/progress-tracker && git pull`, quit/reopen Markbook
+   (new `/api/state`, `/api/phone-lock`, `/api/phone-report` endpoints).
+2. Phone: Tailscale on, same account as laptop. Laptop is `100.91.30.63`.
+3. Install the APK (same signing key as 1.0.1 — upgrade in place, no
+   uninstall needed). Allow "Install unknown apps" if Android asks.
+4. Open Markbook → **Phone** (bottom nav) → confirm `100.91.30.63 : 17321`
+   → Save + test. Grant permissions 1–8, start tracking service.
+5. Dashboard → Phone Lock card to lock; unlock code appears on laptop only.
 
 ## Build
 
-Debug APK in this VM was built manually (aapt2 + kotlinc + d8 + apksigner)
-because Gradle's daemon could not run in the sandbox; the Gradle project is
-complete and GitHub Actions (`.github/workflows/android.yml`) builds
-`app-debug.apk` on every push touching `android/**`.
-
-Local build with Android Studio / SDK:
 ```bash
-cd android
-gradle assembleDebug
-# APK: app/build/outputs/apk/debug/app-debug.apk
+python3 android/tools/build-web-assets.py   # exact frontend -> assets
+bash android/tools/build-apk.sh ~/workspace/markbook-android-debug.apk
 ```
 
-## Troubleshooting
-
-- "Laptop not reachable": Tailscale on both devices? Same account? Markbook
-  open on laptop? IP in Setup still `100.91.30.63`?
-- Phone apps empty: Usage Access not granted (Setup → 1).
-- Tracking stops: battery unrestricted (Setup → 5) + check OEM battery saver.
+Manual pipeline (aapt2 → kotlinc → d8 → zipalign → apksigner) because the
+Gradle daemon cannot run in the VM sandbox. compile/target SDK 35
+(Android 15), min SDK 26, version 2.0.0 (versionCode 3).

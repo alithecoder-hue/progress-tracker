@@ -1,0 +1,97 @@
+/* Markbook Android — responsive phone adaptation of the exact v4 frontend.
+   Same components/design language; layout only: bottom nav, single column,
+   touch targets, safe areas. No sliders anywhere. */
+html.phone { -webkit-text-size-adjust: 100%; }
+body { padding: 0 !important; }
+.v4-shell { display: block !important; min-height: 100dvh; }
+.v4-content { padding: 0 14px calc(92px + env(safe-area-inset-bottom)) !important; max-width: 100%; }
+
+/* Sidebar becomes top brand bar + fixed bottom navigation */
+.v4-sidebar {
+  position: sticky !important; top: 0; height: auto !important;
+  padding: calc(10px + env(safe-area-inset-top)) 16px 10px !important;
+  flex-direction: row !important; align-items: center; gap: 12px !important;
+  z-index: 40;
+}
+.v4-sidebar .brand { font-size: 20px !important; }
+.v4-side-foot { display: none !important; }
+.v4-nav {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
+  display: flex !important; flex-direction: row !important;
+  overflow-x: auto; overflow-y: hidden; gap: 2px !important;
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, #111827, #0b101d);
+  border-top: 1px solid #2b3852;
+  scrollbar-width: none;
+}
+.v4-nav::-webkit-scrollbar { display: none; }
+.v4-nav button {
+  flex: 0 0 auto; white-space: nowrap; min-height: 52px;
+  padding: 8px 12px !important; font-size: 13px !important;
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+}
+.v4-nav button span { font-size: 15px; line-height: 1; }
+
+.v4-topbar { position: sticky; top: 57px; z-index: 30; flex-wrap: wrap; gap: 8px; }
+.v4-search { display: flex !important; flex: 1 1 150px; min-height: 44px; }
+.v4-search kbd { display: none; }
+.profile-text { display: none !important; }
+.icon-btn { width: 44px; height: 44px; }
+
+.phone-sync {
+  display: flex; align-items: center; gap: 8px;
+  margin: 12px 0 4px; padding: 10px 12px; border-radius: 14px;
+  font-size: 12.5px; font-weight: 650; line-height: 1.35;
+  background: rgba(255,255,255,.78); border: 1px solid rgba(255,255,255,.9);
+}
+.phone-sync i { width: 9px; height: 9px; border-radius: 50%; flex: none; background: #ff7a59; }
+.phone-sync.on i { background: #72c51e; }
+.phone-sync span { flex: 1; }
+.phone-sync button {
+  flex: none; min-height: 38px; padding: 7px 14px; border-radius: 999px;
+  background: var(--navy); color: #fff; font-weight: 700; font-size: 13px;
+}
+
+.v4-grid-main, .v4-grid-3, .dash-top, .dash-bottom, .insight-grid, .quest-grid {
+  grid-template-columns: 1fr !important;
+}
+.v4-kpis { grid-template-columns: repeat(2, 1fr) !important; gap: 12px !important; }
+.summary-strip { grid-template-columns: repeat(2, 1fr) !important; }
+.panel { padding: 18px 16px !important; border-radius: 22px; }
+.panel-head { flex-wrap: wrap; }
+.panel-head h2 { font-size: 19px; }
+.v4-hero { flex-direction: column; align-items: stretch !important; gap: 14px; }
+.v4-hero h1 { font-size: 30px !important; }
+.v4-quick { width: 100%; }
+.v4-quick input { min-height: 48px; font-size: 16px; }
+input, select, textarea { font-size: 16px !important; } /* stop Android zoom-on-focus */
+button, .row-btn, .btn-dark, .btn-soft, .see-all { min-height: 44px; }
+.list-row { flex-wrap: wrap; gap: 8px; }
+.list-info { flex: 1 1 65%; min-width: 0; }
+.subhead { margin-top: 18px; }
+.subhead h1 { font-size: 24px; }
+.rings-wrap { flex-direction: column; align-items: center; }
+.rings-svg { width: 190px; height: 190px; }
+.v4-donut-wrap { flex-direction: column; align-items: center !important; }
+.v4-words { grid-template-columns: 1fr !important; }
+.v4-important { flex-direction: column; align-items: stretch !important; }
+.v4-review-grid { grid-template-columns: 1fr !important; }
+.v4-heatmap, .heatmap, .v4-hourmap, .year-grid { overflow-x: auto; padding-bottom: 6px; }
+.v4-heatmap { min-width: 0; }
+table { display: block; overflow-x: auto; }
+.modal { width: calc(100vw - 24px) !important; max-height: calc(100dvh - 40px); overflow-y: auto; }
+.field-row { grid-template-columns: 1fr !important; }
+.v4-lock-code { font-size: 24px; letter-spacing: .18em; }
+.v4-lock-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+.v4-lock-row input {
+  flex: 1 1 160px; min-height: 48px; padding: 11px 14px;
+  border: 1px solid var(--line2, #d8d2c2); border-radius: 12px; background: #fff;
+}
+.phone-perm { flex-wrap: wrap; }
+.phone-perm .row-btn { margin-left: auto; }
+body.dark .phone-sync { background: rgba(17,24,39,.92); color: #f4f7fb; border-color: #2b3852; }
+body.dark .v4-lock-row input { background: #111827; color: #f4f7fb; }
+@media (max-width: 420px) {
+  .v4-kpis, .summary-strip { grid-template-columns: 1fr 1fr !important; }
+  .v4-kpi strong { font-size: 26px !important; }
+}

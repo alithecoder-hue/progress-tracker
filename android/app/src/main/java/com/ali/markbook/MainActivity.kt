@@ -1,655 +1,439 @@
 package com.ali.markbook
 
+import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
-import android.app.AppOpsManager
-import android.app.admin.DevicePolicyManager
-import android.content.ComponentName
-import android.content.Context
+import android.content.ContentValues
 import android.content.Intent
-import android.graphics.Color
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.PowerManager
-import android.provider.Settings
-import android.view.Gravity
-import android.view.View
+import android.os.Environment
+import android.provider.MediaStore
+import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
 import android.view.ViewGroup
 import android.view.WindowInsets
-import android.widget.Button
-import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
+import android.webkit.JavascriptInterface
+import android.webkit.PermissionRequest
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.Toast
+import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.util.Locale
 import kotlin.concurrent.thread
 
+/**
+ * Exact Markbook v4 frontend in a WebView (assets/markbook generated from
+ * renderer/ by android/tools/build-web-assets.py) + native bridge for
+ * admin/tracking/lock/auto-report. Not a native imitation.
+ */
 class MainActivity : Activity() {
-    private val bg = Color.parseColor("#0B1220")
-    private val card = Color.parseColor("#111C30")
-    private val ink = Color.parseColor("#F1F5F9")
-    private val muted = Color.parseColor("#94A3B8")
-    private val accent = Color.parseColor("#84CC16")
-    private val red = Color.parseColor("#F87171")
-
-    private lateinit var content: LinearLayout
-    private var summary: JSONObject? = null
-    private var tab = "dashboard"
+    private lateinit var web: WebView
+    private var tts: TextToSpeech? = null
+    private var fileCallback: ValueCallback<Array<Uri>>? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= 33) {
-            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7)
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7)
         }
         try { TrackingService.start(this) } catch (e: Exception) { }
+        tts = TextToSpeech(this) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                tts?.language = Locale.US
+            }
+        }
 
-        // Edge-to-edge safe: keep content clear of status/navigation bars & cutouts
         window.setDecorFitsSystemWindows(false)
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(bg)
+        web = WebView(this).apply {
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            setBackgroundColor(android.graphics.Color.parseColor("#0B101D"))
             setOnApplyWindowInsetsListener { v, insets ->
                 val bars = insets.getInsets(
                     WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
                 v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
                 insets
             }
-        }
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(18), dp(16), dp(18), dp(8))
-        }
-        header.addView(tv("Markbook", 26f, ink, true).apply {
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        header.addView(btn("Sync") { syncAll() })
-        root.addView(header)
-
-        val scroll = ScrollView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
-        }
-        content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(8), dp(16), dp(24))
-        }
-        scroll.addView(content)
-        root.addView(scroll)
-
-        val nav = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setBackgroundColor(Color.parseColor("#0F172A"))
-            setPadding(dp(6), dp(4), dp(6), dp(6))
-        }
-        listOf("dashboard" to "Home", "tasks" to "Tasks", "phone" to "Phone", "settings" to "Setup")
-            .forEach { (key, label) ->
-                nav.addView(Button(this).apply {
-                    text = label
-                    textSize = 14f
-                    minHeight = dp(52)
-                    setPadding(dp(4), dp(10), dp(4), dp(10))
-                    setTextColor(if (key == tab) accent else muted)
-                    background = null
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                    setOnClickListener { tab = key; render(); recreateNav(nav) }
-                })
+            settings.apply {
+                javaScriptEnabled = true
+                domStorageEnabled = true
+                databaseEnabled = true
+                allowFileAccess = true
+                allowContentAccess = true
+                @Suppress("DEPRECATION")
+                allowFileAccessFromFileURLs = true
+                @Suppress("DEPRECATION")
+                allowUniversalAccessFromFileURLs = true
+                mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                mediaPlaybackRequiresUserGesture = false
+                loadWithOverviewMode = true
+                useWideViewPort = true
+                builtInZoomControls = false
+                displayZoomControls = false
+                setSupportZoom(false)
+                textZoom = 100
             }
-        root.addView(nav)
-        setContentView(root)
-        render()
-        syncAll()
-    }
-
-    private fun recreateNav(nav: LinearLayout) {
-        val labels = listOf("dashboard", "tasks", "phone", "settings")
-        for (i in 0 until nav.childCount) {
-            (nav.getChildAt(i) as? Button)?.setTextColor(
-                if (labels.getOrNull(i) == tab) accent else muted)
-        }
-    }
-
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-
-    private fun tv(text: String, size: Float = 15f, color: Int = ink, bold: Boolean = false) =
-        TextView(this).apply {
-            this.text = text; textSize = size; setTextColor(color)
-            includeFontPadding = true
-            setSingleLine(false)
-            if (bold) setTypeface(typeface, Typeface.BOLD)
-            setLineSpacing(0f, 1.25f)
-        }
-
-    private fun cardBox(): LinearLayout = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        background = GradientDrawable().apply {
-            setColor(card); cornerRadius = dp(16).toFloat()
-            setStroke(1, Color.parseColor("#1E293B"))
-        }
-        setPadding(dp(16), dp(14), dp(16), dp(14))
-        layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(12) }
-    }
-
-    private fun btn(label: String, action: () -> Unit) = Button(this).apply {
-        text = label
-        setTextColor(Color.parseColor("#0B1220"))
-        background = GradientDrawable().apply {
-            setColor(accent); cornerRadius = dp(12).toFloat()
-        }
-        textSize = 15f
-        minHeight = dp(48)
-        setPadding(dp(16), dp(10), dp(16), dp(10))
-        setOnClickListener { action() }
-    }
-
-    private fun ghostBtn(label: String, action: () -> Unit) = Button(this).apply {
-        text = label
-        setTextColor(ink)
-        background = GradientDrawable().apply {
-            setColor(Color.parseColor("#1E293B")); cornerRadius = dp(12).toFloat()
-        }
-        textSize = 15f
-        minHeight = dp(48)
-        setPadding(dp(16), dp(10), dp(16), dp(10))
-        setOnClickListener { action() }
-    }
-
-    private fun row(vararg views: View) = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        views.forEach { addView(it) }
-    }
-
-    private fun spacer(h: Int = 8) = View(this).apply {
-        layoutParams = LinearLayout.LayoutParams(1, dp(h))
-    }
-
-    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
-
-    private fun syncAll() {
-        thread {
-            val s = Api.get(this, "/api/summary")
-            val phoneOk = try { Usage.syncToLaptop(this) } catch (e: Exception) { false }
-            runOnUiThread {
-                if (s != null && s.optBoolean("ok", false)) {
-                    summary = s
-                    toast(if (phoneOk) "Synced with laptop ✓" else "Laptop reached; phone summary not accepted yet")
-                } else {
-                    toast("Laptop not reachable — check Tailscale + Markbook running (${Prefs.base(this)})")
+            addJavascriptInterface(Bridge(), "AndroidMarkbook")
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(
+                    view: WebView?, request: WebResourceRequest?
+                ): Boolean {
+                    val url = request?.url?.toString() ?: return false
+                    if (url.startsWith("file:///android_asset/")) return false
+                    // Direct-link buttons open external apps/browser.
+                    openExternal(url)
+                    return true
                 }
-                render()
             }
-        }
-    }
-
-    private fun render() {
-        content.removeAllViews()
-        when (tab) {
-            "tasks" -> renderTasks()
-            "phone" -> renderPhone()
-            "settings" -> renderSettings()
-            else -> renderDashboard()
-        }
-    }
-
-    private fun renderDashboard() {
-        val s = summary
-        val urgent = s?.optJSONArray("urgent")
-        if (urgent != null && urgent.length() > 0) {
-            val u = urgent.optJSONObject(0)
-            content.addView(cardBox().apply {
-                addView(tv("⚠ IMPORTANT", 12f, red, true))
-                addView(tv(u.optString("title"), 19f, ink, true))
-                addView(tv("Due ${u.optString("due")} · ${u.optString("level")}", 14f, muted))
-            })
-        }
-        val daily = s?.optJSONObject("daily")
-        val done = daily?.optInt("done", 0) ?: 0
-        val total = daily?.optInt("total", 0) ?: 0
-        content.addView(cardBox().apply {
-            addView(tv("Today", 13f, muted, true))
-            addView(tv(
-                if (s == null) "Not synced yet — tap Sync" else "$done / $total tasks done",
-                24f, ink, true))
-            addView(tv(
-                "Momentum ${s?.optInt("momentum", 0) ?: 0} · Streak ${s?.optInt("streak", 0) ?: 0} days · " +
-                "Focus ${s?.optInt("focusMinutesToday", 0) ?: 0} min · Points ${s?.optInt("totalPoints", 0) ?: 0}",
-                14f, muted))
-            val now = s?.optJSONObject("now")
-            if (now != null) addView(tv(
-                "Laptop now: ${now.optString("app")} — ${now.optString("category")} (${now.optString("verdict")})",
-                14f, accent))
-        })
-
-        val weekly = s?.optJSONObject("weeklyReport")
-        val days = weekly?.optJSONArray("days")
-        content.addView(cardBox().apply {
-            addView(tv("Last 7 days — tasks done", 15f, ink, true))
-            val chart = BarChartView(this@MainActivity).apply {
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(170))
-            }
-            val vals = mutableListOf<Float>(); val labs = mutableListOf<String>()
-            if (days != null) for (i in 0 until days.length()) {
-                val d = days.optJSONObject(i)
-                vals.add(d.optInt("done", 0).toFloat())
-                labs.add(d.optString("date").takeLast(2))
-            }
-            chart.setData(vals, labs)
-            addView(chart)
-            addView(tv("Consistency heat map", 15f, ink, true))
-            val heat = HeatMapView(this@MainActivity).apply {
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(150))
-            }
-            val ratios = mutableListOf<Float>()
-            if (days != null) for (i in 0 until days.length()) {
-                ratios.add(days.optJSONObject(i).optDouble("ratio", 0.0).toFloat())
-            }
-            heat.ratios = ratios
-            addView(heat)
-        })
-
-        val (apps, totalMin, unlocks) = Usage.today(this)
-        val learning = apps.filter { it.verdict == "learning" || it.verdict == "productive" }.sumOf { it.minutes }
-        val waste = apps.filter { it.verdict == "waste" }.sumOf { it.minutes }
-        content.addView(cardBox().apply {
-            addView(tv("Phone today", 15f, ink, true))
-            addView(tv(
-                if (!Usage.hasAccess(this@MainActivity))
-                    "Grant Usage Access in Setup so Markbook can track phone apps."
-                else "Screen ${totalMin / 60}h ${totalMin % 60}m · Unlocks $unlocks · " +
-                     "Learning ${learning}m · Waste ${waste}m",
-                15f, muted))
-            apps.take(5).forEach { a ->
-                addView(tv("• ${a.name} — ${a.minutes}m (${a.verdict})", 14f, ink))
-            }
-        })
-
-        content.addView(cardBox().apply {
-            addView(tv("One-line journal", 15f, ink, true))
-            val input = EditText(this@MainActivity).apply {
-                hint = s?.optString("journalToday")?.ifBlank { "Today I…" } ?: "Today I…"
-                setTextColor(ink); setHintTextColor(muted)
-            }
-            addView(input)
-            addView(btn("Save journal to laptop") {
-                val text = input.text.toString().trim()
-                if (text.isEmpty()) { toast("Write something first"); return@btn }
-                thread {
-                    val r = Api.post(this@MainActivity, "/api/journal",
-                        JSONObject().put("text", text))
-                    runOnUiThread {
-                        toast(if (r?.optBoolean("ok") == true) "Journal saved ✓" else "Could not reach laptop")
-                    }
+            webChromeClient = object : WebChromeClient() {
+                override fun onJsConfirm(
+                    view: WebView?, url: String?, message: String?,
+                    result: android.webkit.JsResult?
+                ): Boolean {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Markbook")
+                        .setMessage(message)
+                        .setPositiveButton("Yes") { _, _ -> result?.confirm() }
+                        .setNegativeButton("Cancel") { _, _ -> result?.cancel() }
+                        .setOnCancelListener { result?.cancel() }
+                        .show()
+                    return true
                 }
-            })
-            addView(spacer())
-            addView(row(
-                btn("Focus 25m") { postFocus(25) },
-                spacer(8).apply { layoutParams = LinearLayout.LayoutParams(dp(8), 1) },
-                ghostBtn("Focus 45m") { postFocus(45) }
-            ))
-        })
-    }
-
-    private fun postFocus(minutes: Int) {
-        thread {
-            val r = Api.post(this, "/api/focus", JSONObject().put("minutes", minutes))
-            runOnUiThread {
-                toast(if (r?.optBoolean("ok") == true) "Focus $minutes min logged ✓" else "Could not reach laptop")
-                if (r?.optBoolean("ok") == true) syncAll()
-            }
-        }
-    }
-
-    private fun renderTasks() {
-        val tasks = summary?.optJSONArray("tasks")
-        if (tasks == null) {
-            content.addView(cardBox().apply {
-                addView(tv("No tasks yet", 18f, ink, true))
-                addView(tv("Tap Sync. Phone and laptop must both be on Tailscale, Markbook open on laptop.", 14f, muted))
-            })
-            return
-        }
-        listOf("daily", "weekly", "monthly", "yearly").forEach { level ->
-            val items = (0 until tasks.length()).map { tasks.optJSONObject(it) }
-                .filter { it.optString("level") == level }
-            if (items.isEmpty()) return@forEach
-            content.addView(tv(level.replaceFirstChar { it.uppercase() }, 18f, ink, true).apply {
-                setPadding(0, dp(10), 0, dp(8))
-            })
-            items.forEach { t ->
-                val status = t.optString("status", "open")
-                content.addView(cardBox().apply {
-                    addView(tv(
-                        (if (status == "done") "✓ " else if (status == "skipped") "↷ " else "○ ") +
-                            t.optString("title"),
-                        16f, if (status == "open") ink else muted, status == "open"))
-                    val meta = listOf(t.optString("category"),
-                        if (t.optString("due").isNotBlank() && !t.isNull("due")) "due ${t.optString("due")}" else "")
-                        .filter { it.isNotBlank() }.joinToString(" · ")
-                    if (meta.isNotBlank()) addView(tv(meta, 13f, muted))
-                    if (status == "open") {
-                        addView(spacer(6))
-                        addView(row(
-                            btn("Done") { taskAction("/api/complete", t) },
-                            View(this@MainActivity).apply {
-                                layoutParams = LinearLayout.LayoutParams(dp(8), 1) },
-                            ghostBtn("Skip") { skipTask(t) }
-                        ))
+                override fun onJsAlert(
+                    view: WebView?, url: String?, message: String?,
+                    result: android.webkit.JsResult?
+                ): Boolean {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Markbook")
+                        .setMessage(message)
+                        .setPositiveButton("OK") { _, _ -> result?.confirm() }
+                        .show()
+                    return true
+                }
+                override fun onPermissionRequest(request: PermissionRequest?) {
+                    // Microphone for voice (user already tapped Talk to Markbook).
+                    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+                        PackageManager.PERMISSION_GRANTED) {
+                        request?.grant(request.resources)
                     } else {
-                        addView(spacer(6))
-                        addView(ghostBtn("Undo") { taskAction("/api/undo", t) })
+                        requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 8)
+                        request?.deny()
                     }
-                })
+                }
+                override fun onShowFileChooser(
+                    webView: WebView?,
+                    filePathCallback: ValueCallback<Array<Uri>>?,
+                    fileChooserParams: FileChooserParams?
+                ): Boolean {
+                    fileCallback?.onReceiveValue(null)
+                    fileCallback = filePathCallback
+                    return try {
+                        val intent = fileChooserParams?.createIntent()
+                            ?: Intent(Intent.ACTION_GET_CONTENT).apply { type = "*/*" }
+                        startActivityForResult(intent, 42)
+                        true
+                    } catch (e: Exception) {
+                        fileCallback = null
+                        false
+                    }
+                }
             }
+            loadUrl("file:///android_asset/markbook/index.html")
         }
-    }
+        setContentView(web)
 
-    private fun taskAction(path: String, task: JSONObject, extra: JSONObject? = null) {
+        if (LockManager.isLocked(this)) {
+            startActivity(Intent(this, LockActivity::class.java))
+        }
+        // Immediate auto-report on open + queue flush.
         thread {
-            val body = JSONObject().put("task", task.optString("id"))
-            extra?.keys()?.forEach { k -> body.put(k, extra.get(k)) }
-            val r = Api.post(this, path, body)
-            runOnUiThread {
-                toast(if (r?.optBoolean("ok") == true) "Saved to laptop ✓" else "Could not reach laptop")
-                syncAll()
-            }
-        }
-    }
-
-    private fun skipTask(task: JSONObject) {
-        val input = EditText(this).apply { hint = "Reason (required)" }
-        AlertDialog.Builder(this)
-            .setTitle("Skip: ${task.optString("title")}")
-            .setView(input)
-            .setPositiveButton("Skip") { _, _ ->
-                val reason = input.text.toString().trim()
-                if (reason.isEmpty()) toast("Reason required")
-                else taskAction("/api/skip", task, JSONObject().put("reason", reason))
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
-    private fun renderPhone() {
-        val (apps, totalMin, unlocks) = Usage.today(this)
-        val prefs = getSharedPreferences("markbook", Context.MODE_PRIVATE)
-        content.addView(cardBox().apply {
-            addView(tv("Phone tracking", 18f, ink, true))
-            addView(tv(
-                "Screen today: ${totalMin / 60}h ${totalMin % 60}m · Unlocks: $unlocks\n" +
-                "Current app: ${prefs.getString("currentApp", "—")}\n" +
-                "Notifications today: ${prefs.getInt("notifCount", 0)}\n" +
-                "Data stays on your phone + laptop (Tailscale only).",
-                14f, muted))
-            addView(spacer())
-            addView(btn("Send phone summary to laptop now") {
-                thread {
-                    val ok = Usage.syncToLaptop(this@MainActivity)
-                    runOnUiThread { toast(if (ok) "Phone summary sent ✓" else "Laptop not reachable") }
-                }
-            })
-        })
-        content.addView(tv("Top apps today", 18f, ink, true).apply { setPadding(0, dp(6), 0, dp(8)) })
-        if (!Usage.hasAccess(this)) {
-            content.addView(cardBox().apply {
-                addView(tv("Usage Access not granted yet. Open Setup → Usage Access, allow Markbook.", 14f, red))
-            })
-        }
-        apps.take(15).forEach { a ->
-            content.addView(cardBox().apply {
-                addView(row(
-                    tv(a.name, 16f, ink, true).apply {
-                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) },
-                    tv("${a.minutes}m", 16f, accent, true)
-                ))
-                addView(tv("${a.verdict} · ${a.pkg}", 12f, muted))
-            })
-        }
-        content.addView(cardBox().apply {
-            addView(tv("Focus lock (Device Admin)", 16f, ink, true))
-            addView(tv("If Device Admin is enabled in Setup, this locks the screen immediately — use it when you catch yourself scrolling.", 14f, muted))
-            addView(spacer())
-            addView(ghostBtn("Lock screen now") {
-                val dpm = getSystemService(DevicePolicyManager::class.java)
-                val admin = ComponentName(this@MainActivity, MarkbookDeviceAdmin::class.java)
-                if (dpm.isAdminActive(admin)) dpm.lockNow()
-                else toast("Enable Device Admin in Setup first")
-            })
-        })
-    }
-
-    private fun usageAccessGranted(): Boolean {
-        val appOps = getSystemService(AppOpsManager::class.java)
-        val mode = if (Build.VERSION.SDK_INT >= 29) {
-            appOps.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS,
-                android.os.Process.myUid(), packageName)
-        } else {
-            @Suppress("DEPRECATION")
-            appOps.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS,
-                android.os.Process.myUid(), packageName)
-        }
-        return mode == AppOpsManager.MODE_ALLOWED
-    }
-
-    private fun permRow(title: String, desc: String, granted: Boolean, action: () -> Unit): LinearLayout =
-        cardBox().apply {
-            addView(row(
-                tv(title, 16f, ink, true).apply {
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) },
-                tv(if (granted) "✓ ON" else "OFF", 14f, if (granted) accent else red, true)
-            ))
-            addView(tv(desc, 13f, muted))
-            addView(spacer(6))
-            addView(ghostBtn(if (granted) "Open settings" else "Grant") { action() })
-        }
-
-    private fun renderSettings() {
-        content.addView(tv("Connection", 18f, ink, true).apply { setPadding(0, dp(4), 0, dp(8)) })
-        content.addView(cardBox().apply {
-            addView(tv("Laptop Tailscale IP + port. Default is your laptop: 100.91.30.63 : 17321. " +
-                "Phone must be signed into the same Tailscale account.", 13f, muted))
-            val hostInput = EditText(this@MainActivity).apply {
-                setText(Prefs.host(this@MainActivity)); setTextColor(ink)
-            }
-            val portInput = EditText(this@MainActivity).apply {
-                setText(Prefs.port(this@MainActivity).toString()); setTextColor(ink)
-                inputType = android.text.InputType.TYPE_CLASS_NUMBER
-            }
-            addView(hostInput); addView(portInput)
-            addView(btn("Save + test connection") {
-                Prefs.save(this@MainActivity, hostInput.text.toString(),
-                    portInput.text.toString().toIntOrNull() ?: 17321)
-                syncAll()
-            })
-        })
-
-        content.addView(tv("Tracking permissions", 18f, ink, true).apply { setPadding(0, dp(10), 0, dp(8)) })
-        content.addView(tv(
-            "Android requires you to approve each one in system settings. Markbook cannot bypass this, " +
-            "and never sends data anywhere except your laptop over Tailscale.", 13f, muted).apply {
-                setPadding(0, 0, 0, dp(10)) })
-
-        content.addView(permRow("1. Usage Access",
-            "Screen time per app + unlocks. The core of phone tracking.",
-            usageAccessGranted()) {
-            startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-        })
-        val a11yOn = Settings.Secure.getString(contentResolver,
-            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)?.contains(packageName) == true
-        content.addView(permRow("2. Accessibility — app tracking",
-            "Sees which app is in front (name only, never screen content) for live current-app tracking.",
-            a11yOn) {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-        })
-        val notifOn = Settings.Secure.getString(contentResolver,
-            "enabled_notification_listeners")?.contains(packageName) == true
-        content.addView(permRow("3. Notification access (optional)",
-            "Counts notifications per day. Notification text is not stored.",
-            notifOn) {
-            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-        })
-        val dpm = getSystemService(DevicePolicyManager::class.java)
-        val admin = ComponentName(this, MarkbookDeviceAdmin::class.java)
-        content.addView(permRow("4. Device Admin — focus lock (optional)",
-            "Lets Markbook lock the screen when you ask (focus enforcement). You can remove it anytime in Android settings.",
-            dpm.isAdminActive(admin)) {
-            startActivity(Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
-                putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin)
-                putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                    "Markbook focus lock: lock screen on demand to stop scrolling.")
-            })
-        })
-        val pm = getSystemService(PowerManager::class.java)
-        content.addView(permRow("5. Battery — unrestricted",
-            "Stops Android killing background tracking/sync.",
-            pm.isIgnoringBatteryOptimizations(packageName)) {
             try {
-                startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                    Uri.parse("package:$packageName")))
-            } catch (e: Exception) {
-                startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                Usage.syncToLaptop(applicationContext)
+                ReportQueue.flush(applicationContext)
+            } catch (e: Exception) { }
+        }
+    }
+
+    private fun openExternal(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (e: Exception) {
+            Toast.makeText(this, "No app found for link", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun js(script: String) {
+        runOnUiThread { if (::web.isInitialized) web.evaluateJavascript(script, null) }
+    }
+    private fun jsString(s: String): String = JSONObject.quote(s)
+
+    inner class Bridge {
+        @JavascriptInterface
+        fun getBaseUrl(): String = Prefs.base(this@MainActivity)
+
+        @JavascriptInterface
+        fun queueSize(): Int = ReportQueue.size(this@MainActivity)
+
+        @JavascriptInterface
+        fun getStatusJson(): String {
+            val ctx = this@MainActivity
+            val (apps, total, unlocks) = Usage.today(ctx)
+            val appsArr = JSONArray()
+            apps.take(15).forEach { a ->
+                appsArr.put(JSONObject().put("name", a.name).put("package", a.pkg)
+                    .put("minutes", a.minutes).put("verdict", a.verdict))
             }
-        })
-        // 6. Overlay (focus blocker)
-        content.addView(permRow("6. Display over other apps — focus blocker",
-            "Lets Markbook show a full-screen focus reminder over distracting apps. Tap test after granting.",
-            Settings.canDrawOverlays(this)) {
-            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                Uri.parse("package:$packageName")))
-        })
-        content.addView(cardBox().apply {
-            addView(tv("Test focus blocker", 16f, ink, true))
-            addView(tv("Shows the blocker overlay for a 25-min focus session. Tap it to dismiss.", 13f, muted))
-            addView(spacer(6))
-            addView(row(
-                btn("Show blocker") {
-                    if (Settings.canDrawOverlays(this@MainActivity)) {
-                        startService(Intent(this@MainActivity, FocusBlockerService::class.java)
-                            .putExtra("minutes", 25)); toast("Blocker shown — tap it to dismiss")
-                    } else toast("Grant overlay permission (6) first")
-                },
-                spacer(8).apply { layoutParams = LinearLayout.LayoutParams(dp(8), 1) },
-                ghostBtn("Hide blocker") {
-                    startService(Intent(this@MainActivity, FocusBlockerService::class.java)
-                        .setAction("stop")); toast("Blocker hidden")
-                }
-            ))
-        })
-        // 7. Exact alarm
-        val am = getSystemService(android.app.AlarmManager::class.java)
-        val exactOn = if (Build.VERSION.SDK_INT >= 31) am.canScheduleExactAlarms() else true
-        content.addView(permRow("7. Exact alarms — reminders",
-            "Focus-end and deadline reminders at the exact minute, even in Doze.",
-            exactOn) {
-            if (Build.VERSION.SDK_INT >= 31) {
-                try { startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
-                    Uri.parse("package:$packageName"))) }
-                catch (e: Exception) { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    Uri.parse("package:$packageName"))) }
-            } else toast("Already allowed on this Android version")
-        })
-        content.addView(cardBox().apply {
-            addView(tv("Test exact alarm", 16f, ink, true))
-            addView(tv("Schedules a reminder 1 minute from now.", 13f, muted))
-            addView(spacer(6))
-            addView(btn("Remind me in 1 minute") {
-                val pi = android.app.PendingIntent.getBroadcast(this@MainActivity, 3,
-                    Intent(this@MainActivity, AlarmReceiver::class.java)
-                        .putExtra("msg", "Test reminder — exact alarms work ✓"),
-                    android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
+            val usefulArr = JSONArray()
+            Budgets.useful.forEach { (pkg, label) ->
+                usefulArr.put(JSONObject().put("package", pkg).put("label", label)
+                    .put("minutes", apps.firstOrNull { it.pkg == pkg }?.minutes ?: 0)
+                    .put("installed", Budgets.isInstalled(ctx, pkg)))
+            }
+            val (battery, charging) = Battery.level(ctx)
+            val prefs = Prefs.prefs(ctx)
+            return JSONObject()
+                .put("host", Prefs.host(ctx))
+                .put("port", Prefs.port(ctx))
+                .put("permissions", Admin.permissionsJson(ctx))
+                .put("queue", ReportQueue.size(ctx))
+                .put("battery", battery ?: JSONObject.NULL)
+                .put("charging", charging)
+                .put("currentApp", prefs.getString("currentApp", "") ?: "")
+                .put("currentPkg", prefs.getString("currentPkg", "") ?: "")
+                .put("notificationsToday", prefs.getInt("notifCount", 0))
+                .put("shortsMinutes", prefs.getInt("shortsMinutes:${Prefs.todayKey()}", 0))
+                .put("budgets", Budgets.toJson(ctx))
+                .put("useful", usefulArr)
+                .put("lock", JSONObject()
+                    .put("active", LockManager.isLocked(ctx))
+                    .put("minutesLeft", LockManager.minutesLeft(ctx))
+                    .put("expiresAt", LockManager.expiresAtIso(ctx) ?: JSONObject.NULL))
+                .put("usage", JSONObject()
+                    .put("screenMinutes", total)
+                    .put("unlocks", unlocks)
+                    .put("learningMinutes", apps.filter {
+                        it.verdict == "learning" || it.verdict == "productive"
+                    }.sumOf { it.minutes })
+                    .put("wasteMinutes", apps.filter { it.verdict == "waste" }.sumOf { it.minutes })
+                    .put("apps", appsArr))
+                .toString()
+        }
+
+        @JavascriptInterface
+        fun saveConnection(host: String, port: Int) {
+            Prefs.save(this@MainActivity, host, port)
+            ReportQueue.enqueue(
+                this@MainActivity, "connection",
+                "Laptop address set to $host:$port on phone", false)
+            thread {
                 try {
-                    if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms())
-                        toast("Grant exact alarm permission (7) first")
-                    else {
-                        am.setExactAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP,
-                            System.currentTimeMillis() + 60_000, pi)
-                        toast("Reminder set for 1 minute ✓")
+                    Usage.syncToLaptop(applicationContext)
+                    ReportQueue.flush(applicationContext)
+                } catch (e: Exception) { }
+            }
+        }
+
+        @JavascriptInterface
+        fun syncNow() {
+            thread {
+                val ok = try { Usage.syncToLaptop(applicationContext) } catch (e: Exception) { false }
+                val sent = try { ReportQueue.flush(applicationContext) } catch (e: Exception) { 0 }
+                runOnUiThread {
+                    Toast.makeText(
+                        this@MainActivity,
+                        if (ok) "Auto-report sent to laptop ✓ ($sent queued delivered)"
+                        else "Laptop unreachable — reports queued, will auto-retry",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun reportEvent(type: String, message: String, important: String) {
+            ReportQueue.enqueue(
+                this@MainActivity, type, message, important == "true")
+        }
+
+        @JavascriptInterface
+        fun grantPermission(key: String) {
+            runOnUiThread { Admin.grant(this@MainActivity, key) }
+        }
+
+        @JavascriptInterface
+        fun adminAction(key: String, arg: String) {
+            runOnUiThread {
+                val msg = Admin.action(this@MainActivity, key)
+                Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
+            }
+        }
+
+        @JavascriptInterface
+        fun setBudget(pkg: String, minutes: Int) {
+            Budgets.setLimit(this@MainActivity, pkg, minutes)
+            ReportQueue.enqueue(
+                this@MainActivity, "budget-change",
+                "${Budgets.defaults[pkg]?.first ?: pkg} budget set to ${minutes}m/day on phone",
+                false, JSONObject().put("package", pkg).put("minutes", minutes)
+            )
+        }
+
+        @JavascriptInterface
+        fun openExternal(url: String) {
+            runOnUiThread { this@MainActivity.openExternal(url) }
+        }
+
+        @JavascriptInterface
+        fun notify(title: String, body: String) {
+            Admin.notify(this@MainActivity, title, body)
+        }
+
+        @JavascriptInterface
+        fun speak(text: String, lang: String) {
+            runOnUiThread {
+                try {
+                    tts?.language = if (lang.startsWith("de")) Locale.GERMAN else Locale.US
+                    tts?.setSpeechRate(if (lang.startsWith("de")) 0.82f else 1.0f)
+                    tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "markbook")
+                } catch (e: Exception) { }
+            }
+        }
+
+        @JavascriptInterface
+        fun startVoice() {
+            runOnUiThread {
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
+                    PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 8)
+                    js("window.__markbookVoiceResult && window.__markbookVoiceResult('', 'Allow microphone, then tap Talk again.')")
+                    return@runOnUiThread
+                }
+                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                        RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US")
+                    putExtra(RecognizerIntent.EXTRA_PROMPT, "Talk to Markbook")
+                }
+                try {
+                    startActivityForResult(intent, 43)
+                } catch (e: Exception) {
+                    js("window.__markbookVoiceResult && window.__markbookVoiceResult('', 'Speech recognition unavailable on this phone.')")
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun startPhoneLock(minutes: Int) {
+            LockManager.startFromPhone(this@MainActivity, minutes) { ok, msg ->
+                js("window.__markbookLockResult && window.__markbookLockResult($ok, ${jsString(msg)})")
+            }
+        }
+
+        @JavascriptInterface
+        fun verifyPhoneLock(code: String) {
+            LockManager.verifyCode(this@MainActivity, code) { ok, msg ->
+                js("window.__markbookLockResult && window.__markbookLockResult($ok, ${jsString(msg)})")
+            }
+        }
+
+        @JavascriptInterface
+        fun saveTextFile(name: String, text: String) {
+            thread {
+                val safeName = name.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                var saved = false
+                try {
+                    if (Build.VERSION.SDK_INT >= 29) {
+                        val values = ContentValues().apply {
+                            put(MediaStore.Downloads.DISPLAY_NAME, safeName)
+                            put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+                            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                        }
+                        val uri = contentResolver.insert(
+                            MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                        if (uri != null) {
+                            contentResolver.openOutputStream(uri)?.use {
+                                it.write(text.toByteArray(Charsets.UTF_8))
+                            }
+                            saved = true
+                        }
+                    } else {
+                        @Suppress("DEPRECATION")
+                        val dir = Environment.getExternalStoragePublicDirectory(
+                            Environment.DIRECTORY_DOWNLOADS)
+                        dir.mkdirs()
+                        File(dir, safeName).writeText(text)
+                        saved = true
                     }
-                } catch (e: Exception) { toast("Alarm failed: ${e.message}") }
-            })
-        })
-        // 8. Notifications
-        val notifGranted = if (Build.VERSION.SDK_INT >= 33)
-            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
-                android.content.pm.PackageManager.PERMISSION_GRANTED else true
-        content.addView(permRow("8. Notifications",
-            "Tracking status, reminders, sync alerts.",
-            notifGranted) {
-            if (Build.VERSION.SDK_INT >= 33)
-                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7)
-            else toast("Already allowed on this Android version")
-        })
-        // Admin actions (all device-admin policies usable)
-        content.addView(tv("Admin actions", 18f, ink, true).apply { setPadding(0, dp(10), 0, dp(8)) })
-        content.addView(cardBox().apply {
-            val adminOn = dpm.isAdminActive(admin)
-            addView(tv(if (adminOn) "Device Admin active ✓" else "Device Admin not active — grant (4) above",
-                15f, if (adminOn) accent else red, true))
-            addView(tv("Policies: force lock, password quality, watch login attempts, camera control. " +
-                "Password quality now: " + (if (adminOn) dpm.getPasswordQuality(admin).toString() else "—") +
-                " · Failed password attempts: " + (if (adminOn) dpm.currentFailedPasswordAttempts.toString() else "—"),
-                13f, muted))
-            addView(spacer(6))
-            addView(row(
-                btn("Lock now") {
-                    if (dpm.isAdminActive(admin)) dpm.lockNow()
-                    else toast("Enable Device Admin (4) first")
-                },
-                spacer(8).apply { layoutParams = LinearLayout.LayoutParams(dp(8), 1) },
-                ghostBtn("Focus lock 25m") {
-                    if (Settings.canDrawOverlays(this@MainActivity))
-                        startService(Intent(this@MainActivity, FocusBlockerService::class.java)
-                            .putExtra("minutes", 25))
-                    val pi = android.app.PendingIntent.getBroadcast(this@MainActivity, 4,
-                        Intent(this@MainActivity, AlarmReceiver::class.java)
-                            .putExtra("msg", "25-min focus finished. Well done ✓"),
-                        android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
-                    try {
-                        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms())
-                            am.setExactAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP,
-                                System.currentTimeMillis() + 25 * 60_000, pi)
-                    } catch (e: Exception) { }
-                    toast("Focus 25m started — blocker + end reminder set")
+                } catch (e: Exception) { }
+                runOnUiThread {
+                    Toast.makeText(
+                        this@MainActivity,
+                        if (saved) "Saved to Downloads: $safeName" else "Export failed",
+                        Toast.LENGTH_LONG
+                    ).show()
                 }
-            ))
-            addView(spacer(6))
-            addView(row(
-                ghostBtn("Camera: disable") {
-                    if (dpm.isAdminActive(admin)) { dpm.setCameraDisabled(admin, true); toast("Camera disabled by admin") }
-                    else toast("Enable Device Admin (4) first")
-                },
-                spacer(8).apply { layoutParams = LinearLayout.LayoutParams(dp(8), 1) },
-                ghostBtn("Camera: enable") {
-                    if (dpm.isAdminActive(admin)) { dpm.setCameraDisabled(admin, false); toast("Camera enabled") }
-                    else toast("Enable Device Admin (4) first")
-                }
-            ))
-            addView(spacer(6))
-            addView(ghostBtn("Remove Device Admin") {
-                if (dpm.isAdminActive(admin)) { dpm.removeActiveAdmin(admin); toast("Device Admin removed"); render() }
-                else toast("Device Admin is not active")
-            })
-        })
-        content.addView(cardBox().apply {
-            addView(tv("Background tracking service", 16f, ink, true))
-            addView(tv("Runs with a permanent notification, syncs phone summary to laptop every 15 minutes, restarts after reboot.", 13f, muted))
-            addView(spacer(6))
-            addView(btn("Start tracking service") {
-                try { TrackingService.start(this@MainActivity); toast("Tracking started ✓") }
-                catch (e: Exception) { toast("Could not start: ${e.message}") }
-            })
-        })
+            }
+        }
+    }
+
+    @Deprecated("Activity result for voice/file chooser")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 42) {
+            val uri = if (resultCode == RESULT_OK) data?.data else null
+            fileCallback?.onReceiveValue(if (uri != null) arrayOf(uri) else null)
+            fileCallback = null
+        } else if (requestCode == 43) {
+            val text = if (resultCode == RESULT_OK) {
+                data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+            } else null
+            if (!text.isNullOrBlank()) {
+                js("window.__markbookVoiceResult && window.__markbookVoiceResult(${jsString(text)}, '')")
+            } else {
+                js("window.__markbookVoiceResult && window.__markbookVoiceResult('', 'Did not catch that. Try again.')")
+            }
+        }
     }
 
     override fun onResume() {
         super.onResume()
-        if (::content.isInitialized) render()
+        if (LockManager.isLocked(this)) {
+            startActivity(Intent(this, LockActivity::class.java))
+            return
+        }
+        // Refresh permission/budget UI if Phone section is open; auto-report.
+        if (::web.isInitialized) {
+            web.evaluateJavascript(
+                "if(document.querySelector('#nav button.active')?.dataset.view==='phone' && window.__markbookRenderPhone) window.__markbookRenderPhone();",
+                null
+            )
+        }
+        thread {
+            try {
+                ReportQueue.flush(applicationContext)
+                Limits.check(applicationContext)
+            } catch (e: Exception) { }
+        }
+    }
+
+    @Deprecated("WebView back navigation")
+    override fun onBackPressed() {
+        if (::web.isInitialized && web.canGoBack()) web.goBack()
+        else super.onBackPressed()
+    }
+
+    override fun onDestroy() {
+        try { tts?.stop(); tts?.shutdown() } catch (e: Exception) { }
+        if (::web.isInitialized) web.destroy()
+        super.onDestroy()
     }
 }

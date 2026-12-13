@@ -1,0 +1,387 @@
+package com.ali.markbook
+
+import android.app.Activity
+import android.app.AlarmManager
+import android.app.AppOpsManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
+import android.widget.Toast
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.concurrent.thread
+
+/** All admin/tracking permissions and actions. Every grant goes through
+ *  Android system settings — Markbook cannot and does not bypass them. */
+object Admin {
+    fun adminComponent(ctx: Context) = ComponentName(ctx, MarkbookDeviceAdmin::class.java)
+    fun dpm(ctx: Context) = ctx.getSystemService(DevicePolicyManager::class.java)
+
+    fun usageGranted(ctx: Context): Boolean {
+        val appOps = ctx.getSystemService(AppOpsManager::class.java)
+        val mode = if (Build.VERSION.SDK_INT >= 29) {
+            appOps.unsafeCheckOpNoThrow(
+                AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), ctx.packageName)
+        } else {
+            @Suppress("DEPRECATION")
+            appOps.checkOpNoThrow(
+                AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), ctx.packageName)
+        }
+        return mode == AppOpsManager.MODE_ALLOWED
+    }
+
+    fun permissions(ctx: Context): Map<String, Boolean> {
+        val a11y = Settings.Secure.getString(
+            ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        )?.contains(ctx.packageName) == true
+        val notifListener = Settings.Secure.getString(
+            ctx.contentResolver, "enabled_notification_listeners"
+        )?.contains(ctx.packageName) == true
+        val am = ctx.getSystemService(AlarmManager::class.java)
+        return linkedMapOf(
+            "usage" to usageGranted(ctx),
+            "accessibility" to a11y,
+            "notificationListener" to notifListener,
+            "deviceAdmin" to dpm(ctx).isAdminActive(adminComponent(ctx)),
+            "battery" to ctx.getSystemService(PowerManager::class.java)
+                .isIgnoringBatteryOptimizations(ctx.packageName),
+            "overlay" to Settings.canDrawOverlays(ctx),
+            "exactAlarm" to (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()),
+            "notifications" to (Build.VERSION.SDK_INT < 33 ||
+                ctx.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED)
+        )
+    }
+
+    fun permissionsJson(ctx: Context): JSONObject {
+        val obj = JSONObject()
+        permissions(ctx).forEach { (k, v) -> obj.put(k, v) }
+        return obj
+    }
+
+    fun grant(ctx: Context, key: String) {
+        val act = ctx as? Activity
+        try {
+            when (key) {
+                "usage" -> ctx.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                "accessibility" -> ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                "notificationListener" ->
+                    ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                "deviceAdmin" -> ctx.startActivity(
+                    Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+                        putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent(ctx))
+                        putExtra(
+                            DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                            "Markbook focus lock: lock phone on demand; unlock only from laptop Markbook."
+                        )
+                    })
+                "battery" -> try {
+                    ctx.startActivity(Intent(
+                        Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        Uri.parse("package:${ctx.packageName}")))
+                } catch (e: Exception) {
+                    ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                }
+                "overlay" -> ctx.startActivity(Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:${ctx.packageName}")))
+                "exactAlarm" -> if (Build.VERSION.SDK_INT >= 31) {
+                    try {
+                        ctx.startActivity(Intent(
+                            Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                            Uri.parse("package:${ctx.packageName}")))
+                    } catch (e: Exception) {
+                        ctx.startActivity(Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:${ctx.packageName}")))
+                    }
+                }
+                "notifications" -> if (Build.VERSION.SDK_INT >= 33 && act != null) {
+                    act.requestPermissions(
+                        arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7)
+                }
+            }
+        } catch (e: Exception) {
+            Toast.makeText(ctx, "Could not open settings: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    fun notify(ctx: Context, title: String, body: String, important: Boolean = false) {
+        try {
+            val nm = ctx.getSystemService(NotificationManager::class.java)
+            val channel = if (important) "markbook_important" else "markbook_reminders"
+            nm.createNotificationChannel(
+                NotificationChannel(
+                    channel,
+                    if (important) "Markbook important" else "Markbook reminders",
+                    if (important) NotificationManager.IMPORTANCE_HIGH
+                    else NotificationManager.IMPORTANCE_DEFAULT
+                )
+            )
+            val open = PendingIntent.getActivity(
+                ctx, 5, Intent(ctx, MainActivity::class.java),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+            nm.notify(
+                (System.currentTimeMillis() % 100000).toInt() + 10,
+                Notification.Builder(ctx, channel)
+                    .setContentTitle(title)
+                    .setContentText(body)
+                    .setStyle(Notification.BigTextStyle().bigText(body))
+                    .setSmallIcon(android.R.drawable.ic_dialog_info)
+                    .setContentIntent(open)
+                    .setAutoCancel(true)
+                    .build()
+            )
+        } catch (e: Exception) { /* notifications not granted yet */ }
+    }
+
+    fun scheduleAlarm(ctx: Context, minutes: Int, message: String, requestCode: Int = 3): Boolean {
+        val am = ctx.getSystemService(AlarmManager::class.java)
+        if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) return false
+        val pi = PendingIntent.getBroadcast(
+            ctx, requestCode,
+            Intent(ctx, AlarmReceiver::class.java).putExtra("msg", message),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        return try {
+            am.setExactAndAllowWhileIdle(
+                AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + minutes * 60_000L, pi)
+            true
+        } catch (e: Exception) { false }
+    }
+
+    /** Admin actions from the Phone section. Returns a user-facing message. */
+    fun action(ctx: Context, key: String): String {
+        val dpm = dpm(ctx)
+        val admin = adminComponent(ctx)
+        val adminOn = dpm.isAdminActive(admin)
+        return when (key) {
+            "lock-now" -> if (adminOn) {
+                ReportQueue.enqueue(ctx, "lock-now", "Phone locked from admin actions", true)
+                dpm.lockNow(); "Locking phone…"
+            } else "Enable Device Admin first (Phone section)"
+            "focus-lock-25" -> {
+                LockManager.startFromPhone(ctx, 25, null)
+                "Starting 25m laptop-unlock focus lock…"
+            }
+            "show-blocker" -> if (Settings.canDrawOverlays(ctx)) {
+                ctx.startService(Intent(ctx, FocusBlockerService::class.java)
+                    .putExtra("mode", "focus").putExtra("minutes", 25))
+                "Focus blocker shown — tap Close to dismiss"
+            } else "Grant overlay permission first"
+            "hide-blocker" -> {
+                ctx.startService(Intent(ctx, FocusBlockerService::class.java).setAction("stop"))
+                "Blocker hidden"
+            }
+            "test-alarm" -> if (scheduleAlarm(ctx, 1, "Test reminder — exact alarms work ✓"))
+                "Reminder set for 1 minute ✓" else "Grant exact alarm permission first"
+            "camera-disable" -> if (adminOn) {
+                dpm.setCameraDisabled(admin, true)
+                ReportQueue.enqueue(ctx, "admin", "Camera disabled by Device Admin", false)
+                "Camera disabled"
+            } else "Enable Device Admin first"
+            "camera-enable" -> if (adminOn) {
+                dpm.setCameraDisabled(admin, false)
+                ReportQueue.enqueue(ctx, "admin", "Camera enabled", false)
+                "Camera enabled"
+            } else "Enable Device Admin first"
+            "remove-admin" -> if (adminOn) {
+                dpm.removeActiveAdmin(admin)
+                ReportQueue.enqueue(ctx, "admin", "Device Admin removed on phone", true)
+                "Device Admin removed"
+            } else "Device Admin is not active"
+            "start-service" -> try {
+                TrackingService.start(ctx); "Tracking + auto-report started ✓"
+            } catch (e: Exception) { "Could not start: ${e.message}" }
+            else -> "Unknown action"
+        }
+    }
+}
+
+/**
+ * Laptop Unlock Lock.
+ * Phone locks via Device Admin lockNow + persistent lock screen (LockActivity
+ * + overlay) + accessibility redirect. Unlock ONLY via laptop: 6-digit code
+ * shown on laptop Markbook, or laptop Unlock button (phone polls ~10s).
+ * Timed auto-expire (max 120m) is the safety exit. Emergency calls preserved.
+ * Honest limit: without Device Owner this is not an absolute kiosk;
+ * Device Admin can still be removed in Android Settings.
+ */
+object LockManager {
+    fun isLocked(ctx: Context): Boolean {
+        val prefs = Prefs.prefs(ctx)
+        if (!prefs.getBoolean("locked", false)) return false
+        val expires = prefs.getLong("lockExpiresAt", 0L)
+        if (expires > 0 && System.currentTimeMillis() > expires) {
+            clearLocal(ctx, "expired")
+            return false
+        }
+        return true
+    }
+
+    fun expiresAt(ctx: Context): Long = Prefs.prefs(ctx).getLong("lockExpiresAt", 0L)
+
+    fun expiresAtIso(ctx: Context): String? {
+        val e = expiresAt(ctx)
+        if (e <= 0) return null
+        return SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).format(Date(e))
+    }
+
+    fun minutesLeft(ctx: Context): Int {
+        val left = expiresAt(ctx) - System.currentTimeMillis()
+        return if (left <= 0) 0 else ((left + 59_999) / 60_000).toInt()
+    }
+
+    /** Start lock from phone: laptop generates the code (never shown on phone). */
+    fun startFromPhone(ctx: Context, minutes: Int, done: ((Boolean, String) -> Unit)?) {
+        val mins = minutes.coerceIn(5, 120)
+        thread {
+            val r = Api.post(
+                ctx, "/api/phone-lock",
+                JSONObject().put("action", "start").put("minutes", mins).put("source", "phone")
+            )
+            if (r != null && r.optBoolean("ok", false) && r.optBoolean("active", false)) {
+                enterLock(ctx, mins, parseIso(r.optString("expiresAt")))
+                ReportQueue.enqueue(
+                    ctx, "lock-start",
+                    "Phone locked for ${mins}m — unlock only from laptop Markbook", true,
+                    JSONObject().put("minutes", mins)
+                )
+                done?.invoke(true, "Phone locked for ${mins}m. Unlock code is on your laptop.")
+            } else {
+                done?.invoke(
+                    false,
+                    "Laptop unreachable — lock not started. Unlock code must come from laptop, so check Tailscale + Markbook running."
+                )
+            }
+        }
+    }
+
+    /** Enter lock locally (laptop command or confirmed phone start). */
+    fun enterLock(ctx: Context, minutes: Int, expiresAtMs: Long = 0L) {
+        val expires = if (expiresAtMs > System.currentTimeMillis()) expiresAtMs
+            else System.currentTimeMillis() + minutes.coerceIn(5, 120) * 60_000L
+        Prefs.prefs(ctx).edit()
+            .putBoolean("locked", true)
+            .putLong("lockExpiresAt", expires)
+            .putInt("lockMinutes", minutes)
+            .apply()
+        try { TrackingService.start(ctx) } catch (e: Exception) { }
+        if (Settings.canDrawOverlays(ctx)) {
+            try {
+                ctx.startService(Intent(ctx, FocusBlockerService::class.java)
+                    .putExtra("mode", "lock").putExtra("minutes", minutesLeft(ctx)))
+            } catch (e: Exception) { }
+        }
+        // Lock screen first, then Device Admin lockNow so wake shows the lock.
+        try {
+            ctx.startActivity(Intent(ctx, LockActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+        } catch (e: Exception) { }
+        val dpm = Admin.dpm(ctx)
+        if (dpm.isAdminActive(Admin.adminComponent(ctx))) {
+            try { dpm.lockNow() } catch (e: Exception) { }
+        }
+    }
+
+    fun clearLocal(ctx: Context, reason: String) {
+        val was = Prefs.prefs(ctx).getBoolean("locked", false)
+        Prefs.prefs(ctx).edit().putBoolean("locked", false).putLong("lockExpiresAt", 0L).apply()
+        try {
+            ctx.startService(Intent(ctx, FocusBlockerService::class.java).setAction("stop"))
+        } catch (e: Exception) { }
+        if (was) {
+            ReportQueue.enqueue(
+                ctx, "lock-end", "Phone lock ended ($reason)", true,
+                JSONObject().put("reason", reason)
+            )
+        }
+    }
+
+    /** Verify laptop code. Rate-limited locally and on laptop. */
+    fun verifyCode(ctx: Context, code: String, done: (Boolean, String) -> Unit) {
+        val prefs = Prefs.prefs(ctx)
+        val blockedUntil = prefs.getLong("lockVerifyBlockedUntil", 0L)
+        if (System.currentTimeMillis() < blockedUntil) {
+            done(false, "Too many wrong codes. Use laptop Unlock button or wait for timed expiry.")
+            return
+        }
+        thread {
+            val r = Api.post(
+                ctx, "/api/phone-lock",
+                JSONObject().put("action", "verify").put("code", code.trim())
+            )
+            if (r != null && r.optBoolean("ok", false)) {
+                prefs.edit().putInt("lockAttempts", 0).apply()
+                clearLocal(ctx, "laptop-code")
+                done(true, "Unlocked with laptop code ✓")
+            } else {
+                val attempts = prefs.getInt("lockAttempts", 0) + 1
+                val edit = prefs.edit().putInt("lockAttempts", attempts)
+                if (attempts >= 5) {
+                    edit.putLong("lockVerifyBlockedUntil", System.currentTimeMillis() + 5 * 60_000L)
+                        .putInt("lockAttempts", 0)
+                }
+                edit.apply()
+                ReportQueue.enqueue(
+                    ctx, "unlock-attempt",
+                    "Wrong laptop unlock code entered on phone (attempt $attempts)", true
+                )
+                done(
+                    false,
+                    r?.optString("error")?.ifBlank { null }
+                        ?: "Wrong code or laptop unreachable. Get the code from laptop Markbook."
+                )
+            }
+        }
+    }
+
+    /** Poll laptop lock state. Called every ~10s while locked, ~60s otherwise. */
+    fun poll(ctx: Context) {
+        val r = Api.get(ctx, "/api/phone-lock") ?: return
+        if (!r.optBoolean("ok", false)) return
+        val active = r.optBoolean("active", false)
+        val unlockRequested = r.optBoolean("unlockRequested", false)
+        if (active && !isLocked(ctx)) {
+            // Laptop commanded a lock.
+            val mins = r.optInt("minutes", 25)
+            enterLock(ctx, mins, parseIso(r.optString("expiresAt")))
+            ReportQueue.enqueue(
+                ctx, "lock-start", "Phone locked from laptop for ${mins}m", true,
+                JSONObject().put("minutes", mins).put("source", "laptop")
+            )
+        } else if (!active && isLocked(ctx)) {
+            clearLocal(ctx, if (unlockRequested) "laptop-unlock" else "laptop-state")
+        }
+    }
+
+    private fun parseIso(iso: String?): Long {
+        if (iso.isNullOrBlank()) return 0L
+        val patterns = listOf(
+            "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", "yyyy-MM-dd'T'HH:mm:ss'Z'",
+            "yyyy-MM-dd'T'HH:mm:ss.SSSXXX", "yyyy-MM-dd'T'HH:mm:ssXXX",
+            "yyyy-MM-dd'T'HH:mm:ss"
+        )
+        for (p in patterns) {
+            try {
+                val fmt = SimpleDateFormat(p, Locale.US)
+                if (p.endsWith("'Z'")) fmt.timeZone = java.util.TimeZone.getTimeZone("UTC")
+                return fmt.parse(iso)?.time ?: 0L
+            } catch (e: Exception) { }
+        }
+        return 0L
+    }
+}

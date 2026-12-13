@@ -1349,6 +1349,9 @@ function fileSummary() {
       momentum: daily.length ? Math.round((done / daily.length) * 100) : 0, streak,
       openToday: daily.filter((t) => t.status === 'open').map((t) => t.title),
       journalToday: (state.journal || {})[tk] || '',
+      phoneActivity: (state.phoneActivity || []).slice(-7),
+      phoneReports: (state.phoneReports || []).slice(-20),
+      phoneLock: (() => { const l = state.phoneLock || {}; return { active:!!l.active, expiresAt:l.expiresAt||null, minutes:l.minutes||25, unlockRequested:!!l.unlockRequested }; })(),
       screenJournalToday: readScreenJournal(120),
       browsingToday: { learningMinutes: act.filter((a) => a.verdict === 'learning').reduce((n, a) => n + a.minutes, 0) },
       urgent: state.tasks.filter((t) => t.due).sort((a, b) => String(a.due).localeCompare(String(b.due))).slice(0, 6)
@@ -1362,6 +1365,57 @@ function fileAction(action, payload) {
     const today = new Date();
     const tk = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
     if (action === 'summary') return fileSummary();
+    if (action === 'reload-state') {
+      const incoming = payload && payload.state;
+      if (!incoming || !Array.isArray(incoming.tasks) || !Array.isArray(incoming.logs)) return { ok:false, error:'invalid state' };
+      if (incoming.updatedAt && state.updatedAt && incoming.updatedAt < state.updatedAt) return { ok:false, status:409, error:'stale state' };
+      if (state.phoneLock && state.phoneLock.active && (!incoming.phoneLock || !incoming.phoneLock.code)) incoming.phoneLock = state.phoneLock;
+      fs.writeFileSync(dataFile(), JSON.stringify(incoming), 'utf8');
+      return { ok:true, updatedAt: incoming.updatedAt || null };
+    }
+    if (action === 'phone-lock') {
+      state.phoneLock = state.phoneLock || { active:false, code:'', attempts:0 };
+      const l = state.phoneLock;
+      if (l.active && l.expiresAt && Date.now() > new Date(l.expiresAt).getTime()) { l.active=false; l.unlockRequested=true; l.code=''; }
+      const op = String(payload.action || 'status');
+      if (op === 'start') {
+        const mins = Math.max(5, Math.min(120, parseInt(payload.minutes,10)||25));
+        state.phoneLock = { active:true, code:String(Math.floor(100000+Math.random()*900000)),
+          startedAt:new Date().toISOString(), expiresAt:new Date(Date.now()+mins*60000).toISOString(),
+          minutes:mins, source:String(payload.source||'phone').slice(0,30), unlockRequested:false, attempts:0, verifyBlockedUntil:null };
+      } else if (op === 'unlock') {
+        l.active=false; l.unlockRequested=true; l.code=''; l.unlockedAt=new Date().toISOString();
+      } else if (op === 'verify') {
+        if (!l.active) { /* already unlocked */ }
+        else if (l.verifyBlockedUntil && Date.now() < new Date(l.verifyBlockedUntil).getTime()) {
+          fs.writeFileSync(dataFile(), JSON.stringify(state), 'utf8');
+          return { ok:false, active:true, error:'Too many wrong codes. Use laptop unlock or wait for expiry.' };
+        } else if (String(payload.code||'').trim() === String(l.code||'')) {
+          l.active=false; l.unlockRequested=true; l.code=''; l.unlockedAt=new Date().toISOString();
+        } else {
+          l.attempts=(l.attempts||0)+1;
+          if (l.attempts>=5) { l.verifyBlockedUntil=new Date(Date.now()+5*60000).toISOString(); l.attempts=0; }
+          fs.writeFileSync(dataFile(), JSON.stringify(state), 'utf8');
+          return { ok:false, active:true, attempts:l.attempts, error:'Wrong unlock code. Get the code from your laptop Markbook.' };
+        }
+      }
+      fs.writeFileSync(dataFile(), JSON.stringify(state), 'utf8');
+      const out = { ok:true, active:!!state.phoneLock.active, expiresAt:state.phoneLock.expiresAt||null,
+        minutes:state.phoneLock.minutes||25, unlockRequested:!!state.phoneLock.unlockRequested,
+        attempts:state.phoneLock.attempts||0 };
+      if (op === 'start') out.code = state.phoneLock.code; // stripped before HTTP response; shown on laptop only
+      return out;
+    }
+    if (action === 'phone-report') {
+      state.phoneReports = (state.phoneReports||[]).concat({
+        id: Date.now().toString(36), type:String(payload.type||'report').slice(0,50),
+        message:String(payload.message||'').slice(0,280), important:!!payload.important,
+        at:String(payload.at||new Date().toISOString()).slice(0,40),
+        data:(payload.data && typeof payload.data==='object') ? payload.data : {}
+      }).slice(-100);
+      fs.writeFileSync(dataFile(), JSON.stringify(state), 'utf8');
+      return { ok:true };
+    }
     if (action === 'journal-set') {
       state.journal = state.journal || {};
       state.journal[tk] = String(payload.text || '').slice(0, 280);
@@ -1423,9 +1477,17 @@ rec.onresult=function(e){send(e.results[0][0].transcript);};}
 function linkHandler(req, res) {
   const send = (code, obj) => {
     const body = JSON.stringify(obj);
-    res.writeHead(code, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) });
+    res.writeHead(code, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body),
+      'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type,x-api-key' });
     res.end(body);
   };
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, { 'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type,x-api-key' });
+    res.end(); return;
+  }
   const url = (req.url || '/').split('?')[0];
   // Optional API key: if set in widget state, require x-api-key header
   try {
@@ -1481,6 +1543,82 @@ function linkHandler(req, res) {
   }
   if (req.method === 'GET' && url === '/api/summary') {
     askRenderer('summary', {}).then((r) => { if (r && r.ok) r.screenJournalToday = readScreenJournal(200); send(r && r.ok ? 200 : 503, r); });
+    return;
+  }
+  if (req.method === 'GET' && url === '/api/phone-lock') {
+    askRenderer('phone-lock', { action: 'status' }).then((r) => {
+      const out = Object.assign({}, r); delete out.code; send(r && r.ok ? 200 : 503, out);
+    });
+    return;
+  }
+  if (req.method === 'POST' && url === '/api/phone-lock') {
+    let raw = '';
+    req.on('data', (chunk) => { raw += chunk; if (raw.length > 16384) req.destroy(); });
+    req.on('end', () => {
+      let payload = {};
+      try { payload = raw ? JSON.parse(raw) : {}; } catch (e) { return send(400, { ok:false, error:'invalid JSON' }); }
+      askRenderer('phone-lock', payload).then((r) => {
+        const out = Object.assign({}, r);
+        // Unlock code is displayed on the laptop only — never returned to the phone.
+        if (payload.action === 'start' && r && r.ok && Notification.isSupported()) {
+          new Notification({ title: 'Markbook phone lock started',
+            body: 'Unlock code (laptop only): ' + (r.code || 'see Markbook dashboard') +
+              ' · expires ' + (r.expiresAt ? new Date(r.expiresAt).toLocaleTimeString() : ''),
+            icon: path.join(__dirname, 'build', 'icon.png') }).show();
+        }
+        delete out.code;
+        send(r && r.ok ? 200 : 400, out);
+      });
+    });
+    return;
+  }
+  if (req.method === 'POST' && url === '/api/phone-report') {
+    let raw = '';
+    req.on('data', (chunk) => { raw += chunk; if (raw.length > 65536) req.destroy(); });
+    req.on('end', () => {
+      let payload = {};
+      try { payload = raw ? JSON.parse(raw) : {}; } catch (e) { return send(400, { ok:false, error:'invalid JSON' }); }
+      askRenderer('phone-report', payload).then((r) => {
+        if (payload.important && Notification.isSupported()) {
+          new Notification({ title: 'Phone report: ' + String(payload.type || 'update').slice(0,60),
+            body: String(payload.message || '').slice(0,300),
+            icon: path.join(__dirname, 'build', 'icon.png') }).show();
+        }
+        send(r && r.ok ? 200 : 400, r);
+      });
+    });
+    return;
+  }
+  if (req.method === 'POST' && url === '/api/state') {
+    let raw = '';
+    req.on('data', (chunk) => { raw += chunk; if (raw.length > 3145728) req.destroy(); });
+    req.on('end', () => {
+      let payload = {};
+      try { payload = raw ? JSON.parse(raw) : {}; } catch (e) { return send(400, { ok:false, error:'invalid JSON' }); }
+      const incoming = payload.state || payload;
+      askRenderer('reload-state', { state: incoming, source: payload.source || 'phone' })
+        .then((r) => send(r && r.ok ? 200 : (r && r.status) || 400, r));
+    });
+    return;
+  }
+  if (req.method === 'GET' && url === '/api/youtube-latest') {
+    const q = new URLSearchParams((req.url || '').split('?')[1] || '');
+    const id = String(q.get('channelId') || '').replace(/[^A-Za-z0-9_-]/g, '');
+    if (!id) return send(400, { ok:false, error:'no channel id' });
+    const yreq = https.get('https://www.youtube.com/feeds/videos.xml?channel_id=' + id,
+      { headers: { 'User-Agent': 'Markbook/2.0' } }, (yres) => {
+        let data = '';
+        yres.on('data', (c) => { data += c; if (data.length > 200000) yreq.destroy(); });
+        yres.on('end', () => {
+          const entry = data.split('<entry>')[1] || '';
+          const title = (entry.match(/<title>([^<]*)<\/title>/) || [])[1] || '';
+          const published = (entry.match(/<published>([^<]*)<\/published>/) || [])[1] || '';
+          const videoId = (entry.match(/<yt:videoId>([^<]*)<\/yt:videoId>/) || [])[1] || '';
+          send(200, { ok: !!published, title, published, videoId });
+        });
+      });
+    yreq.on('error', (e) => send(200, { ok:false, error:e.message }));
+    yreq.setTimeout(10000, () => { yreq.destroy(); send(200, { ok:false, error:'timeout' }); });
     return;
   }
   const actionRoutes = {
@@ -1555,7 +1693,7 @@ function linkHandler(req, res) {
     });
     return;
   }
-  return send(404, { ok: false, error: 'not found', routes: ['GET /', 'GET /api/progress', 'GET /api/summary', 'POST /api/complete', 'POST /api/skip', 'POST /api/undo', 'POST /api/tasks', 'POST /api/focus', 'POST /api/github-check', 'GET /api/now', 'POST /api/notify', 'POST /api/show'] });
+  return send(404, { ok: false, error: 'not found', routes: ['GET /', 'GET /api/progress', 'POST /api/state', 'GET /api/summary', 'POST /api/complete', 'POST /api/skip', 'POST /api/undo', 'POST /api/tasks', 'POST /api/focus', 'POST /api/github-check', 'GET /api/now', 'POST /api/phone-activity', 'GET/POST /api/phone-lock', 'POST /api/phone-report', 'POST /api/notify', 'POST /api/show'] });
 }
 
 function startLinkServer() {

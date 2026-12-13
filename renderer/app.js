@@ -123,6 +123,9 @@ async function loadState() {
   if (!Array.isArray(state.activity)) state.activity = [];
   if (!Array.isArray(state.logs)) state.logs = [];
   if (!Array.isArray(state.focus)) state.focus = [];
+  if (!Array.isArray(state.phoneActivity)) state.phoneActivity = [];
+  if (!Array.isArray(state.phoneReports)) state.phoneReports = [];
+  if (!state.phoneLock) state.phoneLock = { active:false, code:'', startedAt:null, expiresAt:null, minutes:25, source:'', unlockRequested:false, attempts:0, verifyBlockedUntil:null };
 }
 function normalizeState() {
   (state.tasks || []).forEach((t) => {
@@ -133,6 +136,7 @@ function normalizeState() {
   });
 }
 function saveState() {
+  state.updatedAt = new Date().toISOString();
   const json = JSON.stringify(state);
   try { localStorage.setItem('progress-tracker-v1', json); } catch (e) { /* ignore */ }
   clearTimeout(saveTimer);
@@ -487,6 +491,8 @@ function notificationItems() {
   const yt=state.tasks.find(t=>t.level==='daily'&&/youtube/i.test(t.title+' '+t.category));
   if(yt && !logFor(yt)) items.push({title:'Du und Du not uploaded yet',body:'Auto-monitor is watching. Evening reminder is armed if it stays open.',view:'daily'});
   const b=browsingToday(); if(b.wasteMinutes>b.learningMinutes&&b.wasteMinutes>20) items.push({title:'Waste ahead of learning',body:fmtMins(b.wasteMinutes)+' waste vs '+fmtMins(b.learningMinutes)+' learning today.',view:'review'});
+  const pl=phoneLockState(); if(pl.active) items.push({title:'Phone locked — laptop unlock',body:window.__MARKBOOK_PHONE__?'Get the 6-digit code from your laptop Markbook.':'Unlock code: '+(pl.code||'—')+' · expires '+new Date(pl.expiresAt).toLocaleTimeString(),view:'dashboard'});
+  (state.phoneReports||[]).filter(r=>r.important).slice(-2).reverse().forEach(r=>items.push({title:'Phone report: '+(r.type||''),body:r.message||'',view:'dashboard'}));
   const open=tasksFor('daily').filter(t=>!logFor(t)); if(open.length) items.push({title:open.length+' daily task(s) open',body:'First open: '+open[0].title,view:'daily'});
   if(!items.length) items.push({title:'All clear',body:'No urgent deadlines or open daily tasks right now.',view:'dashboard'});
   return items;
@@ -497,6 +503,7 @@ function exportReport() {
     '## Last 7 days','Completions: '+w.tasksDone,'Average day: '+w.avgRatio+'%','Focus: '+fmtMins(w.focusMinutes),'Learning: '+fmtMins(w.learningMinutes),'Waste: '+fmtMins(w.wasteMinutes),'',
     '## Insights',...smartInsights().map(x=>'- '+x),'','## Deadlines inside 72 hours',...(deadlinesSoon(72).map(x=>'- '+x.task.title+' due '+x.task.due)||[]),
     '','Generated locally by Markbook.'].join('\n');
+  if (window.desktop && window.desktop.exportFile) { window.desktop.exportFile('markbook-report-'+todayKey()+'.md', text); toast('Report exported.'); return; }
   const blob=new Blob([text],{type:'text/markdown'}); const a=document.createElement('a');
   a.href=URL.createObjectURL(blob); a.download='markbook-report-'+todayKey()+'.md'; a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href),2000); toast('Report exported.');
@@ -536,6 +543,72 @@ function quickAddSubmit(e) {
   saveState(); view=level==='yearly'?'year':level; render(); toast('Quick-added to '+level+': '+title);
 }
 
+
+
+/* ---------- phone lock (laptop unlock) + automatic phone reports ---------- */
+function phoneLockState() {
+  normalizeState();
+  const lock = state.phoneLock || {};
+  if (lock.active && lock.expiresAt && Date.now() > new Date(lock.expiresAt).getTime()) {
+    lock.active = false; lock.unlockRequested = true; lock.expiredAt = new Date().toISOString(); lock.code = '';
+  }
+  return lock;
+}
+function publicPhoneLock() {
+  const l = phoneLockState();
+  return { active:!!l.active, startedAt:l.startedAt||null, expiresAt:l.expiresAt||null, minutes:l.minutes||25,
+    source:l.source||'', unlockRequested:!!l.unlockRequested, attempts:l.attempts||0,
+    verifyBlockedUntil:l.verifyBlockedUntil||null };
+}
+function startPhoneLock(minutes, source) {
+  const mins = Math.max(5, Math.min(120, parseInt(minutes,10) || 25));
+  const code = String(Math.floor(100000 + Math.random() * 900000));
+  state.phoneLock = { active:true, code, startedAt:new Date().toISOString(),
+    expiresAt:new Date(Date.now() + mins*60000).toISOString(), minutes:mins,
+    source:String(source||'laptop').slice(0,30), unlockRequested:false, attempts:0, verifyBlockedUntil:null };
+  saveState(); render();
+  if (!window.__MARKBOOK_PHONE__) toast('Phone lock started. Unlock code (laptop only): ' + code);
+  return Object.assign(publicPhoneLock(), { ok:true, code });
+}
+function unlockPhoneLock(source) {
+  const l = phoneLockState();
+  l.active = false; l.unlockRequested = true; l.code = ''; l.unlockedAt = new Date().toISOString(); l.unlockSource = String(source||'laptop');
+  state.phoneLock = l; saveState(); render();
+  return Object.assign(publicPhoneLock(), { ok:true });
+}
+function verifyPhoneLock(code) {
+  const l = phoneLockState();
+  if (!l.active) return Object.assign(publicPhoneLock(), { ok:true, alreadyUnlocked:true });
+  if (l.verifyBlockedUntil && Date.now() < new Date(l.verifyBlockedUntil).getTime())
+    return Object.assign(publicPhoneLock(), { ok:false, error:'Too many wrong codes. Wait, use laptop unlock, or wait for timed expiry.' });
+  if (String(code||'').trim() === String(l.code||'')) return unlockPhoneLock('laptop-code');
+  l.attempts = (l.attempts||0) + 1;
+  if (l.attempts >= 5) { l.verifyBlockedUntil = new Date(Date.now()+5*60000).toISOString(); l.attempts = 0; }
+  state.phoneLock = l; saveState(); render();
+  return Object.assign(publicPhoneLock(), { ok:false, error:'Wrong unlock code. Get the code from your laptop Markbook.' });
+}
+function phoneLockPanelHTML() {
+  const l = phoneLockState(); const phone = !!window.__MARKBOOK_PHONE__;
+  const left = l.active && l.expiresAt ? Math.max(0, Math.ceil((new Date(l.expiresAt)-Date.now())/60000)) : 0;
+  const reports = (state.phoneReports||[]).slice(-5).reverse();
+  return '<section class="v4-grid-main">' +
+    '<article class="panel v4-card reveal"><div class="panel-head"><h2>Phone Lock · Laptop Unlock</h2><span class="hint">' + (l.active ? 'LOCKED · '+left+' min left' : 'Unlocked') + '</span></div>' +
+    (l.active
+      ? '<p class="v4-copy"><strong>Phone is locked</strong> until ' + esc(new Date(l.expiresAt).toLocaleTimeString()) + ' or laptop unlock. Emergency calls stay available. ' +
+        (phone ? 'Enter the 6-digit code shown on your laptop:' : 'Unlock code (shown only on this laptop): <strong class="v4-lock-code">' + esc(l.code||'—') + '</strong>') + '</p>' +
+        (phone ? '<div class="v4-lock-row"><input id="phoneLockCode" inputmode="numeric" maxlength="6" placeholder="6-digit laptop code" autocomplete="one-time-code"><button class="btn-dark" data-action="phone-lock-verify">Unlock</button></div>' : '<div class="v4-actions"><button class="btn-dark" data-action="phone-lock-unlock">Unlock phone from laptop</button></div>')
+      : '<p class="v4-copy">Start a focus lock: phone locks with Device Admin + lock screen. <strong>Unlock only from this laptop</strong> (code shown here, or Unlock button). Timed auto-expire is the safety exit.</p>' +
+        '<div class="v4-actions">' + [15,25,45,60,120].map(m=>'<button class="btn-soft" data-action="phone-lock-start" data-min="'+m+'">Lock '+m+'m</button>').join('') + '</div>') +
+    '<p class="v4-copy">Honest limit: without Device Owner, Android cannot make a truly inescapable kiosk. Markbook uses Device Admin lock + persistent lock screen + accessibility redirect; Device Admin can still be removed in Android Settings.</p></article>' +
+    '<article class="panel v4-card reveal"><div class="panel-head"><h2>Phone Reports</h2><span class="hint">Automatic · no manual sync</span></div>' +
+    (reports.length ? reports.map(r=>'<div class="v4-lane"><i></i><strong>'+esc(r.type||'report')+'</strong><span>'+esc(r.message||'')+' · '+esc(String(r.at||'').slice(11,16))+'</span></div>').join('')
+      : '<p class="v4-empty">Phone auto-reports activity, lock state, battery, permissions and important events every 15 minutes and immediately on lock/unlock/waste events. Offline reports queue and retry.</p>') +
+    ((state.phoneActivity||[]).length ? '<p class="v4-copy">Latest phone day: ' + esc(state.phoneActivity[state.phoneActivity.length-1].date||'') + ' · ' +
+      Math.round((state.phoneActivity[state.phoneActivity.length-1].screenMinutes||0)/60*10)/10 + 'h screen · ' +
+      (state.phoneActivity[state.phoneActivity.length-1].unlocks||0) + ' unlocks · battery ' +
+      esc(String(state.phoneActivity[state.phoneActivity.length-1].battery||'—')) + '</p>' : '') +
+    '</article></section>';
+}
 
 /* ---------- dashboard (v4 analytics; tasks live in their tabs) ---------- */
 function renderDashboard() {
@@ -606,6 +679,7 @@ function renderDashboard() {
 
     '<section class="v4-grid-3">'+germanPanelHTML()+codingPanelHTML()+careerPanelHTML()+'</section>' +
     '<section class="v4-grid-main">'+balancePanelHTML()+roadmapPanelHTML()+'</section>' +
+    phoneLockPanelHTML() +
     reviewsHTML() +
     '<section class="panel v4-card reveal"><div class="panel-head"><h2>Useful News</h2><span class="hint">Top tech stories</span></div><div id="newsPanel">Loading news…</div></section>' +
     '<p class="footer-note">Local-first · tasks live in Daily / Weekly / Monthly / Year · Ctrl+K palette · ? shortcuts</p>';
@@ -829,6 +903,9 @@ function normalizeState() {
   state.settings.youtubeChannelId = state.settings.youtubeChannelId || 'UCG_5juIoYxYsGVEZGHpqwcg';
   state.settings.theme = state.settings.theme || 'light';
   state.settings.budgets = state.settings.budgets || { 'instagram.com': 20, 'youtube.com': 90 };
+  if (!Array.isArray(state.phoneActivity)) state.phoneActivity = [];
+  if (!Array.isArray(state.phoneReports)) state.phoneReports = [];
+  if (!state.phoneLock) state.phoneLock = { active:false, code:'', startedAt:null, expiresAt:null, minutes:25, source:'', unlockRequested:false, attempts:0, verifyBlockedUntil:null };
   document.body.classList.toggle('dark', state.settings.theme === 'dark');
 }
 function render() {
@@ -1084,6 +1161,7 @@ function checkBudgets() {
 
 /* ---------- export / import ---------- */
 function exportData() {
+  if (window.desktop && window.desktop.exportFile) { window.desktop.exportFile('progress-tracker-backup-' + todayKey() + '.json', JSON.stringify(state, null, 2)); toast('Backup exported. Keep it somewhere safe.'); return; }
   const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -1121,7 +1199,7 @@ document.addEventListener('click', (e) => {
   else if (action === 'export-report') exportReport();
   else if (action === 'theme-toggle') { state.settings.theme=state.settings.theme==='dark'?'light':'dark'; saveState(); render(); toast(state.settings.theme==='dark'?'Dark theme on.':'Light theme on.'); }
   else if (action === 'match-reveal') { el.querySelector('span').textContent = el.dataset.answer; el.classList.add('revealed'); }
-  else if (action === 'speak-german') { try { const u=new SpeechSynthesisUtterance(el.dataset.words||''); u.lang='de-DE'; u.rate=.82; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch(err) { toast('Speech is unavailable right now.'); } }
+  else if (action === 'speak-german') { if (window.desktop && window.desktop.speak) window.desktop.speak(el.dataset.words||'', 'de-DE'); else { try { const u=new SpeechSynthesisUtterance(el.dataset.words||''); u.lang='de-DE'; u.rate=.82; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch(err) { toast('Speech is unavailable right now.'); } } }
   else if (action === 'new-task') taskFormModal(null, el.dataset.level);
   else if (action === 'edit-task' && task) taskFormModal(task);
   else if (action === 'delete-task' && task) {
@@ -1206,6 +1284,18 @@ document.addEventListener('click', (e) => {
   else if (action === 'test-notif') {
     if (window.desktop && window.desktop.testNotification) window.desktop.testNotification();
     else toast('Notifications work in the installed desktop app.');
+  }
+  else if (action === 'phone-lock-start') {
+    const mins = parseInt(el.dataset.min,10)||25;
+    if (!confirm('Lock your phone for '+mins+' minutes? Unlock only from laptop Markbook (code or Unlock button), or timed auto-expire. Emergency calls stay available.')) return;
+    if (window.__MARKBOOK_PHONE__ && window.desktop && window.desktop.phoneLockStart) window.desktop.phoneLockStart(mins);
+    else startPhoneLock(mins,'laptop');
+  }
+  else if (action === 'phone-lock-unlock') { unlockPhoneLock('laptop-button'); toast('Phone unlock sent — it polls every ~10 seconds while locked.'); }
+  else if (action === 'phone-lock-verify') {
+    const input=$('#phoneLockCode'); const code=input?input.value:'';
+    if (window.desktop && window.desktop.phoneLockVerify) window.desktop.phoneLockVerify(code);
+    else { const r=verifyPhoneLock(code); toast(r.ok?'Unlocked.':'Wrong code.'); }
   }
   else if (action === 'timer-preset') {
     stopTimer(); timer.preset = parseInt(el.dataset.min, 10);
@@ -1329,6 +1419,13 @@ function browsingToday() {
   };
 }
 function onActivityUpdate(act) {
+  if (window.__MARKBOOK_PHONE__) {
+    const prevPhone = nowActivity;
+    if (prevPhone && act && prevPhone.category === act.category && prevPhone.app === act.app) act.since = prevPhone.since;
+    nowActivity = act;
+    if (view === 'dashboard' && (!prevPhone || prevPhone.category !== act.category || prevPhone.app !== act.app || prevPhone.title !== act.title)) render();
+    return;
+  }
   setTimeout(checkBudgets, 500);
   if (!state.settings.activityTracking) { nowActivity = null; return; }
   const prev = nowActivity;
@@ -1478,6 +1575,8 @@ function coachSummary() {
       watchedMinutes: t.link ? state.activity.filter((a) => a.title && t.title.toLowerCase().includes(String(a.title).toLowerCase().slice(0, 24))).reduce((n, a) => n + a.minutes, 0) : 0 })),
     journalToday: (state.journal || {})[todayKey()] || '',
     phoneActivity: (state.phoneActivity || []).slice(-7),
+    phoneLock: publicPhoneLock(),
+    phoneReports: (state.phoneReports || []).slice(-20),
     freezes: freezeInfo(),
     weeklyReport: weeklyReport(),
     urgent: state.tasks
@@ -1488,6 +1587,34 @@ function coachSummary() {
   };
 }
 function applyLinkAction(action, p) {
+  if (action === 'reload-state') {
+    const incoming = p && p.state;
+    if (!incoming || !Array.isArray(incoming.tasks) || !Array.isArray(incoming.logs)) return { ok:false, error:'invalid state' };
+    if (incoming.updatedAt && state.updatedAt && incoming.updatedAt < state.updatedAt)
+      return { ok:false, status:409, error:'stale state — laptop has newer data' };
+    const keepLock = state.phoneLock;
+    state = Object.assign(seedState(), incoming);
+    if (keepLock && keepLock.active && (!state.phoneLock || !state.phoneLock.code)) state.phoneLock = keepLock;
+    normalizeState(); saveState(); render();
+    return { ok:true, updatedAt: state.updatedAt, summary: coachSummary() };
+  }
+  if (action === 'phone-lock') {
+    const op = String(p.action || 'status');
+    if (op === 'start') return startPhoneLock(p.minutes, p.source || 'phone');
+    if (op === 'unlock') return unlockPhoneLock(p.source || 'laptop');
+    if (op === 'verify') return verifyPhoneLock(p.code);
+    return Object.assign(publicPhoneLock(), { ok:true });
+  }
+  if (action === 'phone-report') {
+    normalizeState();
+    const entry = { id: uid(), type:String(p.type||'report').slice(0,50),
+      message:String(p.message||'').slice(0,280), important:!!p.important,
+      at:String(p.at || new Date().toISOString()).slice(0,40),
+      data:(p.data && typeof p.data==='object') ? p.data : {} };
+    state.phoneReports = (state.phoneReports||[]).concat(entry).slice(-100);
+    saveState(); render();
+    return { ok:true, report:entry };
+  }
   if (action === 'phone-activity') {
     normalizeState();
     state.phoneActivity = state.phoneActivity || [];
@@ -1505,7 +1632,12 @@ function applyLinkAction(action, p) {
         minutes: Math.max(0, parseInt(a.minutes, 10) || 0),
         verdict: ['learning','productive','neutral','waste'].includes(a.verdict) ? a.verdict : 'neutral'
       })),
-      currentApp: String(p.currentApp || '').slice(0, 80)
+      currentApp: String(p.currentApp || '').slice(0, 80),
+      notificationsToday: Math.max(0, parseInt(p.notificationsToday,10)||0),
+      battery: p.battery == null ? null : Math.max(0, Math.min(100, parseInt(p.battery,10)||0)),
+      charging: !!p.charging,
+      permissions: (p.permissions && typeof p.permissions === 'object') ? p.permissions : {},
+      lock: (p.lock && typeof p.lock === 'object') ? { active:!!p.lock.active, expiresAt:p.lock.expiresAt||null } : { active:false, expiresAt:null }
     };
     state.phoneActivity = state.phoneActivity.filter((x) => x.date !== entry.date);
     state.phoneActivity.push(entry);
@@ -1626,10 +1758,12 @@ function applyLinkAction(action, p) {
   render();
   if (window.desktop && window.desktop.onLinkAction) window.desktop.onLinkAction(applyLinkAction);
   if (window.desktop && window.desktop.onActivity) window.desktop.onActivity(onActivityUpdate);
-  checkGithubPush();
-  setInterval(checkGithubPush, 30 * 60 * 1000);
-checkYoutubeUpload();
-setInterval(checkYoutubeUpload, 30 * 60 * 1000);
+  if (!window.__MARKBOOK_PHONE__) {
+    checkGithubPush();
+    setInterval(checkGithubPush, 30 * 60 * 1000);
+    checkYoutubeUpload();
+    setInterval(checkYoutubeUpload, 30 * 60 * 1000);
+  }
 const youtubeEveningReminder=()=>{
   normalizeState();
   const hour=new Date().getHours();
