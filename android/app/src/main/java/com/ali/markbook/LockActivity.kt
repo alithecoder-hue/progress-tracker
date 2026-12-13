@@ -12,6 +12,7 @@ import android.os.Looper
 import android.text.InputType
 import android.view.Gravity
 import android.view.ViewGroup
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
@@ -52,6 +53,13 @@ class LockActivity : Activity() {
             gravity = Gravity.CENTER
             setBackgroundColor(bg)
             setPadding(dp(28), dp(28), dp(28), dp(28))
+            setOnApplyWindowInsetsListener { v, insets ->
+                val bars = insets.getInsets(
+                    WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                v.setPadding(dp(28) + bars.left, dp(28) + bars.top,
+                    dp(28) + bars.right, dp(28) + bars.bottom)
+                WindowInsets.CONSUMED
+            }
         }
         // Exact Markbook logo (same build/icon.png as web/Electron app).
         root.addView(ImageView(this).apply {
@@ -139,6 +147,7 @@ class LockActivity : Activity() {
             setLineSpacing(0f, 1.3f)
         })
         setContentView(root)
+        root.requestApplyInsets()
         updateCountdown()
         startPolling()
     }

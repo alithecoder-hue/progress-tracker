@@ -23,6 +23,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
@@ -41,6 +42,8 @@ class MainActivity : Activity() {
     @Volatile private var ttsReady = false
     @Volatile private var pendingSpeak: Pair<String, String>? = null
     private var fileCallback: ValueCallback<Array<Uri>>? = null
+    @Volatile private var safeTopPx = 0
+    @Volatile private var safeBottomPx = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -62,12 +65,6 @@ class MainActivity : Activity() {
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             setBackgroundColor(android.graphics.Color.parseColor("#0B101D"))
-            setOnApplyWindowInsetsListener { v, insets ->
-                val bars = insets.getInsets(
-                    WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-                v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-                insets
-            }
             settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
@@ -89,6 +86,9 @@ class MainActivity : Activity() {
             }
             addJavascriptInterface(Bridge(), "AndroidMarkbook")
             webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    injectSafeAreaVars()
+                }
                 override fun shouldOverrideUrlLoading(
                     view: WebView?, request: WebResourceRequest?
                 ): Boolean {
@@ -154,7 +154,32 @@ class MainActivity : Activity() {
             }
             loadUrl("file:///android_asset/markbook/index.html")
         }
-        setContentView(web)
+        // Edge-to-edge fix (Ali screenshot 14 Dec): padding on a WebView is
+        // ignored by its content, so the header slid under the status bar.
+        // Pad a native container around the WebView instead: header sits
+        // fully below status bar/cutout, bottom nav above gesture bar.
+        val root = FrameLayout(this).apply {
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            setBackgroundColor(android.graphics.Color.parseColor("#E9E4FB"))
+            // First-frame fallback before insets dispatch, so no clipped flash.
+            setPadding(0, systemBarHeight("status_bar_height"), 0,
+                systemBarHeight("navigation_bar_height"))
+            setOnApplyWindowInsetsListener { v, insets ->
+                val bars = insets.getInsets(
+                    WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                val top = if (bars.top > 0) bars.top
+                    else systemBarHeight("status_bar_height")
+                safeTopPx = top
+                safeBottomPx = bars.bottom
+                v.setPadding(bars.left, top, bars.right, bars.bottom)
+                injectSafeAreaVars()
+                WindowInsets.CONSUMED
+            }
+            addView(web)
+        }
+        setContentView(root)
+        root.requestApplyInsets()
 
         if (LockManager.isLocked(this)) {
             startActivity(Intent(this, LockActivity::class.java))
@@ -165,6 +190,30 @@ class MainActivity : Activity() {
                 Usage.syncToLaptop(applicationContext)
                 ReportQueue.flush(applicationContext)
             } catch (e: Exception) { }
+        }
+    }
+
+    private fun systemBarHeight(name: String): Int {
+        val id = resources.getIdentifier(name, "dimen", "android")
+        return if (id > 0) resources.getDimensionPixelSize(id) else 0
+    }
+
+    /** Expose real insets to CSS (env(safe-area-inset-*) is unreliable in
+     *  Android WebView). Container padding is authoritative; these vars let
+     *  the exact-artifact CSS know the true safe area in CSS px. */
+    private fun injectSafeAreaVars() {
+        if (!::web.isInitialized) return
+        val density = resources.displayMetrics.density
+        val topCss = (safeTopPx / density).toInt()
+        val bottomCss = (safeBottomPx / density).toInt()
+        runOnUiThread {
+            web.evaluateJavascript(
+                "document.documentElement.style.setProperty('--mb-safe-top','" +
+                    topCss + "px');" +
+                    "document.documentElement.style.setProperty('--mb-safe-bottom','" +
+                    bottomCss + "px');",
+                null
+            )
         }
     }
 

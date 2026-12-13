@@ -30,7 +30,10 @@ screen = screen.replace("assets/markbook-logo.png", "markbook-logo.png")
 override = """
 /* exact artifact UI, full-screen on real phone */
 html,body{height:100%;margin:0!important;padding:0!important;overflow:hidden}
-.screen{width:100vw;height:100dvh;border-radius:0!important}
+.screen{width:100%;height:100%;border-radius:0!important}
+/* Native container pads for status/gesture bars (MainActivity insets).
+   --mb-safe-* injected from real WindowInsets; env() fallback for safety. */
+:root{--mb-safe-top:0px;--mb-safe-bottom:0px}
 .notch,.status{display:none!important}
 """
 
