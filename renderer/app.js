@@ -533,6 +533,27 @@ function renderReview() {
     Object.entries(state.journal || {}).sort().reverse().slice(0, 7).map(([d, t]) =>
       '<div class="list-row"><div class="list-info"><strong>' + esc(d) + '</strong><span>' + esc(t) + '</span></div></div>').join('') +
     '</div>' +
+    '<div class="panel white" style="margin-bottom:22px"><div class="panel-head"><h2>6-Month Roadmap</h2><span class="hint">Dec 2026 → Jun 2027 · every lane, month by month</span></div>' +
+    (() => {
+      const lanes = [
+        ['YouTube / Du und Du', '#dc2626', ['Daily uploads, CTR tests', 'Playlists + retention fix', '100 subs push', 'Long-form series', 'Monetization push', 'Scale winners']],
+        ['German', '#d97706', ['A1 finish', 'A2 start + speaking', 'A2 finish', 'B1 start', 'B1 exam prep', 'B1 level']],
+        ['Coding / GitHub', '#2563eb', ['Daily practice, 2 projects', 'Smart Campus ML upgrade', 'RAG project', 'Deep learning project', 'Portfolio site live', '12 projects total']],
+        ['Coursera', '#059669', ['ML Specialization start (17 Dec)', 'ML Specialization finish', 'Generative AI with LLMs', 'Deep Learning 1-2', 'Deep Learning 3', 'Certificates + portfolio']],
+        ['Career / LinkedIn', '#0891b2', ['Profile rebuild, weekly posts', 'Internship applications', 'Freelance/client outreach', 'Interview prep', 'Summer internship secured', 'First income']],
+        ['University / Exchange', '#7c3aed', ['Deadlines: Purdue/ETH/HEC', 'Exchange result + prep', 'Semester focus, CGPA 3.8+', 'Exchange semester / courses', 'Finals strong', 'Year review']],
+        ['Chess / Health', '#db2777', ['Daily game, walk habit', 'Puzzles weekly', 'Rating +100', 'Rating +200', 'Exercise consistent', 'Rating +300']]
+      ];
+      const months = ['Dec', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'];
+      let html = '<div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:12.5px;min-width:760px"><tr><th style="text-align:left;padding:8px">Lane</th>' +
+        months.map((m) => '<th style="text-align:left;padding:8px">' + m + '</th>').join('') + '</tr>';
+      lanes.forEach(([name, color, steps]) => {
+        html += '<tr><td style="padding:8px;font-weight:700;white-space:nowrap"><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:' + color + ';margin-right:7px"></span>' + esc(name) + '</td>' +
+          steps.concat(['']).slice(0, 7).map((step, i) =>
+            '<td style="padding:8px;border-top:1px solid var(--line2);' + (i === 0 ? 'background:rgba(217,119,6,.08);font-weight:600' : '') + '">' + esc(step) + '</td>').join('') + '</tr>';
+      });
+      return html + '</table></div><p style="font-size:13px;opacity:.75;margin-top:8px">December column is live now. Each month, monthly tasks pull from this roadmap.</p>';
+    })() + '</div>' +
     '<div class="panel white" style="margin-bottom:22px"><div class="panel-head"><h2>Daily Activity Map — Today</h2><span class="hint">Every screen change, coloured by activity</span></div><div id="activityMap">Reading screen journal…</div></div>' +
     '<div class="panel white" style="margin-bottom:22px"><div class="panel-head"><h2>Browsing Honesty — Today</h2><span class="hint">Learning vs wasting, from your real tabs</span></div>' +
     (() => {
