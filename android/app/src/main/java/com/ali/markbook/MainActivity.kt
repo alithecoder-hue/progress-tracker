@@ -38,6 +38,8 @@ import kotlin.concurrent.thread
 class MainActivity : Activity() {
     private lateinit var web: WebView
     private var tts: TextToSpeech? = null
+    @Volatile private var ttsReady = false
+    @Volatile private var pendingSpeak: Pair<String, String>? = null
     private var fileCallback: ValueCallback<Array<Uri>>? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -48,7 +50,10 @@ class MainActivity : Activity() {
         try { TrackingService.start(this) } catch (e: Exception) { }
         tts = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
+                ttsReady = true
                 tts?.language = Locale.US
+                pendingSpeak?.let { (text, lang) -> speakNow(text, lang) }
+                pendingSpeak = null
             }
         }
 
@@ -163,11 +168,19 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun speakNow(text: String, lang: String) {
+        try {
+            tts?.language = if (lang.startsWith("de")) Locale.GERMAN else Locale.US
+            tts?.setSpeechRate(if (lang.startsWith("de")) 0.82f else 1.0f)
+            tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "markbook")
+        } catch (e: Exception) { }
+    }
+
     private fun openExternal(url: String) {
         try {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         } catch (e: Exception) {
-            Toast.makeText(this, "No app found for link", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "No app found to open that link", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -179,6 +192,20 @@ class MainActivity : Activity() {
     inner class Bridge {
         @JavascriptInterface
         fun getBaseUrl(): String = Prefs.base(this@MainActivity)
+
+        @JavascriptInterface
+        fun storageGet(key: String): String =
+            Prefs.prefs(this@MainActivity).getString("web:$key", "") ?: ""
+
+        @JavascriptInterface
+        fun storageSet(key: String, value: String) {
+            Prefs.prefs(this@MainActivity).edit().putString("web:$key", value).apply()
+        }
+
+        @JavascriptInterface
+        fun storageRemove(key: String) {
+            Prefs.prefs(this@MainActivity).edit().remove("web:$key").apply()
+        }
 
         @JavascriptInterface
         fun queueSize(): Int = ReportQueue.size(this@MainActivity)
@@ -250,8 +277,8 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     Toast.makeText(
                         this@MainActivity,
-                        if (ok) "Auto-report sent to laptop ✓ ($sent queued delivered)"
-                        else "Laptop unreachable — reports queued, will auto-retry",
+                        if (ok) "Synced with your laptop"
+                        else "Laptop not reachable — will sync automatically",
                         Toast.LENGTH_LONG
                     ).show()
                 }
@@ -299,13 +326,8 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun speak(text: String, lang: String) {
-            runOnUiThread {
-                try {
-                    tts?.language = if (lang.startsWith("de")) Locale.GERMAN else Locale.US
-                    tts?.setSpeechRate(if (lang.startsWith("de")) 0.82f else 1.0f)
-                    tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "markbook")
-                } catch (e: Exception) { }
-            }
+            if (!ttsReady) { pendingSpeak = Pair(text, lang); return }
+            runOnUiThread { speakNow(text, lang) }
         }
 
         @JavascriptInterface
@@ -377,7 +399,7 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     Toast.makeText(
                         this@MainActivity,
-                        if (saved) "Saved to Downloads: $safeName" else "Export failed",
+                        if (saved) "Saved to Downloads" else "Could not save the file",
                         Toast.LENGTH_LONG
                     ).show()
                 }
@@ -413,7 +435,7 @@ class MainActivity : Activity() {
         // Refresh permission/budget UI if Phone section is open; auto-report.
         if (::web.isInitialized) {
             web.evaluateJavascript(
-                "if(document.querySelector('#nav button.active')?.dataset.view==='phone' && window.__markbookRenderPhone) window.__markbookRenderPhone();",
+                "var a=document.querySelector('#nav button.active'); if(a && a.dataset.view==='phone' && window.__markbookRenderPhone) window.__markbookRenderPhone();",
                 null
             )
         }
@@ -427,8 +449,20 @@ class MainActivity : Activity() {
 
     @Deprecated("WebView back navigation")
     override fun onBackPressed() {
-        if (::web.isInitialized && web.canGoBack()) web.goBack()
-        else super.onBackPressed()
+        if (!::web.isInitialized) { super.onBackPressed(); return }
+        web.evaluateJavascript(
+            "(function(){var m=document.getElementById('modalBackdrop');" +
+            "if(m && !m.hidden){m.hidden=true;return 'modal';}" +
+            "var a=document.querySelector('#nav button.active');" +
+            "if(a && a.dataset.view!=='dashboard'){" +
+            "var d=document.querySelector('#nav button[data-view=dashboard]');" +
+            "if(d){d.click();return 'dashboard';}}" +
+            "return 'exit';})()"
+        ) { result ->
+            if (result == null || result.contains("exit")) {
+                @Suppress("DEPRECATION") super.onBackPressed()
+            }
+        }
     }
 
     override fun onDestroy() {

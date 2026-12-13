@@ -66,8 +66,11 @@ object Api {
 object ReportQueue {
     private const val KEY = "reportQueue"
 
-    @Synchronized
+    private val prefsLock = Any()
+    @Volatile private var flushing = false
+
     fun enqueue(ctx: Context, type: String, message: String, important: Boolean, data: JSONObject? = null) {
+      synchronized(prefsLock) {
         val prefs = Prefs.prefs(ctx)
         val arr = try { JSONArray(prefs.getString(KEY, "[]")) } catch (e: Exception) { JSONArray() }
         arr.put(
@@ -82,6 +85,7 @@ object ReportQueue {
         val trimmed = JSONArray()
         for (i in maxOf(0, arr.length() - 200) until arr.length()) trimmed.put(arr.get(i))
         prefs.edit().putString(KEY, trimmed.toString()).apply()
+      }
         Thread { flush(ctx.applicationContext) }.start()
     }
 
@@ -89,22 +93,35 @@ object ReportQueue {
         JSONArray(Prefs.prefs(ctx).getString(KEY, "[]")).length()
     } catch (e: Exception) { 0 }
 
-    /** Returns number of reports delivered. Safe to call repeatedly. */
-    @Synchronized
+    /** Returns number of reports delivered. Single-flight; never blocks enqueue. */
     fun flush(ctx: Context): Int {
-        val prefs = Prefs.prefs(ctx)
-        val arr = try { JSONArray(prefs.getString(KEY, "[]")) } catch (e: Exception) { JSONArray() }
-        if (arr.length() == 0) return 0
-        var sent = 0
-        val remaining = JSONArray()
-        for (i in 0 until arr.length()) {
-            val item = arr.optJSONObject(i) ?: continue
-            if (remaining.length() > 0) { remaining.put(item); continue }
-            val r = Api.post(ctx, "/api/phone-report", item)
-            if (r != null && r.optBoolean("ok", false)) sent++ else remaining.put(item)
+        synchronized(prefsLock) { if (flushing) return 0; flushing = true }
+        try {
+            val prefs = Prefs.prefs(ctx)
+            val arr = synchronized(prefsLock) {
+                try { JSONArray(prefs.getString(KEY, "[]")) } catch (e: Exception) { JSONArray() }
+            }
+            if (arr.length() == 0) return 0
+            var sent = 0
+            val remaining = JSONArray()
+            for (i in 0 until arr.length()) {
+                val item = arr.optJSONObject(i) ?: continue
+                if (remaining.length() > 0) { remaining.put(item); continue }
+                val r = Api.post(ctx, "/api/phone-report", item)
+                if (r != null && r.optBoolean("ok", false)) sent++ else remaining.put(item)
+            }
+            synchronized(prefsLock) {
+                // Preserve anything enqueued while we were sending.
+                val now = try { JSONArray(prefs.getString(KEY, "[]")) } catch (e: Exception) { JSONArray() }
+                val merged = JSONArray()
+                for (i in 0 until remaining.length()) merged.put(remaining.get(i))
+                for (i in arr.length() until now.length()) merged.put(now.get(i))
+                prefs.edit().putString(KEY, merged.toString()).apply()
+            }
+            return sent
+        } finally {
+            synchronized(prefsLock) { flushing = false }
         }
-        prefs.edit().putString(KEY, remaining.toString()).apply()
-        return sent
     }
 }
 
@@ -202,7 +219,18 @@ object Usage {
         }
     }
 
+    @Volatile private var cacheAt = 0L
+    @Volatile private var cache: Triple<List<AppUse>, Int, Int>? = null
+
     fun today(ctx: Context): Triple<List<AppUse>, Int, Int> {
+        val hit = cache
+        if (hit != null && System.currentTimeMillis() - cacheAt < 30_000L) return hit
+        val fresh = computeToday(ctx)
+        cache = fresh; cacheAt = System.currentTimeMillis()
+        return fresh
+    }
+
+    private fun computeToday(ctx: Context): Triple<List<AppUse>, Int, Int> {
         val usm = ctx.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val cal = Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
@@ -213,8 +241,9 @@ object Usage {
         val pm = ctx.packageManager
         val map = HashMap<String, Long>()
         try {
-            val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, start, end)
-            stats?.forEach { st ->
+            // Aggregate clips to [start, end]; raw daily buckets overcount yesterday.
+            val stats = usm.queryAndAggregateUsageStats(start, end)
+            stats?.values?.forEach { st ->
                 if (st.totalTimeInForeground > 0 && st.packageName != ctx.packageName) {
                     map[st.packageName] = (map[st.packageName] ?: 0L) + st.totalTimeInForeground
                 }

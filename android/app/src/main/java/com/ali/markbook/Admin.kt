@@ -84,7 +84,7 @@ object Admin {
                         putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent(ctx))
                         putExtra(
                             DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                            "Markbook focus lock: lock phone on demand; unlock only from laptop Markbook."
+                            "Markbook focus lock: lock your phone on demand; unlock from your laptop."
                         )
                     })
                 "battery" -> try {
@@ -114,7 +114,7 @@ object Admin {
                 }
             }
         } catch (e: Exception) {
-            Toast.makeText(ctx, "Could not open settings: ${e.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(ctx, "Could not open Settings", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -178,16 +178,15 @@ object Admin {
                 "Starting 25m laptop-unlock focus lock…"
             }
             "show-blocker" -> if (Settings.canDrawOverlays(ctx)) {
-                ctx.startService(Intent(ctx, FocusBlockerService::class.java)
-                    .putExtra("mode", "focus").putExtra("minutes", 25))
-                "Focus blocker shown — tap Close to dismiss"
+                FocusBlockerService.show(ctx, "focus", mapOf("minutes" to 25))
+                "Focus screen shown"
             } else "Grant overlay permission first"
             "hide-blocker" -> {
-                ctx.startService(Intent(ctx, FocusBlockerService::class.java).setAction("stop"))
+                FocusBlockerService.hide(ctx)
                 "Blocker hidden"
             }
-            "test-alarm" -> if (scheduleAlarm(ctx, 1, "Test reminder — exact alarms work ✓"))
-                "Reminder set for 1 minute ✓" else "Grant exact alarm permission first"
+            "test-alarm" -> if (scheduleAlarm(ctx, 1, "Test reminder from Markbook"))
+                "Reminder set for 1 minute" else "Grant exact alarm permission first"
             "camera-disable" -> if (adminOn) {
                 dpm.setCameraDisabled(admin, true)
                 ReportQueue.enqueue(ctx, "admin", "Camera disabled by Device Admin", false)
@@ -204,8 +203,12 @@ object Admin {
                 "Device Admin removed"
             } else "Device Admin is not active"
             "start-service" -> try {
-                TrackingService.start(ctx); "Tracking + auto-report started ✓"
-            } catch (e: Exception) { "Could not start: ${e.message}" }
+                TrackingService.start(ctx); "Tracking started"
+            } catch (e: Exception) { "Could not start tracking" }
+            "stop-service" -> {
+                try { ctx.stopService(Intent(ctx, TrackingService::class.java)) } catch (e: Exception) { }
+                "Tracking paused"
+            }
             else -> "Unknown action"
         }
     }
@@ -264,7 +267,7 @@ object LockManager {
             } else {
                 done?.invoke(
                     false,
-                    "Laptop unreachable — lock not started. Unlock code must come from laptop, so check Tailscale + Markbook running."
+                    "Could not reach your laptop, so the lock did not start. Make sure Markbook is open there."
                 )
             }
         }
@@ -282,8 +285,7 @@ object LockManager {
         try { TrackingService.start(ctx) } catch (e: Exception) { }
         if (Settings.canDrawOverlays(ctx)) {
             try {
-                ctx.startService(Intent(ctx, FocusBlockerService::class.java)
-                    .putExtra("mode", "lock").putExtra("minutes", minutesLeft(ctx)))
+                FocusBlockerService.show(ctx, "lock", mapOf("minutes" to minutesLeft(ctx)))
             } catch (e: Exception) { }
         }
         // Lock screen first, then Device Admin lockNow so wake shows the lock.
@@ -301,7 +303,7 @@ object LockManager {
         val was = Prefs.prefs(ctx).getBoolean("locked", false)
         Prefs.prefs(ctx).edit().putBoolean("locked", false).putLong("lockExpiresAt", 0L).apply()
         try {
-            ctx.startService(Intent(ctx, FocusBlockerService::class.java).setAction("stop"))
+            FocusBlockerService.hide(ctx)
         } catch (e: Exception) { }
         if (was) {
             ReportQueue.enqueue(
@@ -316,7 +318,7 @@ object LockManager {
         val prefs = Prefs.prefs(ctx)
         val blockedUntil = prefs.getLong("lockVerifyBlockedUntil", 0L)
         if (System.currentTimeMillis() < blockedUntil) {
-            done(false, "Too many wrong codes. Use laptop Unlock button or wait for timed expiry.")
+            done(false, "Too many wrong codes. Unlock from your laptop or wait for the timer to finish.")
             return
         }
         thread {
@@ -327,7 +329,9 @@ object LockManager {
             if (r != null && r.optBoolean("ok", false)) {
                 prefs.edit().putInt("lockAttempts", 0).apply()
                 clearLocal(ctx, "laptop-code")
-                done(true, "Unlocked with laptop code ✓")
+                done(true, "Unlocked")
+            } else if (r == null) {
+                done(false, "Could not reach your laptop. Make sure Markbook is open there, then try again.")
             } else {
                 val attempts = prefs.getInt("lockAttempts", 0) + 1
                 val edit = prefs.edit().putInt("lockAttempts", attempts)
@@ -343,7 +347,7 @@ object LockManager {
                 done(
                     false,
                     r?.optString("error")?.ifBlank { null }
-                        ?: "Wrong code or laptop unreachable. Get the code from laptop Markbook."
+                        ?: "Wrong code. Check the code on your laptop."
                 )
             }
         }

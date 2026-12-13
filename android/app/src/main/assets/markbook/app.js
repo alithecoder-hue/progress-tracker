@@ -108,7 +108,7 @@ let saveTimer = null;
 async function loadState() {
   let raw = null;
   try { if (window.desktop && window.desktop.loadData) raw = await window.desktop.loadData(); } catch (e) { /* fall through */ }
-  if (!raw) { try { raw = localStorage.getItem('progress-tracker-v1'); } catch (e) { /* ignore */ } }
+  if (!raw) { try { raw = (window.__markbookStore && window.__markbookStore.get('progress-tracker-v1')) || localStorage.getItem('progress-tracker-v1'); } catch (e) { /* ignore */ } }
   if (raw) {
     try {
       const parsed = JSON.parse(raw);
@@ -135,10 +135,10 @@ function normalizeState() {
     if (!t.level) t.level = 'daily';
   });
 }
-function saveState() {
-  state.updatedAt = new Date().toISOString();
+function saveState(opts) {
+  if (!(opts && opts.preserveUpdatedAt)) state.updatedAt = new Date().toISOString();
   const json = JSON.stringify(state);
-  try { localStorage.setItem('progress-tracker-v1', json); } catch (e) { /* ignore */ }
+  try { if (window.__markbookStore) window.__markbookStore.set('progress-tracker-v1', json); localStorage.setItem('progress-tracker-v1', json); } catch (e) { /* ignore */ }
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     if (window.desktop && window.desktop.saveData) window.desktop.saveData(json).catch(() => {});
@@ -510,11 +510,11 @@ function exportReport() {
 }
 function openPalette() {
   const cmds=[['Dashboard','dashboard'],['Daily tasks','daily'],['German','german'],['Coding','coding'],['Career','career'],['Weekly tasks','weekly'],['Monthly tasks','monthly'],['Year','year'],['Reviews','review']];
-  openModal('<h3>Command palette</h3><p class="modal-sub">Jump anywhere. Ctrl+K opens this; ? shows shortcuts.</p>' +
+  openModal('<h3>Search</h3><p class="modal-sub">Jump anywhere in Markbook.</p>' +
     '<div class="field"><input id="paletteInput" placeholder="Type a section…" autocomplete="off"></div><div id="paletteList">' +
     cmds.map(([label,v])=>'<button class="v4-palette-item" data-action="goto" data-view="'+v+'">'+label+'<span>↵</span></button>').join('') +
     '<button class="v4-palette-item" data-action="voice">Talk to Markbook<span>voice</span></button>' +
-    '<button class="v4-palette-item" data-action="export-report">Export report<span>.md</span></button></div>');
+    '<button class="v4-palette-item" data-action="export-report">Export report<span>file</span></button></div>');
   const input=$('#paletteInput'); if(input){input.focus();input.addEventListener('input',()=>{
     const q=input.value.toLowerCase(); $$('#paletteList .v4-palette-item').forEach(b=>{b.style.display=b.textContent.toLowerCase().includes(q)?'':'none';});
   }); input.addEventListener('keydown',(e)=>{if(e.key==='Enter'){const first=$$('#paletteList .v4-palette-item').find(b=>b.style.display!=='none');if(first)first.click();}});}
@@ -599,7 +599,7 @@ function phoneLockPanelHTML() {
         (phone ? '<div class="v4-lock-row"><input id="phoneLockCode" inputmode="numeric" maxlength="6" placeholder="6-digit laptop code" autocomplete="one-time-code"><button class="btn-dark" data-action="phone-lock-verify">Unlock</button></div>' : '<div class="v4-actions"><button class="btn-dark" data-action="phone-lock-unlock">Unlock phone from laptop</button></div>')
       : '<p class="v4-copy">Start a focus lock: phone locks with Device Admin + lock screen. <strong>Unlock only from this laptop</strong> (code shown here, or Unlock button). Timed auto-expire is the safety exit.</p>' +
         '<div class="v4-actions">' + [15,25,45,60,120].map(m=>'<button class="btn-soft" data-action="phone-lock-start" data-min="'+m+'">Lock '+m+'m</button>').join('') + '</div>') +
-    '<p class="v4-copy">Honest limit: without Device Owner, Android cannot make a truly inescapable kiosk. Markbook uses Device Admin lock + persistent lock screen + accessibility redirect; Device Admin can still be removed in Android Settings.</p></article>' +
+    '<p class="v4-copy">Emergency calls always work, and the lock ends by itself when the timer finishes.</p></article>' +
     '<article class="panel v4-card reveal"><div class="panel-head"><h2>Phone Reports</h2><span class="hint">Automatic · no manual sync</span></div>' +
     (reports.length ? reports.map(r=>'<div class="v4-lane"><i></i><strong>'+esc(r.type||'report')+'</strong><span>'+esc(r.message||'')+' · '+esc(String(r.at||'').slice(11,16))+'</span></div>').join('')
       : '<p class="v4-empty">Phone auto-reports activity, lock state, battery, permissions and important events every 15 minutes and immediately on lock/unlock/waste events. Offline reports queue and retry.</p>') +
@@ -828,7 +828,7 @@ function renderReview() {
       '<div class="insight"><div class="ico"></div><strong>What felt hard / boring</strong><p>' + (hardNotes.length ? hardNotes.map((l) => '“' + esc(l.note) + '” <span style="color:var(--faint)">(' + esc(l.title) + ')</span>').join('<br>') : 'Notes from your check-ins will collect here so patterns become obvious.') + '</p></div>' +
       '<div class="insight"><div class="ico">⏭</div><strong>Skip patterns</strong><p>' + (skipReasons.length ? skipReasons.map((l) => '“' + esc(l.reason) + '” <span style="color:var(--faint)">(' + esc(l.title) + ')</span>').join('<br>') : 'No skips logged. Either perfect — or not started yet. ') + '</p></div>' +
       '<div class="insight"><div class="ico"></div><strong>Coach verdict</strong><p>' + esc(coachMessage().them) + '</p></div>' +
-      '<div class="insight"><div class="ico"></div><strong>Your data, your laptop</strong><p>Everything is stored locally and works offline.<br><br><button class="row-btn primary" data-action="export">Export backup (JSON)</button> <button class="row-btn" data-action="import">Import backup</button></p></div>' +
+      '<div class="insight"><div class="ico"></div><strong>Your data, your laptop</strong><p>Everything is stored locally and works offline.<br><br><button class="row-btn primary" data-action="export">Export backup</button> <button class="row-btn" data-action="import">Import backup</button></p></div>' +
     '</div>' +
     '<div class="panel white" style="margin-bottom:22px"><div class="panel-head"><h2>Weekly Report Card</h2><span class="hint">Last 7 days</span></div>' +
     (() => {
@@ -925,7 +925,7 @@ function render() {
     else renderList(view);
   } catch (err) {
     const m=document.getElementById('main');
-    if(m) m.innerHTML='<div class="panel white" style="margin:22px"><h2>This section hit a snag</h2><p style="margin-top:8px">'+esc(String(err&&err.message||err))+'</p><p style="margin-top:8px">Your tasks and data are safe. Tell Muse this message.</p></div>';
+    if(m) m.innerHTML='<div class="panel white" style="margin:22px"><h2>This section hit a snag</h2><p style="margin-top:8px">Your tasks and data are safe.</p><p style="margin-top:14px"><button class="btn-dark" data-action="goto" data-view="dashboard">Back to Dashboard</button></p></div>';
   }
   bindReveal();
   pushReminderState();
@@ -945,7 +945,7 @@ function taskFormModal(task, presetLevel) {
     '<div class="field-row"><div class="field"><label>Priority</label><select name="priority">' +
       ['High', 'Medium', 'Low'].map((p) => '<option' + (t.priority === p ? ' selected' : '') + '>' + p + '</option>').join('') + '</select></div>' +
     '<div class="field"><label>Points</label><input name="points" type="number" min="1" max="500" value="' + (t.points || 20) + '"></div></div>' +
-    '<div class="field"><label>Deadline (optional — urgent tasks show on the desktop widget)</label><input name="due" type="date" value="' + esc(t.due || '') + '"></div>' +
+    '<div class="field"><label>Deadline (optional — urgent tasks stand out)</label><input name="due" type="date" value="' + esc(t.due || '') + '"></div>' +
     '<div class="field"><label>Checklist steps (one per line)</label><textarea name="subtasks" rows="3" placeholder="Collect transcript\nAsk teacher for letter\nSubmit application">' + esc((t.subtasks || []).map((x) => x.title).join('\n')) + '</textarea></div>' +
     '<div class="modal-actions"><button type="button" class="btn-soft" data-action="close-modal">Cancel</button>' +
     '<button type="submit" class="btn-dark">' + (task ? 'Save changes' : '+ Add task') + '</button></div></form>'
@@ -1035,29 +1035,30 @@ function skipModal(task) {
 
 function settingsModal() {
   const s = state.settings;
+  const phone = !!window.__MARKBOOK_PHONE__;
   openModal(
-    '<h3>Settings</h3><p class="modal-sub">Reminders tease you every 30 minutes while the app is running (quiet hours 21:30–09:00). Closing the window keeps it in the tray.</p>' +
-    '<div class="toggle-row"><div><strong>30-minute reminders</strong><span>Desktop notification if today\'s tasks are not done</span></div>' +
+    '<h3>Settings</h3><p class="modal-sub">' + (phone ? 'Your day, your rules. Changes save automatically.' : 'Reminders tease you every 30 minutes while the app is running (quiet hours 21:30–09:00). Closing the window keeps it in the tray.') + '</p>' +
+    '<div class="toggle-row"><div><strong>Reminders</strong><span>A gentle nudge if today\'s tasks are not done</span></div>' +
     '<button class="switch' + (s.notifications ? ' on' : '') + '" id="swNotif" aria-label="Toggle notifications"></button></div>' +
-    '<div class="toggle-row"><div><strong>Start on login</strong><span>Open Markbook automatically when Ubuntu starts</span></div>' +
-    '<button class="switch' + (s.autostart ? ' on' : '') + '" id="swAuto" aria-label="Toggle autostart"></button></div>' +
-    '<div class="toggle-row"><div><strong>Activity awareness</strong><span>Knows your current app (VS Code, Chrome…) and auto-logs focus. Titles never leave this laptop.</span></div>' +
+    (phone ? '' : '<div class="toggle-row"><div><strong>Start on login</strong><span>Open Markbook automatically when Ubuntu starts</span></div>' +
+    '<button class="switch' + (s.autostart ? ' on' : '') + '" id="swAuto" aria-label="Toggle autostart"></button></div>') +
+    '<div class="toggle-row"><div><strong>Activity awareness</strong><span>Recognises what you are working on and logs focus automatically. Private to your devices.</span></div>' +
     '<button class="switch' + (state.settings.activityTracking ? ' on' : '') + '" id="swActivity" aria-label="Toggle activity awareness"></button></div>' +
     '<div class="toggle-row"><div><strong>GitHub auto-detect</strong><span>Weekly GitHub task auto-completes when @' + esc(state.settings.githubUser || '') + ' pushes</span></div>' +
     '<button class="switch' + (state.settings.githubAuto ? ' on' : '') + '" id="swGithub" aria-label="Toggle GitHub auto-detect"></button></div>' +
-    '<div class="toggle-row"><div><strong>Dark theme</strong><span>Match the widget and your wallpaper</span></div>' +
+    '<div class="toggle-row"><div><strong>Dark theme</strong><span>Easier on the eyes at night</span></div>' +
     '<button class="switch' + (state.settings.theme === 'dark' ? ' on' : '') + '" id="swTheme" aria-label="Toggle dark theme"></button></div>' +
     '<div class="toggle-row"><div><strong>YouTube upload auto-detect</strong><span>Daily YouTube task completes when a video goes live on Du und Du today</span></div>' +
     '<button class="switch' + (state.settings.youtubeAuto ? ' on' : '') + '" id="swYoutube" aria-label="Toggle YouTube auto-detect"></button></div>' +
     '<div class="toggle-row"><div><strong>Screen-time budgets</strong><span>Daily minutes before Markbook warns you</span></div>' +
     '<div style="display:flex;gap:8px;align-items:center"><label style="font-size:12px">Instagram <input id="budgetIg" type="number" min="0" max="600" style="width:64px" value="' + ((state.settings.budgets || {})['instagram.com'] || 20) + '"></label>' +
     '<label style="font-size:12px">YouTube <input id="budgetYt" type="number" min="0" max="600" style="width:64px" value="' + ((state.settings.budgets || {})['youtube.com'] || 90) + '"></label></div></div>' +
-    '<div class="toggle-row"><div><strong>Desktop shortcut</strong><span>Add Markbook to your desktop and app menu — open it with a click, no terminal</span></div>' +
+    (phone ? '' : '<div class="toggle-row"><div><strong>Desktop shortcut</strong><span>Add Markbook to your desktop and app menu — open it with a click, no terminal</span></div>' +
     '<button class="row-btn" data-action="install-shortcut">Create shortcut</button>' +
     '<button class="row-btn" data-action="gnome-layer">Fix widget layer</button>' +
     '<button class="row-btn" data-action="pet-home">Pet room wallpaper</button>' +
-    '<button class="row-btn" data-action="store-icons">Store desktop icons in room</button></div>' +
-    '<div class="toggle-row"><div><strong>Backup</strong><span>Export or import all your data as one JSON file</span></div>' +
+    '<button class="row-btn" data-action="store-icons">Store desktop icons in room</button></div>') +
+    '<div class="toggle-row"><div><strong>Backup</strong><span>Export or import all your data as one file</span></div>' +
     '<div style="display:flex;gap:8px"><button class="row-btn" data-action="export">Export</button><button class="row-btn" data-action="import">Import</button></div></div>' +
     '<div class="modal-actions"><button class="btn-soft" data-action="test-notif">Test notification</button>' +
     '<button class="btn-dark" data-action="close-modal">Done</button></div>'
@@ -1106,7 +1107,7 @@ function settingsModal() {
   };
   budgetWire('#budgetIg', 'instagram.com');
   budgetWire('#budgetYt', 'youtube.com');
-  $('#swAuto').addEventListener('click', async (e) => {
+  const swAutoEl = $('#swAuto'); if (swAutoEl) swAutoEl.addEventListener('click', async (e) => {
     state.settings.autostart = !state.settings.autostart;
     e.currentTarget.classList.toggle('on', state.settings.autostart);
     saveState();
@@ -1161,7 +1162,7 @@ function checkBudgets() {
 
 /* ---------- export / import ---------- */
 function exportData() {
-  if (window.desktop && window.desktop.exportFile) { window.desktop.exportFile('progress-tracker-backup-' + todayKey() + '.json', JSON.stringify(state, null, 2)); toast('Backup exported. Keep it somewhere safe.'); return; }
+  if (window.desktop && window.desktop.exportFile) { window.desktop.exportFile('progress-tracker-backup-' + todayKey() + '.json', JSON.stringify(Object.assign({}, state, { phoneLock: Object.assign({}, state.phoneLock, { code: '' }) }), null, 2)); toast('Backup exported. Keep it somewhere safe.'); return; }
   const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -1176,7 +1177,9 @@ function importData(file) {
     try {
       const parsed = JSON.parse(String(reader.result));
       if (!parsed || !Array.isArray(parsed.tasks) || !Array.isArray(parsed.logs)) throw new Error('bad file');
+      const keepLock = state.phoneLock;
       state = Object.assign(seedState(), parsed);
+      state.phoneLock = keepLock;
       saveState(); closeModal(); render();
       toast('Backup imported. Welcome back, Ali.');
     } catch (e) { toast('That file is not a valid Markbook backup.'); }
@@ -1480,7 +1483,7 @@ function nowCardHTML() {
   const top = Object.entries(today).sort((x, y) => y[1] - x[1]).slice(0, 3);
   let body;
   if (!a || a.category === 'Unknown') {
-    body = '<p class="now-sub">Watching your active window… open VS Code, Chrome or a terminal and I will recognise it. (On Wayland some windows stay hidden — then I fall back to running apps.)</p>';
+    body = '<p class="now-sub">Watching what you are working on — open your editor, browser or course and Markbook will recognise it.</p>';
   } else if (a.category === 'Idle') {
     body = '<p class="now-sub">Idle for ' + Math.round((a.idleSeconds || 0) / 60) + ' min. Breaks count too — come back fresh.</p>';
   } else {
@@ -1488,7 +1491,7 @@ function nowCardHTML() {
     const open = tasksFor('daily').filter((t) => !logFor(t));
     let hint = '';
     if (a.category === 'Coding' && open.some((t) => /github|web|code/i.test(t.title + t.category))) hint = 'This feeds your coding goals — push when done and GitHub ticks itself. ';
-    else if (a.category === 'German' && open.some((t) => /german/i.test(t.title))) hint = 'German task is open today — 20 min here and tell Muse "German done". ';
+    else if (a.category === 'German' && open.some((t) => /german/i.test(t.title))) hint = 'German task is open today — 20 minutes here and it is done. ';
     else if (a.category === 'Chess' && open.some((t) => /chess/i.test(t.title))) hint = 'One finished game = Chess task done. ';
     else if (a.verdict === 'learning') hint = 'This counts as learning. Keep going — it is logged in your daily track.';
     else if (a.verdict === 'waste' && open.length) hint = 'Honesty check: this looks like time-wasting and ' + open.length + ' task(s) are open (' + open[0].title + ' first?). 20 min of this and I will nudge you.';
@@ -1594,8 +1597,8 @@ function applyLinkAction(action, p) {
       return { ok:false, status:409, error:'stale state — laptop has newer data' };
     const keepLock = state.phoneLock;
     state = Object.assign(seedState(), incoming);
-    if (keepLock && keepLock.active && (!state.phoneLock || !state.phoneLock.code)) state.phoneLock = keepLock;
-    normalizeState(); saveState(); render();
+    state.phoneLock = keepLock; // lock + code are laptop-owned, never accepted from phone
+    normalizeState(); saveState({ preserveUpdatedAt: true }); render();
     return { ok:true, updatedAt: state.updatedAt, summary: coachSummary() };
   }
   if (action === 'phone-lock') {
@@ -1703,7 +1706,7 @@ function applyLinkAction(action, p) {
     saveState(); render();
     return { ok: true, created: true, task: task.title };
     saveState(); render();
-    toast('Muse added: ' + title);
+    toast('Added: ' + title);
     return { ok: true, added: task, summary: coachSummary() };
   }
   if (action === 'focus') {
@@ -1717,7 +1720,7 @@ function applyLinkAction(action, p) {
   if (!task) return { ok: false, error: 'task not found', tasks: state.tasks.map((t) => t.title) };
   if (action === 'undo') {
     state.logs = state.logs.filter((l) => !(l.taskId === task.id && l.periodKey === periodKey(task.level)));
-    saveState(); render(); toast('↩ Muse undid: ' + task.title);
+    saveState(); render(); toast('Undone: ' + task.title);
     return { ok: true, undone: task.title, summary: coachSummary() };
   }
   if (action === 'complete' || action === 'skip') {
@@ -1741,7 +1744,7 @@ function applyLinkAction(action, p) {
     if (action === 'complete' && task.level === 'daily' && stats.total && stats.done === stats.total) {
       confetti(); toast('PERFECT DAY, Ali! Every daily task done.');
     } else {
-      toast(action === 'complete' ? 'Muse logged: ' + task.title + ' +' + (task.points || 10) + ' pts' : '⏭Muse skipped: ' + task.title);
+      toast(action === 'complete' ? 'Done: ' + task.title + ' +' + (task.points || 10) + ' pts' : 'Skipped: ' + task.title);
     }
     return { ok: true, task: task.title, status: action === 'complete' ? 'done' : 'skipped', summary: coachSummary() };
   }
@@ -1765,6 +1768,7 @@ function applyLinkAction(action, p) {
     setInterval(checkYoutubeUpload, 30 * 60 * 1000);
   }
 const youtubeEveningReminder=()=>{
+  if (window.__MARKBOOK_PHONE__) return;
   normalizeState();
   const hour=new Date().getHours();
   const task=state.tasks.find((t)=>t.level==='daily'&&/youtube/i.test(t.title+' '+t.category));

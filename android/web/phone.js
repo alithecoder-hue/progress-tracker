@@ -9,13 +9,28 @@
   window.__MARKBOOK_PHONE__ = true;
   document.documentElement.classList.add('phone');
   var bridge = window.AndroidMarkbook || null;
+  var store = {
+    get: function (k) {
+      try { if (bridge && bridge.storageGet) { var v = bridge.storageGet(k); if (v) return v; } } catch (e) {}
+      try { return localStorage.getItem(k); } catch (e) { return null; }
+    },
+    set: function (k, v) {
+      try { if (bridge && bridge.storageSet) bridge.storageSet(k, String(v)); } catch (e) {}
+      try { localStorage.setItem(k, v); } catch (e) {}
+    },
+    remove: function (k) {
+      try { if (bridge && bridge.storageRemove) bridge.storageRemove(k); } catch (e) {}
+      try { localStorage.removeItem(k); } catch (e) {}
+    }
+  };
   function base() {
     try { if (bridge && bridge.getBaseUrl) return bridge.getBaseUrl(); } catch (e) {}
-    return localStorage.getItem('markbook-laptop-base') || 'http://100.91.30.63:17321';
+    return store.get('markbook-laptop-base') || 'http://100.91.30.63:17321';
   }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
     return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 
+  window.__markbookStore = store;
   var sync = { online: null, lastSync: null, pending: false, baseline: null, baselineUpdatedAt: null, saving: false };
   function setBanner() {
     var el = document.getElementById('phoneSyncBanner');
@@ -23,11 +38,12 @@
     var q = 0;
     try { q = bridge && bridge.queueSize ? bridge.queueSize() : 0; } catch (e) {}
     el.className = 'phone-sync ' + (sync.online ? 'on' : 'off');
-    el.innerHTML = '<i></i><span>' + (sync.online
-      ? 'Connected to laptop · ' + base().replace('http://', '') + (sync.lastSync ? ' · synced ' + sync.lastSync : '')
-      : 'Laptop offline — showing cached Markbook, changes queue and auto-sync on reconnect') +
-      (q ? ' · ' + q + ' report(s) queued' : '') + '</span>' +
-      '<button type="button" data-phone-action="sync-now">Sync</button>';
+    el.innerHTML = '<i></i><span>' + (sync.saving
+      ? 'Syncing…'
+      : sync.online
+        ? 'Connected' + (sync.lastSync ? ' · updated ' + sync.lastSync : '')
+        : 'Offline — changes will sync automatically') + '</span>' +
+      '<button type="button" data-phone-action="sync-now">Sync now</button>';
   }
   function markOnline(ok) {
     sync.online = !!ok;
@@ -36,13 +52,32 @@
   }
   function fetchT(url, opts, ms) {
     opts = opts || {};
+    var ctrl = null;
+    try { ctrl = new AbortController(); opts.signal = ctrl.signal; } catch (e) {}
     return new Promise(function (resolve, reject) {
       var done = false;
-      var t = setTimeout(function () { if (!done) { done = true; reject(new Error('timeout')); } }, ms || 7000);
+      var t = setTimeout(function () {
+        if (!done) { done = true; try { ctrl && ctrl.abort(); } catch (e) {} reject(new Error('timeout')); }
+      }, ms || 7000);
       fetch(url, opts).then(function (r) {
         if (done) return; done = true; clearTimeout(t); resolve(r);
       }).catch(function (e) { if (!done) { done = true; clearTimeout(t); reject(e); } });
     });
+  }
+  function stripSecrets(json) {
+    try {
+      var o = JSON.parse(json);
+      if (o.phoneLock) o.phoneLock = Object.assign({}, o.phoneLock, { code: '' });
+      return JSON.stringify(o);
+    } catch (e) { return json; }
+  }
+  function meaningful(json) {
+    try {
+      var o = JSON.parse(json);
+      delete o.updatedAt; delete o.phoneReports; delete o.phoneActivity;
+      if (o.phoneLock) o.phoneLock = Object.assign({}, o.phoneLock, { code: '' });
+      return JSON.stringify(o);
+    } catch (e) { return json; }
   }
   function stripUpdated(json) {
     try { var o = JSON.parse(json); delete o.updatedAt; return JSON.stringify(o); }
@@ -64,24 +99,27 @@
       sync.saving = false;
       if (r.status === 409) {
         // Laptop has newer data: reload exact state instead of overwriting it.
-        if (!sessionStorage.getItem('markbook-409')) {
-          sessionStorage.setItem('markbook-409', '1');
-          localStorage.removeItem('progress-tracker-v1');
+        store.remove('markbook-pending-state');
+        var last = 0;
+        try { last = parseInt(sessionStorage.getItem('markbook-409-at') || '0', 10) || 0; } catch (e) {}
+        if (Date.now() - last > 30000) {
+          try { sessionStorage.setItem('markbook-409-at', String(Date.now())); } catch (e) {}
+          store.remove('progress-tracker-v1');
           location.reload();
         }
         return false;
       }
       if (!r.ok) throw new Error('state ' + r.status);
-      sync.baseline = stripUpdated(json);
+      sync.baseline = meaningful(json);
       try { sync.baselineUpdatedAt = JSON.parse(json).updatedAt || sync.baselineUpdatedAt; } catch (e) {}
       sync.pending = false;
-      try { localStorage.removeItem('markbook-pending-state'); } catch (e) {}
+      try { store.remove('markbook-pending-state'); } catch (e) {}
       markOnline(true);
       if (pendingJson) return flushSave();
       return true;
     }).catch(function () {
       sync.saving = false; sync.pending = true;
-      try { localStorage.setItem('markbook-pending-state', json); } catch (e) {}
+      try { store.set('markbook-pending-state', json); } catch (e) {}
       pendingJson = json;
       markOnline(false);
       return false;
@@ -105,10 +143,16 @@
       markOnline(true);
       var data = d && d.data;
       if (!data) return;
+      if (!sync.baseline) { location.reload(); return; } // first real data after offline seed
       var modal = document.getElementById('modalBackdrop');
       var modalOpen = modal && !modal.hidden;
-      if (data.updatedAt && sync.baselineUpdatedAt && data.updatedAt > sync.baselineUpdatedAt && !modalOpen) {
+      var active = document.querySelector('#nav button.active');
+      var onPhone = active && active.dataset.view === 'phone';
+      if (!modalOpen && !onPhone && meaningful(JSON.stringify(data)) !== sync.baseline) {
         location.reload();
+      } else if (onPhone || modalOpen) {
+        sync.baseline = meaningful(JSON.stringify(data));
+        sync.baselineUpdatedAt = data.updatedAt || sync.baselineUpdatedAt;
       }
     }).catch(function () { markOnline(false); });
   }
@@ -120,12 +164,13 @@
       return fetchT(base() + '/api/progress', {}, 8000).then(function (r) { return r.json(); }).then(function (d) {
         if (d && d.data && Array.isArray(d.data.tasks)) {
           var json = JSON.stringify(d.data);
-          sync.baseline = stripUpdated(json);
+          sync.baseline = meaningful(json);
           sync.baselineUpdatedAt = d.data.updatedAt || null;
+          store.set('markbook-has-synced', '1');
           markOnline(true);
           // Flush any offline edits made earlier (only if newer than laptop).
           try {
-            var pending = localStorage.getItem('markbook-pending-state');
+            var pending = store.get('markbook-pending-state');
             if (pending) {
               var p = JSON.parse(pending);
               if (!d.data.updatedAt || (p.updatedAt && p.updatedAt > d.data.updatedAt)) {
@@ -133,7 +178,7 @@
                 setTimeout(flushSave, 1200);
                 return pending;
               }
-              localStorage.removeItem('markbook-pending-state');
+              store.remove('markbook-pending-state');
             }
           } catch (e) {}
           return json;
@@ -143,7 +188,12 @@
       }).catch(function () { markOnline(false); return null; });
     },
     saveData: function (json) {
-      if (sync.baseline && stripUpdated(json) === sync.baseline) return Promise.resolve(true);
+      json = stripSecrets(json);
+      if (!sync.baseline && store.get('markbook-has-synced') !== '1') {
+        // First open while laptop unreachable: never push seed/cache over real data.
+        return Promise.resolve(true);
+      }
+      if (sync.baseline && meaningful(json) === sync.baseline) return Promise.resolve(true);
       var before = sync.baseline ? doneCount(sync.baseline) : 0;
       var after = doneCount(json);
       if (after > before && bridge && bridge.reportEvent) {
@@ -156,10 +206,10 @@
     },
     updateReminder: function () {},
     setAutostart: function (enabled) {
-      try { if (bridge && bridge.adminAction) bridge.adminAction(enabled ? 'start-service' : 'noop', ''); } catch (e) {}
+      try { if (bridge && bridge.adminAction) bridge.adminAction(enabled ? 'start-service' : 'stop-service', ''); } catch (e) {}
       return Promise.resolve(true);
     },
-    getAutostart: function () { return Promise.resolve(true); },
+    getAutostart: function () { return Promise.resolve(false); },
     testNotification: function () {
       try { if (bridge) bridge.notify('Markbook', 'Notifications are working, Ali.'); } catch (e) {}
       return Promise.resolve(true);
@@ -227,10 +277,10 @@
     onVoiceProgress: function () {},
     toggleBigWidget: function () { return Promise.resolve({ visible: false }); },
     openWidget: function () { return Promise.resolve(false); },
-    installShortcut: function () { return Promise.resolve({ ok: false, error: 'Already installed as Android app' }); },
-    installGnomeExtension: function () { return Promise.resolve({ ok: false, error: 'Desktop only' }); },
-    petHome: function () { return Promise.resolve({ ok: false, error: 'Desktop only' }); },
-    storeIcons: function () { return Promise.resolve({ ok: false, error: 'Desktop only' }); },
+    installShortcut: function () { return Promise.resolve({ ok: false, error: 'Already installed' }); },
+    installGnomeExtension: function () { return Promise.resolve({ ok: false, error: 'Available on laptop' }); },
+    petHome: function () { return Promise.resolve({ ok: false, error: 'Available on laptop' }); },
+    storeIcons: function () { return Promise.resolve({ ok: false, error: 'Available on laptop' }); },
     transcribeVoice: function () { return Promise.reject(new Error('Use phone voice button')); }
   };
 
@@ -257,30 +307,30 @@
     var apps = (u.apps || []).slice(0, 15).map(function (a) {
       return '<div class="v4-lane"><i></i><strong>' + esc(a.name) + '</strong><span>' +
         a.minutes + 'm · ' + esc(a.verdict) + '</span></div>';
-    }).join('') || '<p class="v4-empty">Grant Usage Access to see phone app tracking here.</p>';
+    }).join('') || '<p class="v4-empty">Allow screen-time access to see your phone day here.</p>';
     main.innerHTML =
-      '<div class="subhead"><div><h1>Phone</h1><p>Admin tracking, laptop unlock lock, automatic reports. No manual sync needed.</p></div></div>' +
+      '<div class="subhead"><div><h1>Phone</h1><p>Your phone, connected to your Markbook.</p></div></div>' +
 
       '<section class="panel v4-card reveal in"><div class="panel-head"><h2>Connection</h2><span class="hint">' +
-        (sync.online ? 'Connected' : 'Offline / queued') + '</span></div>' +
-      '<p class="v4-copy">Laptop over Tailscale. Phone auto-reports every 15 minutes and immediately on lock, unlock attempts, waste threshold, permission changes and task completion. Offline reports queue and retry.</p>' +
-      '<div class="v4-lock-row"><input id="phoneHost" value="' + esc(st.host || '100.91.30.63') + '" aria-label="Laptop Tailscale IP">' +
-      '<input id="phonePort" inputmode="numeric" value="' + esc(st.port || 17321) + '" aria-label="Port" style="max-width:96px">' +
-      '<button class="btn-dark" data-phone-action="save-connection">Save + test</button></div>' +
-      '<p class="v4-copy">Queued reports: <strong>' + (st.queue || 0) + '</strong> · Battery: <strong>' +
+        (sync.online ? 'Connected' : 'Offline') + '</span></div>' +
+      '<p class="v4-copy">' + (sync.online ? 'Your phone and laptop are connected. Everything stays in sync automatically.' : 'Your laptop is not reachable right now. Markbook keeps working and will sync automatically.') + '</p>' +
+      '<div id="connSettings" hidden><div class="v4-lock-row"><input id="phoneHost" value="' + esc(st.host || '') + '" aria-label="Laptop address" placeholder="Laptop address">' +
+      '<input id="phonePort" inputmode="numeric" value="' + esc(st.port || '') + '" aria-label="Port" placeholder="Port" style="max-width:96px">' +
+      '<button class="btn-dark" data-phone-action="save-connection">Save</button></div></div>' +
+      '<p class="v4-copy">Battery: <strong>' +
         (st.battery == null ? '—' : st.battery + '%' + (st.charging ? ' charging' : '')) +
         '</strong> · Current app: <strong>' + esc(st.currentApp || '—') + '</strong></p>' +
-      '<div class="v4-actions"><button class="btn-soft" data-phone-action="sync-now">Sync + report now</button>' +
-      '<button class="btn-soft" data-phone-action="admin" data-key="start-service">Start tracking service</button></div></section>' +
+      '<div class="v4-actions"><button class="btn-soft" data-phone-action="sync-now">Sync now</button>' +
+      '<button class="btn-soft" data-phone-action="toggle-conn">Connection settings</button></div></section>' +
 
-      '<section class="panel v4-card reveal in" style="margin-top:18px"><div class="panel-head"><h2>Phone today</h2><span class="hint">Auto-reported to laptop</span></div>' +
+      '<section class="panel v4-card reveal in" style="margin-top:18px"><div class="panel-head"><h2>Phone today</h2><span class="hint">Today on this phone</span></div>' +
       '<p class="v4-copy">Screen <strong>' + Math.floor((u.screenMinutes || 0) / 60) + 'h ' + ((u.screenMinutes || 0) % 60) +
         'm</strong> · Unlocks <strong>' + (u.unlocks || 0) + '</strong> · Learning <strong>' + (u.learningMinutes || 0) +
         'm</strong> · Waste <strong>' + (u.wasteMinutes || 0) + 'm</strong> · Notifications <strong>' + (st.notificationsToday || 0) + '</strong></p>' +
       apps + '</section>' +
 
-      '<section class="panel v4-card reveal in" style="margin-top:18px"><div class="panel-head"><h2>App limits</h2><span class="hint">Steppers · no sliders</span></div>' +
-      '<p class="v4-copy">80% warning, 100% blocker with LinkedIn / German / Coding / Coursera alternatives and a reported +5 min override. YouTube budget includes Shorts warning (' + (st.shortsMinutes||0) + 'm Shorts detected today).</p>' +
+      '<section class="panel v4-card reveal in" style="margin-top:18px"><div class="panel-head"><h2>App limits</h2><span class="hint">Daily limits</span></div>' +
+      '<p class="v4-copy">Markbook warns you near the limit, then offers something better to do. Shorts today: ' + (st.shortsMinutes||0) + ' min.</p>' +
       (st.budgets||[]).map(function(b){
         var used = ((u.apps||[]).find(function(a){return a.package===b.package;})||{}).minutes || 0;
         return '<div class="v4-lane phone-perm"><i style="background:' + (used>=b.minutes && b.minutes>0 ? '#ff7a59' : '#ffb84d') + '"></i>' +
@@ -288,8 +338,8 @@
           '<button class="row-btn" data-phone-action="budget" data-key="' + esc(b.package) + '" data-delta="-5">−5</button>' +
           '<button class="row-btn" data-phone-action="budget" data-key="' + esc(b.package) + '" data-delta="5">+5</button></div>';
       }).join('') +
-      '<div class="panel-head" style="margin-top:16px"><h2>Useful lane</h2><span class="hint">Encouragement + XP</span></div>' +
-      '<p class="v4-copy"><strong>Use this time for:</strong> a LinkedIn article, German words, Coursera session, GitHub commit, or a Chess game. Useful-app time earns encouragement and XP reported to laptop.</p>' +
+      '<div class="panel-head" style="margin-top:16px"><h2>Useful lane</h2><span class="hint">Good time counts</span></div>' +
+      '<p class="v4-copy"><strong>Use this time for:</strong> a LinkedIn article, German words, Coursera session, GitHub commit, or a Chess game. Time in useful apps earns XP and keeps your streak honest.</p>' +
       (st.useful||[]).map(function(a){
         return '<div class="v4-lane"><i style="background:#72c51e"></i><strong>' + esc(a.label) + '</strong><span>' +
           a.minutes + 'm today' + (a.installed?'':' · not installed') + '</span></div>';
@@ -299,7 +349,7 @@
       '<button class="btn-soft" data-open-url="https://www.coursera.org">↗ Coursera</button>' +
       '<button class="btn-soft" data-open-url="https://github.com/alithecoder-hue">↗ GitHub</button></div></section>' +
 
-      '<section class="panel v4-card reveal in" style="margin-top:18px"><div class="panel-head"><h2>Admin access</h2><span class="hint">You approve each in Android settings</span></div>' +
+      '<section class="panel v4-card reveal in" style="margin-top:18px"><div class="panel-head"><h2>Admin access</h2><span class="hint">Tap to allow</span></div>' +
       permRow('usage', 'Usage Access', 'Screen time per app + unlocks', !!p.usage) +
       permRow('accessibility', 'Accessibility', 'Current app name only, never screen content; lock redirect', !!p.accessibility) +
       permRow('notificationListener', 'Notification access', 'Counts notifications, text not stored', !!p.notificationListener) +
@@ -308,7 +358,7 @@
       permRow('overlay', 'Display over apps', 'Persistent lock screen / focus blocker', !!p.overlay) +
       permRow('exactAlarm', 'Exact alarms', 'Focus-end and lock-expiry reminders', !!p.exactAlarm) +
       permRow('notifications', 'Notifications', 'Tracking, reminders, sync alerts', !!p.notifications) +
-      '<p class="v4-copy">Honest limit: without Device Owner, Android cannot make a truly inescapable kiosk. Device Admin can still be removed in Android Settings, and emergency calls always stay available.</p></section>' +
+      '<p class="v4-copy">You choose what Markbook can do. Emergency calls always work, and you can turn any of these off anytime.</p></section>' +
 
       '<section class="panel v4-card reveal in" style="margin-top:18px"><div class="panel-head"><h2>Admin actions</h2><span class="hint">All options</span></div>' +
       '<div class="v4-actions">' +
@@ -320,7 +370,7 @@
       '<button class="btn-soft" data-phone-action="admin" data-key="camera-disable">Camera disable</button>' +
       '<button class="btn-soft" data-phone-action="admin" data-key="camera-enable">Camera enable</button>' +
       '<button class="btn-soft" data-phone-action="admin" data-key="remove-admin">Remove Device Admin</button>' +
-      '</div><p class="v4-copy">Laptop Unlock Lock lives on Dashboard: start it there or on laptop; unlock code is shown only on laptop, or use laptop Unlock button. Timed auto-expire is the safety exit.</p></section>';
+      '</div><p class="v4-copy">Focus lock lives on your Dashboard. To unlock, use the code shown on your laptop — or simply wait for the timer to finish.</p></section>';
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
   window.__markbookRenderPhone = renderPhone;
@@ -339,7 +389,7 @@
       toast(reply);
       window.desktop.speak(reply, 'en-US');
       setTimeout(function () { pollRemote(); }, 600);
-    }).catch(function () { toast('Laptop unreachable for voice command. Check Tailscale.'); });
+    }).catch(function () { toast('Could not reach your laptop. Check both devices are online.'); });
   };
   window.__markbookLockResult = function (ok, message) {
     var toastEl = document.getElementById('toast');
@@ -361,8 +411,24 @@
       content.insertBefore(banner, main);
       setBanner();
     }
+    var topActions = document.querySelector('.top-actions');
+    if (topActions && !document.getElementById('phoneVoiceBtn')) {
+      var vb = document.createElement('button');
+      vb.id = 'phoneVoiceBtn'; vb.className = 'icon-btn'; vb.type = 'button';
+      vb.title = 'Talk to Markbook'; vb.setAttribute('aria-label', 'Talk to Markbook');
+      vb.setAttribute('data-action', 'voice'); vb.textContent = '🎙';
+      topActions.insertBefore(vb, topActions.firstChild);
+    }
     var sideFoot = document.querySelector('.v4-side-foot p');
-    if (sideFoot) sideFoot.innerHTML = '<i></i>Tracking phone + laptop<br><span>Auto-report over Tailscale only</span>';
+    if (sideFoot) sideFoot.innerHTML = '<i></i>Phone + laptop connected<br><span>Private to your devices</span>';
+    if (content && store.get('markbook-welcomed') !== '1') {
+      var welcome = document.createElement('div');
+      welcome.className = 'phone-welcome';
+      welcome.innerHTML = '<strong>Welcome to Markbook</strong>' +
+        'Your phone and laptop, one day. Allow the permissions in the Phone tab so Markbook can watch your time and keep you honest.' +
+        '<br><button type="button" data-phone-action="welcome-done">Get started</button>';
+      content.insertBefore(welcome, main);
+    }
     setInterval(pollRemote, 60000);
     setInterval(setBanner, 30000);
     window.addEventListener('online', function () { flushSave(); pollRemote(); });
@@ -393,7 +459,7 @@
       var host = (document.getElementById('phoneHost') || {}).value || '100.91.30.63';
       var port = parseInt((document.getElementById('phonePort') || {}).value, 10) || 17321;
       try { bridge.saveConnection(host.trim(), port); } catch (err) {}
-      localStorage.setItem('markbook-laptop-base', 'http://' + host.trim() + ':' + port);
+      store.set('markbook-laptop-base', 'http://' + host.trim() + ':' + port);
       setTimeout(function () { location.reload(); }, 500);
     } else if (action === 'budget') {
       var st2 = status();
@@ -401,10 +467,20 @@
       var next = Math.max(0, Math.min(600, cur + (parseInt(el.dataset.delta,10)||0)));
       try { bridge.setBudget(el.dataset.key, next); } catch (err) {}
       setTimeout(renderPhone, 350);
+    } else if (action === 'welcome-done') {
+      store.set('markbook-welcomed', '1');
+      var wEl = document.querySelector('.phone-welcome');
+      if (wEl) wEl.remove();
+      var phoneBtn = document.querySelector('#nav button[data-view="phone"]');
+      if (phoneBtn) phoneBtn.click();
+    } else if (action === 'toggle-conn') {
+      var cs = document.getElementById('connSettings');
+      if (cs) cs.hidden = !cs.hidden;
     } else if (action === 'sync-now') {
       try { if (bridge) bridge.syncNow(); } catch (err) {}
       flushSave(); pollRemote(); setBanner();
-      setTimeout(renderPhone, 1400);
+      var activeBtn = document.querySelector('#nav button.active');
+      if (activeBtn && activeBtn.dataset.view === 'phone') setTimeout(renderPhone, 1400);
     }
   }, true);
 })();

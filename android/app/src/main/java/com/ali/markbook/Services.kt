@@ -56,7 +56,7 @@ class TrackingService : Service() {
         )
         val notif: Notification = Notification.Builder(this, channelId)
             .setContentTitle("Markbook is tracking")
-            .setContentText("Auto-reporting to your laptop over Tailscale")
+            .setContentText("Keeping your day in sync")
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .setContentIntent(open)
             .setOngoing(true)
@@ -97,8 +97,10 @@ class TrackingService : Service() {
 
     companion object {
         fun start(ctx: Context) {
-            val i = Intent(ctx, TrackingService::class.java)
-            if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
+            try {
+                val i = Intent(ctx, TrackingService::class.java)
+                if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
+            } catch (e: Exception) { /* FGS start restricted; next app open retries */ }
         }
     }
 }
@@ -159,7 +161,7 @@ object Watchers {
  */
 object Limits {
     fun check(ctx: Context) {
-        if (!Usage.hasAccess(ctx)) return
+        if (!Admin.usageGranted(ctx)) return
         val prefs = Prefs.prefs(ctx)
         val today = Prefs.todayKey()
         val (apps, _, _) = Usage.today(ctx)
@@ -197,12 +199,9 @@ object Limits {
                 if (currentPkg == pkg && Settings.canDrawOverlays(ctx)) {
                     // Cooldown: blocker returns on re-open until override/expiry.
                     try {
-                        ctx.startService(Intent(ctx, FocusBlockerService::class.java)
-                            .putExtra("mode", "limit")
-                            .putExtra("package", pkg)
-                            .putExtra("label", label)
-                            .putExtra("used", used)
-                            .putExtra("limit", limit))
+                        FocusBlockerService.show(ctx, "limit", mapOf(
+                            "package" to pkg, "label" to label,
+                            "used" to used, "limit" to limit))
                     } catch (e: Exception) { }
                 }
             }
@@ -287,12 +286,11 @@ class MarkbookAccessibilityService : AccessibilityService() {
         val prevPkg = prefs.getString("currentPkg", "") ?: ""
         val prevSince = prefs.getLong("currentAppSince", now)
         val prevShorts = prefs.getBoolean("currentShorts", false)
-        if (prevShorts && prevPkg == "com.google.android.youtube") {
-            val mins = ((now - prevSince) / 60000).toInt()
-            if (mins > 0) {
-                val key = "shortsMinutes:${Prefs.todayKey()}"
-                prefs.edit().putInt(key, prefs.getInt(key, 0) + mins).apply()
-            }
+        if (prevShorts && prevPkg == "com.google.android.youtube" && now > prevSince) {
+            val msKey = "shortsMs:${Prefs.todayKey()}"
+            val totalMs = prefs.getLong(msKey, 0L) + (now - prevSince)
+            prefs.edit().putLong(msKey, totalMs)
+                .putInt("shortsMinutes:${Prefs.todayKey()}", (totalMs / 60000).toInt()).apply()
         }
 
         prefs.edit()
@@ -317,8 +315,12 @@ class MarkbookAccessibilityService : AccessibilityService() {
             }
         }
 
-        // Limit blocker on re-open (cooldown enforcement).
-        thread { try { Limits.check(applicationContext) } catch (e: Exception) { } }
+        // Limit blocker on re-open (cooldown enforcement), throttled.
+        val lastLimitCheck = prefs.getLong("lastLimitCheck", 0L)
+        if (now - lastLimitCheck > 60_000L) {
+            prefs.edit().putLong("lastLimitCheck", now).apply()
+            thread { try { Limits.check(applicationContext) } catch (e: Exception) { } }
+        }
 
         // Laptop lock redirect.
         if (LockManager.isLocked(this)) {
@@ -380,7 +382,41 @@ class FocusBlockerService : Service() {
     private var handler: Handler? = null
     override fun onBind(intent: Intent?): IBinder? = null
 
+    companion object {
+        fun show(ctx: Context, mode: String, extras: Map<String, Any> = emptyMap()) {
+            try {
+                val i = Intent(ctx, FocusBlockerService::class.java).putExtra("mode", mode)
+                extras.forEach { (k, v) ->
+                    when (v) {
+                        is Int -> i.putExtra(k, v)
+                        is String -> i.putExtra(k, v)
+                    }
+                }
+                if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
+            } catch (e: Exception) { }
+        }
+        fun hide(ctx: Context) {
+            try { ctx.stopService(Intent(ctx, FocusBlockerService::class.java)) } catch (e: Exception) { }
+        }
+    }
+
+    private fun goForeground() {
+        val channelId = "markbook_focus"
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(
+            NotificationChannel(channelId, "Markbook focus", NotificationManager.IMPORTANCE_LOW))
+        val notif = Notification.Builder(this, channelId)
+            .setContentTitle("Markbook focus")
+            .setContentText("Focus screen is on")
+            .setSmallIcon(android.R.drawable.ic_menu_compass)
+            .setOngoing(true).build()
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(2, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else startForeground(2, notif)
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        try { goForeground() } catch (e: Exception) { }
         if (intent?.action == "stop") { stopSelf(); return START_NOT_STICKY }
         if (!Settings.canDrawOverlays(this)) { stopSelf(); return START_NOT_STICKY }
         val mode = intent?.getStringExtra("mode") ?: "focus"
@@ -446,10 +482,10 @@ class FocusBlockerService : Service() {
         when (mode) {
             "lock" -> {
                 val mins = LockManager.minutesLeft(this)
-                root.addView(title("Markbook Lock"))
+                root.addView(title("Focus lock"))
                 root.addView(body(
-                    "Locked by laptop Markbook.\nUnlock only from your laptop " +
-                    "(code or Unlock button).\nAuto-expires in $mins min.\nEmergency calls stay available."
+                    "Unlock from your laptop Markbook.\n" +
+                    "Ends by itself in $mins min.\nEmergency calls always work."
                 ))
                 root.addView(actionBtn("Enter laptop code", primary = true) {
                     try {
@@ -499,7 +535,7 @@ class FocusBlockerService : Service() {
                     openAppOrUrl("org.coursera.android", "https://www.coursera.org")
                 })
                 root.addView(actionBtn("Close $label") { goHome() })
-                root.addView(actionBtn("Request 5 more min (reported to laptop)") {
+                root.addView(actionBtn("5 more minutes") {
                     Budgets.grantOverride(this, pkg, 5)
                     stopSelf()
                 })
@@ -507,7 +543,7 @@ class FocusBlockerService : Service() {
             else -> {
                 val mins = intent?.getIntExtra("minutes", 25) ?: 25
                 root.addView(title("Focus time — $mins min"))
-                root.addView(body("Markbook is watching. Back to work, Ali."))
+                root.addView(body("Back to work, Ali. Future you says thanks."))
                 root.addView(actionBtn("Open LinkedIn instead", primary = true) {
                     openAppOrUrl("com.linkedin.android", "https://www.linkedin.com/feed/")
                 })

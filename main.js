@@ -1532,6 +1532,7 @@ function linkHandler(req, res) {
     try {
       const f = dataFile();
       const data = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null;
+      if (data && data.phoneLock) data.phoneLock = Object.assign({}, data.phoneLock, { code: '' });
       return send(200, { ok: true, data });
     } catch (e) {
       return send(500, { ok: false, error: e.message });
