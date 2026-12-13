@@ -1485,7 +1485,7 @@ function linkHandler(req, res) {
   }
   const actionRoutes = {
     '/api/complete': 'complete', '/api/skip': 'skip', '/api/undo': 'undo',
-    '/api/tasks': 'add-task', '/api/fix-yearly': 'fix-yearly', '/api/journal': 'journal-set', '/api/subtasks': 'set-subtasks', '/api/complete-subtask': 'complete-subtask', '/api/focus': 'focus', '/api/github-check': 'github-check'
+    '/api/tasks': 'add-task', '/api/fix-yearly': 'fix-yearly', '/api/delete-tasks': 'delete-tasks', '/api/journal': 'journal-set', '/api/subtasks': 'set-subtasks', '/api/complete-subtask': 'complete-subtask', '/api/focus': 'focus', '/api/github-check': 'github-check'
   };
   if (req.method === 'POST' && actionRoutes[url]) {
     let raw = '';

@@ -1292,6 +1292,13 @@ function applyLinkAction(action, p) {
     return { ok: true, task: task.title, step: sub.title, summary: coachSummary() };
   }
   if (action === 'github-check') return checkGithubPush().then((r) => Object.assign(r, { summary: coachSummary() }));
+  if (action === 'delete-tasks') {
+    const titles = p.titles || [];
+    const before = state.tasks.length;
+    state.tasks = state.tasks.filter((t) => !titles.includes(t.title));
+    saveState(); render();
+    return { ok: true, deleted: before - state.tasks.length, remaining: state.tasks.length };
+  }
   if (action === 'fix-yearly') {
     const titles = p.titles || [];
     let fixed = 0;
