@@ -401,7 +401,238 @@
     if (ok) setTimeout(function () { location.reload(); }, 700);
   };
 
+
+  /* ---------- Bottom navigation: 5 tabs + More sheet (Play Store standard) ---------- */
+  var PRIMARY_VIEWS = ['dashboard', 'daily', 'german', 'phone'];
+  var MORE_VIEWS = ['coding', 'career', 'weekly', 'monthly', 'year', 'review'];
+  function buildBottomNav() {
+    var nav = document.getElementById('nav');
+    if (!nav || nav.dataset.bottomNav) return;
+    nav.dataset.bottomNav = '1';
+    nav.setAttribute('aria-label', 'Main navigation');
+    var buttons = {};
+    nav.querySelectorAll('button[data-view]').forEach(function (b) { buttons[b.dataset.view] = b; });
+    // Icon + label structure for every tab
+    Object.keys(buttons).forEach(function (view) {
+      var b = buttons[view];
+      var LABELS = { dashboard: 'Home', daily: 'Daily', german: 'German', coding: 'Coding',
+        career: 'Career', weekly: 'Weekly', monthly: 'Monthly', year: 'Year',
+        review: 'Reviews', phone: 'Phone' };
+      var label = LABELS[view] || view;
+      var icon = b.querySelector('span');
+      var iconText = icon ? icon.textContent : '•';
+      b.innerHTML = '';
+      var iconEl = document.createElement('span');
+      iconEl.className = 'nav-icon'; iconEl.textContent = iconText; iconEl.setAttribute('aria-hidden', 'true');
+      var labelEl = document.createElement('em');
+      labelEl.className = 'nav-label'; labelEl.textContent = label;
+      b.appendChild(iconEl); b.appendChild(labelEl);
+      b.setAttribute('aria-label', label);
+      if (MORE_VIEWS.indexOf(view) >= 0) b.classList.add('nav-overflow');
+    });
+    // Order: Home, Daily, German, Phone, More
+    PRIMARY_VIEWS.forEach(function (view) { if (buttons[view]) nav.appendChild(buttons[view]); });
+    var moreBtn = document.createElement('button');
+    moreBtn.type = 'button'; moreBtn.className = 'nav-more-btn';
+    moreBtn.setAttribute('aria-label', 'More sections');
+    moreBtn.setAttribute('aria-haspopup', 'dialog');
+    moreBtn.setAttribute('aria-expanded', 'false');
+    moreBtn.innerHTML = '<span class="nav-icon" aria-hidden="true">•••</span><em class="nav-label">More</em>';
+    nav.appendChild(moreBtn);
+
+    // Bottom sheet with the remaining sections + Settings
+    var backdrop = document.createElement('div');
+    backdrop.className = 'more-backdrop'; backdrop.hidden = true;
+    var sheet = document.createElement('div');
+    sheet.className = 'more-sheet'; sheet.hidden = true;
+    sheet.setAttribute('role', 'dialog'); sheet.setAttribute('aria-modal', 'true');
+    sheet.setAttribute('aria-label', 'More sections');
+    var grid = MORE_VIEWS.map(function (view) {
+      var b = buttons[view]; if (!b) return '';
+      var icon = b.querySelector('.nav-icon').textContent;
+      var label = b.querySelector('.nav-label').textContent;
+      return '<button type="button" class="more-item" data-more-view="' + view + '">' +
+        '<span class="more-icon" aria-hidden="true">' + esc(icon) + '</span>' +
+        '<em>' + esc(label) + '</em></button>';
+    }).join('');
+    sheet.innerHTML = '<div class="more-handle" aria-hidden="true"></div>' +
+      '<div class="more-head"><strong>More sections</strong>' +
+      '<button type="button" class="more-close" aria-label="Close">✕</button></div>' +
+      '<div class="more-grid">' + grid +
+      '<button type="button" class="more-item" data-more-settings="1">' +
+      '<span class="more-icon" aria-hidden="true">⚙</span><em>Settings</em></button></div>';
+    document.body.appendChild(backdrop);
+    document.body.appendChild(sheet);
+
+    function syncMoreActive() {
+      var active = nav.querySelector('button[data-view].active');
+      var inMore = active && MORE_VIEWS.indexOf(active.dataset.view) >= 0;
+      moreBtn.classList.toggle('active', !!inMore);
+      sheet.querySelectorAll('[data-more-view]').forEach(function (item) {
+        item.classList.toggle('active', !!active && item.dataset.moreView === active.dataset.view);
+      });
+    }
+    function openSheet() {
+      backdrop.hidden = false; sheet.hidden = false;
+      requestAnimationFrame(function () {
+        backdrop.classList.add('open'); sheet.classList.add('open');
+      });
+      moreBtn.setAttribute('aria-expanded', 'true');
+      syncMoreActive();
+    }
+    function closeSheet() {
+      backdrop.classList.remove('open'); sheet.classList.remove('open');
+      moreBtn.setAttribute('aria-expanded', 'false');
+      setTimeout(function () { backdrop.hidden = true; sheet.hidden = true; }, 220);
+    }
+    moreBtn.addEventListener('click', function (e) {
+      e.preventDefault(); e.stopPropagation();
+      if (sheet.hidden) openSheet(); else closeSheet();
+    });
+    backdrop.addEventListener('click', closeSheet);
+    sheet.querySelector('.more-close').addEventListener('click', closeSheet);
+    sheet.addEventListener('click', function (e) {
+      var item = e.target.closest && e.target.closest('[data-more-view]');
+      if (item && buttons[item.dataset.moreView]) {
+        closeSheet();
+        buttons[item.dataset.moreView].click();
+        setTimeout(syncMoreActive, 30);
+        return;
+      }
+      var settings = e.target.closest && e.target.closest('[data-more-settings]');
+      if (settings) {
+        closeSheet();
+        var btn = document.getElementById('btnSettings');
+        if (btn) btn.click();
+      }
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && !sheet.hidden) closeSheet();
+    });
+    // Keep More tab highlighted when a More section is active (any entry path)
+    try {
+      new MutationObserver(syncMoreActive).observe(nav, {
+        attributes: true, attributeFilter: ['class'], subtree: true
+      });
+    } catch (e) {}
+    syncMoreActive();
+    window.__markbookMoreSheet = { open: openSheet, close: closeSheet, sync: syncMoreActive };
+  }
+
+
+  /* ---------- Profile avatar + sheet (top-right, like most apps) ---------- */
+  function profileStats() {
+    var momentum = '—', streak = '—';
+    try {
+      var sub = document.getElementById('profileSub');
+      if (sub && sub.textContent) {
+        var m = sub.textContent.match(/Momentum\s*(\d+)/i);
+        if (m) momentum = m[1];
+      }
+    } catch (e) {}
+    try {
+      var raw = store.get('progress-tracker-v1');
+      if (raw) {
+        var state = JSON.parse(raw);
+        if (state && typeof state.momentum === 'number') momentum = String(Math.round(state.momentum));
+        var doneDays = {};
+        (state.logs || []).forEach(function (l) { if (l.status === 'done' && l.date) doneDays[l.date] = true; });
+        var count = 0, d = new Date();
+        // streak: consecutive days with a done task, allowing today still open
+        if (!doneDays[d.toISOString().slice(0, 10)]) d.setDate(d.getDate() - 1);
+        while (doneDays[d.toISOString().slice(0, 10)]) { count++; d.setDate(d.getDate() - 1); }
+        streak = count + (count === 1 ? ' day' : ' days');
+      }
+    } catch (e) {}
+    return { momentum: momentum, streak: streak };
+  }
+  function buildProfile() {
+    var profile = document.querySelector('.v4-topbar .profile');
+    if (!profile || profile.dataset.profileSheet) return;
+    profile.dataset.profileSheet = '1';
+    profile.setAttribute('role', 'button');
+    profile.setAttribute('tabindex', '0');
+    profile.setAttribute('aria-label', 'Open profile');
+    profile.setAttribute('aria-haspopup', 'dialog');
+    var avatar = profile.querySelector('.avatar');
+    if (avatar && !avatar.textContent.trim()) avatar.textContent = 'A';
+
+    var backdrop = document.createElement('div');
+    backdrop.className = 'profile-backdrop'; backdrop.hidden = true;
+    var sheet = document.createElement('div');
+    sheet.className = 'profile-sheet'; sheet.hidden = true;
+    sheet.setAttribute('role', 'dialog'); sheet.setAttribute('aria-modal', 'true');
+    sheet.setAttribute('aria-label', 'Profile');
+    document.body.appendChild(backdrop);
+    document.body.appendChild(sheet);
+
+    function renderSheet() {
+      var stats = profileStats();
+      var dark = document.body.classList.contains('dark');
+      sheet.innerHTML = '<div class="more-handle" aria-hidden="true"></div>' +
+        '<div class="profile-hero"><div class="profile-avatar">A</div>' +
+        '<div><strong>Ali</strong><span>Markbook · your day, honestly tracked</span></div></div>' +
+        '<div class="profile-stats">' +
+        '<div class="profile-stat"><small>Streak</small><strong>🔥 ' + esc(stats.streak) + '</strong></div>' +
+        '<div class="profile-stat"><small>Momentum</small><strong>' + esc(stats.momentum) + '</strong></div>' +
+        '</div>' +
+        '<div class="profile-rows">' +
+        '<div class="profile-row" aria-hidden="true"><span class="profile-row-icon">' + (sync.online ? '🟢' : '⚪') + '</span>' +
+          (sync.online ? 'Connected to your laptop' : 'Offline — will sync automatically') +
+          (sync.lastSync && sync.online ? '<em>' + esc(sync.lastSync) + '</em>' : '') + '</div>' +
+        '<button type="button" class="profile-row" data-profile-action="settings"><span class="profile-row-icon">⚙</span>Settings</button>' +
+        '<button type="button" class="profile-row" data-profile-action="theme"><span class="profile-row-icon">◐</span>Theme<em>' + (dark ? 'Dark' : 'Light') + '</em></button>' +
+        '<button type="button" class="profile-row" data-profile-action="lock"><span class="profile-row-icon">🔒</span>Lock phone<em>25 min</em></button>' +
+        '<button type="button" class="profile-row" data-profile-action="phone"><span class="profile-row-icon">▣</span>Phone &amp; permissions</button>' +
+        '<button type="button" class="profile-row" data-profile-action="about"><span class="profile-row-icon">ℹ</span>About Markbook</button>' +
+        '</div><div class="profile-about" hidden>Markbook tracks your real day across laptop and phone — tasks, German, coding, channel, limits and reviews in one place. Your data stays on your own devices.</div>';
+    }
+    function openSheet() {
+      renderSheet();
+      backdrop.hidden = false; sheet.hidden = false;
+      requestAnimationFrame(function () {
+        backdrop.classList.add('open'); sheet.classList.add('open');
+      });
+    }
+    function closeSheet() {
+      backdrop.classList.remove('open'); sheet.classList.remove('open');
+      setTimeout(function () { backdrop.hidden = true; sheet.hidden = true; }, 220);
+    }
+    profile.addEventListener('click', function (e) { e.preventDefault(); openSheet(); });
+    profile.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openSheet(); }
+    });
+    backdrop.addEventListener('click', closeSheet);
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && !sheet.hidden) closeSheet();
+    });
+    sheet.addEventListener('click', function (e) {
+      var row = e.target.closest && e.target.closest('[data-profile-action]');
+      if (!row) return;
+      var action = row.dataset.profileAction;
+      if (action === 'about') {
+        var about = sheet.querySelector('.profile-about');
+        if (about) about.hidden = !about.hidden;
+        return;
+      }
+      closeSheet();
+      if (action === 'settings') {
+        var btn = document.getElementById('btnSettings'); if (btn) btn.click();
+      } else if (action === 'theme') {
+        var theme = document.getElementById('btnTheme'); if (theme) theme.click();
+      } else if (action === 'lock') {
+        if (window.desktop && window.desktop.phoneLockStart) window.desktop.phoneLockStart(25);
+      } else if (action === 'phone') {
+        var phoneBtn = document.querySelector('#nav button[data-view="phone"]');
+        if (phoneBtn) phoneBtn.click();
+      }
+    });
+    window.__markbookProfileSheet = { open: openSheet, close: closeSheet };
+  }
+
   document.addEventListener('DOMContentLoaded', function () {
+    buildBottomNav();
+    buildProfile();
     var content = document.querySelector('.v4-content');
     if (content && !document.getElementById('phoneSyncBanner')) {
       var banner = document.createElement('div');
