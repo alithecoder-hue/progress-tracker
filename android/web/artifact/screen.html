@@ -1,0 +1,185 @@
+<div class="screen">
+<div class="status"><span>23:48</span><span class="notch"></span><span class="icons">▂▄▆ ▰</span></div>
+<div class="apphead"><img src="assets/markbook-logo.png" alt="Markbook logo"><div class="ttl"><b>Markbook</b><span id="headSub">Sun, 13 Dec · <span class="conn">● Connected</span></span></div>
+<div class="headacts">
+<button class="iconbtn" id="searchBtn" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg></button>
+<button class="iconbtn" id="notifBtn" aria-label="Notifications"><svg viewBox="0 0 24 24"><path d="M18 9a6 6 0 10-12 0c0 6-2.5 7-2.5 7h17S18 15 18 9"/><path d="M10 20a2.2 2.2 0 004 0"/></svg><span class="badge" id="notifBadge">3</span></button>
+<button class="iconbtn" id="themeBtn" aria-label="Toggle dark theme" aria-pressed="false"><svg viewBox="0 0 24 24" id="themeIcon"><path d="M20 14.5A8.5 8.5 0 119.5 4a7 7 0 0010.5 10.5z"/></svg></button>
+<button class="avatar" id="avatarBtn" aria-label="Profile — Ali, connected">A<i></i></button>
+</div></div>
+
+<div class="viewport" id="vp">
+
+<!-- DASHBOARD -->
+<section class="page on" data-page="home">
+<div class="greet">Good evening, Ali</div><p class="sub">Your day at a glance — momentum is climbing.</p>
+<div class="important"><small>★ Important · next 72 hours</small><h3>University nominations close Tuesday</h3><p>Purdue and Istanbul Aydın / Białystok paperwork needs to be ready before the deadline.</p><button data-go="daily">Open checklist →</button></div>
+<div class="kpis">
+<div class="card kpi"><label>Momentum</label><strong>82</strong><span class="up">▲ 6 this week</span></div>
+<div class="card kpi"><label>Streak</label><strong>6 days</strong><span>Best: 11 days</span></div>
+<div class="card kpi"><label>Today</label><strong>7 / 10</strong><span>3 tasks left</span></div>
+<div class="card kpi"><label>Focus</label><strong>3h 20m</strong><span class="up">▲ 42m vs yesterday</span></div>
+</div>
+<div class="card"><div class="head"><h3>Momentum</h3><span class="hint2">Last 14 days</span></div>
+<svg class="line" viewBox="0 0 320 118" preserveAspectRatio="none" aria-label="Momentum graph trending upward">
+<defs><linearGradient id="fillg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a88cff" stop-opacity=".45"/><stop offset="1" stop-color="#a88cff" stop-opacity="0"/></linearGradient></defs>
+<path d="M0,96 L32,88 L64,92 L96,74 L128,80 L160,60 L192,66 L224,44 L256,50 L288,30 L320,20 L320,118 L0,118 Z" fill="url(#fillg)"/>
+<path class="draw" d="M0,96 L32,88 L64,92 L96,74 L128,80 L160,60 L192,66 L224,44 L256,50 L288,30 L320,20" fill="none" stroke="#8b6cf0" stroke-width="3.5" stroke-linecap="round"/>
+<circle cx="288" cy="30" r="5" fill="#ff7f5c" stroke="#fff" stroke-width="2.5"/></svg>
+<div class="legend"><span><i style="background:#8b6cf0"></i>Momentum</span><span><i style="background:#ff7f5c"></i>Today · 82</span></div></div>
+<div class="split">
+<div class="card"><div class="head"><h3>Balance</h3></div><div class="donutwrap">
+<svg class="donut" width="84" height="84" viewBox="0 0 84 84"><circle cx="42" cy="42" r="32" stroke="#e7e3f6"/><circle cx="42" cy="42" r="32" stroke="#8b6cf0" stroke-dasharray="90 201"/><circle cx="42" cy="42" r="32" stroke="#ff7f5c" stroke-dasharray="58 201" stroke-dashoffset="-96"/><circle cx="42" cy="42" r="32" stroke="#5ea8f2" stroke-dasharray="40 201" stroke-dashoffset="-160"/></svg>
+<div class="dlegend"><div><i style="background:#8b6cf0"></i>Study</div><div><i style="background:#ff7f5c"></i>German</div><div><i style="background:#5ea8f2"></i>Coding</div></div></div></div>
+<div class="card"><div class="head"><h3>This week</h3></div><div class="bars" id="weekBars"></div></div>
+</div>
+<div style="height:11px"></div>
+<div class="card"><div class="head"><h3>Consistency</h3><span class="hint2">Last 8 weeks</span></div><div class="heat" id="heat"></div>
+<div class="legend" style="margin-top:10px"><span>Less</span><span><i style="background:#cfc3f7"></i><i style="background:#a88cff"></i><i style="background:#8b6cf0"></i><i style="background:#ff7f5c"></i></span><span>More</span></div></div>
+<div class="card"><div class="head"><h3>When you focus best</h3><span class="hint2">Hour × day</span></div><div class="hourheat" id="hourHeat"></div>
+<p class="sub" style="margin:11px 0 0">Your sharpest window is <b style="color:#241a4d">9–11 pm</b>. Evenings beat mornings by 31%.</p></div>
+<div class="card"><div class="head"><h3>Inferred energy</h3><span class="hint2">From your activity</span></div>
+<div class="energy"><div class="ring"><svg width="86" height="86" viewBox="0 0 86 86"><circle cx="43" cy="43" r="36" fill="none" stroke="#e7e3f6" stroke-width="10"/><circle cx="43" cy="43" r="36" fill="none" stroke="#ff7f5c" stroke-width="10" stroke-linecap="round" stroke-dasharray="168 226"/></svg><b>74%</b></div>
+<div style="flex:1"><div class="limit">Mental energy <span>High</span></div><div class="meter"><i style="width:78%"></i></div>
+<div class="limit">Distraction risk <span>Low</span></div><div class="meter"><i style="width:24%"></i></div>
+<p class="sub" style="margin:0">Good moment for one hard task before the day ends.</p></div></div></div>
+</section>
+
+<!-- DAILY -->
+<section class="page" data-page="daily">
+<div class="greet">Daily</div><p class="sub" id="dailySub">7 of 10 done — tap a task to complete it.</p>
+<div class="card"><div class="limit">Today's progress <span id="dailyPct">70%</span></div><div class="meter" style="margin-bottom:0"><i id="dailyMeter" style="width:70%"></i></div></div>
+<div id="taskList"></div>
+<button class="cta" id="quickAdd">＋ Quick add task</button>
+</section>
+
+<!-- GERMAN -->
+<section class="page" data-page="german">
+<div class="greet">German</div><p class="sub">Word of the day · Du und Du streak: 12 days</p>
+<div class="card"><span class="tag">Noun · der</span><div class="bigword">der Mut</div><div class="pron">/muːt/ — courage</div>
+<p class="sub" style="margin:12px 0">„Mut ist, weiterzumachen, wenn niemand zuschaut.“</p>
+<button class="cta coral" id="speak">🔊&ensp;Hear it spoken</button></div>
+<div class="card"><div class="head"><h3>Quick match</h3><span class="hint2" id="matchHint">Tap the meaning</span></div>
+<p style="font-weight:800;color:#241a4d;margin:0 0 12px">„die Geduld“ means…</p>
+<div class="chips" id="matchChips"><button class="chip">speed</button><button class="chip" data-right="1">patience</button><button class="chip">anger</button><button class="chip">luck</button></div></div>
+<button class="cta soft">Open Duolingo →</button>
+</section>
+
+<!-- CODING -->
+<section class="page" data-page="coding">
+<div class="greet">Coding</div><p class="sub">Today's rotation · Python &amp; Django</p>
+<div class="card"><div class="head"><h3>Smart Campus</h3><span class="tag hot">In progress</span></div>
+<p class="sub">Faculty locator and room allocation. Next: polish the Live Board and test on campus Wi-Fi.</p>
+<div class="limit">Weekly coding goal <span>4h 10m / 6h</span></div><div class="meter" style="margin-bottom:0"><i style="width:69%"></i></div></div>
+<button class="row"><span class="check">✓</span><span><span class="rt">GitHub push</span><div class="rs">Detected automatically this week</div></span><span class="tag good">Done</span></button>
+<button class="row"><span class="check"></span><span><span class="rt">One LeetCode problem</span><div class="rs">Arrays · easy warm-up</div></span><span class="tag">25 min</span></button>
+<button class="cta">Start 25-min focus →</button>
+</section>
+
+<!-- CAREER -->
+<section class="page" data-page="career">
+<div class="greet">Career</div><p class="sub">Small useful steps, every day.</p>
+<div class="card"><div class="head"><h3>LinkedIn</h3><span class="tag good">+15 XP today</span></div>
+<p class="sub">You spent 18 useful minutes here today. One post this week keeps the streak alive.</p>
+<button class="cta">Open LinkedIn →</button></div>
+<div class="card"><div class="head"><h3>Coursera</h3><span class="tag">Starts 15 Dec</span></div>
+<p class="sub">Machine Learning Specialization is first in your plan — enrol Tuesday, start studying after the deadlines.</p>
+<div class="limit">Plan readiness <span>Ready</span></div><div class="meter" style="margin-bottom:0"><i style="width:92%"></i></div></div>
+<button class="row"><span class="check"></span><span><span class="rt">Update CV contact details</span><div class="rs">Needed for Purdue &amp; ETH</div></span><span class="tag hot">Urgent</span></button>
+</section>
+
+<!-- PHONE -->
+<section class="page" data-page="phone">
+<div class="greet">Phone</div><p class="sub">Connected to your laptop · reporting automatically</p>
+<div class="kpis">
+<div class="card kpi"><label>Screen time</label><strong>2h 14m</strong><span class="up">▼ 38m vs yesterday</span></div>
+<div class="card kpi"><label>Unlocks</label><strong>23</strong><span>First pickup 8:12 am</span></div>
+</div>
+<div class="card"><div class="head"><h3>App limits</h3><span class="hint2">Gentle, then firm</span></div>
+<div class="limit">Instagram <span>14 / 20 min</span></div><div class="meter"><i style="width:70%"></i></div>
+<div class="limit">Facebook <span>6 / 15 min</span></div><div class="meter"><i style="width:40%"></i></div>
+<div class="limit">YouTube <span>41 / 60 min</span></div><div class="meter"><i style="width:68%"></i></div>
+<div class="limit">TikTok <span>0 / 10 min</span></div><div class="meter" style="margin-bottom:2px"><i style="width:2%"></i></div>
+<p class="sub" style="margin:10px 0 0">At the limit, Markbook suggests LinkedIn, German or Coursera instead.</p></div>
+<div class="important"><small>Focus lock</small><h3>Lock until your laptop says so</h3><p>Start a lock here; the unlock code appears only on your laptop. It always expires on its own — you can never trap yourself.</p>
+<button id="lockBtn">Start 25-min focus lock</button></div>
+<div class="card"><div class="head"><h3>Permissions</h3><span class="hint2">All friendly, all explained</span></div>
+<div class="limit">Usage access <span style="color:#177245">On ✓</span></div><div class="meter"><i style="width:100%"></i></div>
+<div class="limit">Focus blocker <span style="color:#177245">On ✓</span></div><div class="meter"><i style="width:100%"></i></div>
+<div class="limit">Device admin <span style="color:#177245">On ✓</span></div><div class="meter" style="margin-bottom:0"><i style="width:100%"></i></div></div>
+</section>
+
+<!-- REVIEWS -->
+<section class="page" data-page="reviews">
+<div class="greet">Reviews</div><p class="sub">Your week, honestly.</p>
+<div class="card"><div class="head"><h3>Weekly report card</h3><span class="tag">Grade B+</span></div>
+<div class="limit">Tasks completed <span>41 / 52</span></div><div class="meter"><i style="width:79%"></i></div>
+<div class="limit">German days <span>6 / 7</span></div><div class="meter"><i style="width:86%"></i></div>
+<div class="limit">Waste time <span>▼ 22%</span></div><div class="meter" style="margin-bottom:0"><i style="width:34%"></i></div></div>
+<div class="card"><h3>What Markbook noticed</h3>
+<p class="sub" style="margin:10px 0 0;line-height:1.65">You finish hard tasks after 9 pm, and Instagram spikes right after lunch. Moving German to your lunch break could break that loop.</p></div>
+<button class="cta soft">Sunday report · arrives 8:30 pm</button>
+</section>
+</div>
+
+<nav class="nav" id="nav" aria-label="Sections"></nav>
+<div class="scrim" id="scrim"></div>
+<div class="sheet" id="sheet" role="dialog" aria-label="More sections">
+<div class="handle"></div><h3>More</h3>
+<button class="sheetitem" data-go="coding"><span class="sic"><svg viewBox="0 0 24 24"><path d="M8 6l-5 6 5 6M16 6l5 6-5 6"/></svg></span><span><b>Coding</b><small>Today's rotation · Python &amp; Django</small></span><span class="chev">›</span></button>
+<button class="sheetitem" data-go="career"><span class="sic"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="3"/><path d="M9 7V5a3 3 0 016 0v2"/></svg></span><span><b>Career</b><small>LinkedIn, Coursera, CV</small></span><span class="chev">›</span></button>
+<button class="sheetitem" data-go="reviews"><span class="sic"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg></span><span><b>Reviews</b><small>Weekly report card &amp; insights</small></span><span class="chev">›</span></button>
+</div>
+
+<div class="sheet" id="profileSheet" role="dialog" aria-label="Profile">
+<div class="handle"></div>
+<div class="profhead"><span class="profava">A<i></i></span><div><b>Ali</b><span>● Connected · synced just now</span></div></div>
+<div class="statrow">
+<div class="statbox"><strong>6 days</strong><span>Streak</span></div>
+<div class="statbox"><strong>82</strong><span>Momentum</span></div>
+<div class="statbox"><strong>7 / 10</strong><span>Today</span></div>
+</div>
+<button class="sheetitem" id="settingsRow"><span class="sic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg></span><span><b>Settings</b><small>Notifications, theme, limits</small></span><span class="chev">›</span></button>
+<button class="sheetitem" data-go="phone"><span class="sic"><svg viewBox="0 0 24 24"><path d="M5 12.5a10 10 0 0114 0M8.5 16a5 5 0 017 0"/><circle cx="12" cy="19.4" r="1.3" fill="currentColor" stroke="none"/></svg></span><span><b>Connection</b><small>Reporting to your laptop</small></span><span class="val">Connected</span></button>
+<button class="sheetitem" data-go="phone"><span class="sic"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 018 0v3"/></svg></span><span><b>Focus lock</b><small>Unlock code stays on laptop</small></span><span class="chev">›</span></button>
+<div class="divider"></div>
+<button class="sheetitem danger" id="logoutRow"><span class="sic"><svg viewBox="0 0 24 24"><path d="M9 21H6a2 2 0 01-2-2V5a2 2 0 012-2h3M16 17l5-5-5-5M21 12H9"/></svg></span><span><b id="logoutLabel">Log out</b><small>Your data stays on your laptop</small></span></button>
+</div>
+
+<div class="sheet" id="settingsSheet" role="dialog" aria-label="Settings">
+<div class="handle"></div><h3>Settings</h3>
+<div class="sheetitem"><span class="sic"><svg viewBox="0 0 24 24"><path d="M18 9a6 6 0 10-12 0c0 6-2.5 7-2.5 7h17S18 15 18 9"/><path d="M10 20a2.2 2.2 0 004 0"/></svg></span><span><b>Notifications</b><small>Reminders &amp; limit warnings</small></span><button class="switch" role="switch" aria-checked="true" aria-label="Notifications"><i></i></button></div>
+<div class="sheetitem"><span class="sic"><svg viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 119.5 4a7 7 0 0010.5 10.5z"/></svg></span><span><b>Dark theme</b><small>Easier at night</small></span><button class="switch" id="themeSwitch" role="switch" aria-checked="false" aria-label="Dark theme"><i></i></button></div>
+<div class="sheetitem"><span class="sic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg></span><span><b>App limits</b><small>Instagram, Facebook, Shorts, TikTok</small></span><button class="switch" role="switch" aria-checked="true" aria-label="App limits"><i></i></button></div>
+<div class="sheetitem"><span class="sic"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 11-2.6-6.4M21 3v6h-6"/></svg></span><span><b>Auto-report</b><small>Send progress to laptop automatically</small></span><button class="switch" role="switch" aria-checked="true" aria-label="Auto-report"><i></i></button></div>
+</div>
+
+<div class="sheet" id="searchSheet" role="dialog" aria-label="Search">
+<div class="handle"></div>
+<div class="searchbox"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg><input id="searchInput" type="text" placeholder="Search tasks, sections…" autocomplete="off"></div>
+<div id="searchResults">
+<button class="sheetitem" data-go="daily"><span class="sic"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 12l3 3 5-6"/></svg></span><span><b>University nomination checklist</b><small>Daily · urgent</small></span></button>
+<button class="sheetitem" data-go="german"><span class="sic"><svg viewBox="0 0 24 24"><path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2z"/><path d="M4 19a2 2 0 012-2h13"/></svg></span><span><b>German — der Mut</b><small>Word of the day</small></span></button>
+<button class="sheetitem" data-go="coding"><span class="sic"><svg viewBox="0 0 24 24"><path d="M8 6l-5 6 5 6M16 6l5 6-5 6"/></svg></span><span><b>Smart Campus coding</b><small>Coding rotation</small></span></button>
+<button class="sheetitem" data-go="career"><span class="sic"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="3"/><path d="M9 7V5a3 3 0 016 0v2"/></svg></span><span><b>LinkedIn &amp; Coursera</b><small>Career</small></span></button>
+<button class="sheetitem" data-go="phone"><span class="sic"><svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="3"/><path d="M11 18h2"/></svg></span><span><b>App limits &amp; focus lock</b><small>Phone</small></span></button>
+<button class="sheetitem" data-go="reviews"><span class="sic"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg></span><span><b>Weekly report card</b><small>Reviews</small></span></button>
+</div>
+<div class="noresult" id="noResult">Nothing matches — try “German” or “lock”.</div>
+</div>
+
+<div class="sheet" id="notifSheet" role="dialog" aria-label="Notifications">
+<div class="handle"></div><h3>Notifications</h3>
+<button class="sheetitem" data-go="daily"><span class="sic"><svg viewBox="0 0 24 24"><path d="M12 3l10 17H2z"/><path d="M12 10v4M12 17.2v.3"/></svg></span><span><b>Nominations close Tuesday</b><small>Purdue · Aydın · Białystok paperwork</small></span><span class="chev">›</span></button>
+<button class="sheetitem" data-go="phone"><span class="sic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg></span><span><b>Instagram at 14 of 20 min</b><small>6 minutes left today</small></span><span class="chev">›</span></button>
+<button class="sheetitem" data-go="reviews"><span class="sic"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg></span><span><b>Sunday report at 8:30 pm</b><small>Your week, honestly</small></span><span class="chev">›</span></button>
+</div>
+
+<div class="toast" id="toast"></div>
+<div class="logout" id="logoutScreen">
+<img src="assets/markbook-logo.png" alt="Markbook logo">
+<h3>You're logged out</h3>
+<p>Everything is safe on your laptop.<br>Log back in to keep your streak going.</p>
+<button class="cta" id="loginBtn">Log back in</button>
+</div>
+</div>
