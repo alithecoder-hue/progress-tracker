@@ -1293,6 +1293,12 @@ async function pollActivity() {
     if (!appName) displayApp = 'Chrome';
     source = 'browser-extension';
   }
+  // system-level context (local only): active process command
+  let processCmd = '';
+  try {
+    const pid = winId ? await run('xdotool', ['getwindowpid', winId]) : '';
+    if (pid) processCmd = (await run('ps', ['-p', pid, '-o', 'comm='])) || '';
+  } catch (e) {}
   const cls = classifyActivity(appName || displayApp, title, url);
   let category = cls.category;
   let verdict = cls.verdict;
@@ -1302,7 +1308,7 @@ async function pollActivity() {
   const ctx = inferContext(displayApp, title, url, category);
   currentActivity = {
     app: displayApp, title: title || '', url, site: cls.site, category, verdict,
-    detail: ctx.detail, taskGuess: ctx.taskGuess,
+    detail: ctx.detail, taskGuess: ctx.taskGuess, process: processCmd,
     openTabs: tabFresh ? browserTabs.tabs.length : null,
     since, idleSeconds, source, at: new Date().toISOString()
   };
