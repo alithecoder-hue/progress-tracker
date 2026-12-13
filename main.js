@@ -1427,6 +1427,13 @@ function linkHandler(req, res) {
     res.end(body);
   };
   const url = (req.url || '/').split('?')[0];
+  // Optional API key: if set in widget state, require x-api-key header
+  try {
+    const apiKey = (loadWidgetState() || {}).apiKey;
+    if (apiKey && url.startsWith('/api/') && req.headers['x-api-key'] !== apiKey) {
+      return send(401, { ok: false, error: 'invalid or missing x-api-key' });
+    }
+  } catch (e) {}
   if (req.method === 'GET' && url === '/voice') {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     res.end(VOICE_PAGE);
@@ -1743,6 +1750,18 @@ ipcMain.on('reminder:update', (_e, state) => {
 });
 
 ipcMain.handle('autostart:set', (_e, enabled) => setAutostart(enabled));
+ipcMain.handle('apikey:get', () => (loadWidgetState() || {}).apiKey || '');
+ipcMain.handle('apikey:generate', () => {
+  const st = loadWidgetState() || {};
+  st.apiKey = 'mk_' + require('crypto').randomBytes(24).toString('hex');
+  saveWidgetState(st);
+  return st.apiKey;
+});
+ipcMain.handle('apikey:clear', () => {
+  const st = loadWidgetState() || {};
+  delete st.apiKey; saveWidgetState(st);
+  return { ok: true };
+});
 ipcMain.handle('autostart:get', () => fs.existsSync(autostartDesktopPath()));
 ipcMain.handle('notify:test', () => {
   if (Notification.isSupported()) {
