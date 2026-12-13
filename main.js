@@ -175,7 +175,8 @@ function saveWidgetState(patch) {
     return next;
   } catch (e) { return {}; }
 }
-function openAvatar() {
+function openAvatar() { return false; // avatar permanently removed
+
   if (avatarWin && !avatarWin.isDestroyed()) { avatarWin.show(); return true; }
   const { screen } = require('electron');
   const area = screen.getPrimaryDisplay().workArea;
@@ -281,7 +282,7 @@ ipcMain.handle('app:store-icons', () => {
 // ---- pet routines: morning wake, night checklist, dance to music ----
 let petRoutineDone = {};
 function petSay(text, speak) {
-  openAvatar();
+  return; // avatar removed permanently: never interrupt Ali
   try { avatarWin.webContents.send('pet:say', text); } catch (e) {}
   if (speak) {
     const { spawn } = require('child_process');
@@ -1167,6 +1168,34 @@ function classifyActivity(appName, title, url) {
   return { category, verdict, site, isBrowser };
 }
 function categorize(appName, title) { return classifyActivity(appName, title).category; }
+// Intelligent screen understanding: what is Ali actually doing in this app?
+function inferContext(appName, title, url, category) {
+  const t = String(title || '');
+  const low = t.toLowerCase();
+  let detail = category, taskGuess = '';
+  const fileMatch = t.match(/([\w.-]+\.(js|py|html|css|json|md|ts|tsx|jsx|java|cpp|c|sql))\b/i);
+  if (/code|vscode|codium/i.test(appName || '')) {
+    detail = fileMatch ? 'Editing ' + fileMatch[1] : 'Coding in VS Code';
+    taskGuess = 'Coding practice 45 min';
+  } else if (/terminal/i.test(appName || '')) {
+    detail = /git/.test(low) ? 'Git work in terminal' : 'Terminal work';
+    taskGuess = 'GitHub project work';
+  } else if (/studio\.youtube/.test(url || '')) { detail = 'YouTube Studio: channel management'; taskGuess = 'YouTube video'; }
+  else if (/youtube/.test(url || '')) {
+    detail = /shorts/.test(url || '') ? 'Watching YouTube Shorts' : 'Watching YouTube: ' + t.replace(/ - YouTube$/i, '').slice(0, 80);
+    taskGuess = /german|deutsch|a1|a2|b1/.test(low) ? 'German 20 min' : '';
+  } else if (/coursera/.test(url || '')) { detail = 'Coursera course: ' + t.slice(0, 80); taskGuess = 'Coursera course session'; }
+  else if (/github/.test(url || '')) { detail = 'GitHub: ' + t.slice(0, 80); taskGuess = 'GitHub project work'; }
+  else if (/linkedin/.test(url || '')) { detail = 'LinkedIn: profile/networking'; taskGuess = 'Profile management (GitHub/LinkedIn)'; }
+  else if (/chess|lichess/.test(url || '')) { detail = 'Chess: ' + t.slice(0, 60); taskGuess = 'Chess game'; }
+  else if (/duolingo|anki/.test(url || '')) { detail = 'German learning app'; taskGuess = 'German 20 min'; }
+  else if (/chatgpt|claude|gemini/.test(url || '')) { detail = 'AI assistant session'; }
+  else if (/docs\.google|notion/.test(url || '')) { detail = 'Writing/document work'; }
+  else if (/instagram|facebook|tiktok|reddit/.test(url || '')) { detail = 'Social media scrolling'; }
+  else if (url) { detail = 'Browsing ' + siteFromUrl(url) + (t ? ': ' + t.slice(0, 70) : ''); }
+  else if (t) { detail = appName + ': ' + t.slice(0, 80); }
+  return { detail, taskGuess };
+}
 let browserTabs = null; // {active:{title,url}, tabs:[{title,url}], at} from companion extension
 let wasteSince = null, wasteNudged = false;
 function maybeWasteNudge(act) {
@@ -1202,7 +1231,8 @@ function noteScreen(act) {
       at: new Date().toISOString(),
       time: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
       app: act.app, title: act.title, site: act.site || '', url: act.url || '',
-      category: act.category, verdict: act.verdict, idleSeconds: act.idleSeconds
+      category: act.category, verdict: act.verdict, idleSeconds: act.idleSeconds,
+      detail: act.detail || '', taskGuess: act.taskGuess || ''
     });
     if (entries.length > 3000) entries = entries.slice(-3000);
     fs.writeFileSync(screenJournalFile(), JSON.stringify(entries));
@@ -1269,8 +1299,10 @@ async function pollActivity() {
   if (idleSeconds >= 300) { category = 'Idle'; verdict = 'neutral'; }
   const prev = currentActivity;
   const since = prev && prev.app === displayApp && prev.category === category && prev.title === (title || '') ? prev.since : Date.now();
+  const ctx = inferContext(displayApp, title, url, category);
   currentActivity = {
     app: displayApp, title: title || '', url, site: cls.site, category, verdict,
+    detail: ctx.detail, taskGuess: ctx.taskGuess,
     openTabs: tabFresh ? browserTabs.tabs.length : null,
     since, idleSeconds, source, at: new Date().toISOString()
   };
@@ -1561,17 +1593,7 @@ app.whenReady().then(() => {
         saveWidgetState(st);
       }
     } catch (e) {}
-    // widget removed at Ali's request: app window only
-    setInterval(lowerWidget, 4000);
-    setInterval(petRoutines, 60000); petRoutines();
-    setInterval(() => { const r = petRoomByContext(); if (r !== petRoom) petGoTo(r, true); }, 5 * 60 * 1000);
-    setInterval(() => {
-      const rooms = ['kitchen', 'living', 'study', 'bedroom', 'shelves'];
-      const next = rooms[Math.floor(Math.random() * rooms.length)];
-      if (next !== petRoom) petGoTo(next, false);
-    }, 7 * 60 * 1000);
-    setTimeout(() => petGoTo(petRoomByContext(), true), 4000);
-    setInterval(petMusicCheck, 8000);
+    // widget + avatar removed at Ali's request: headless background process only
     const ctl = http.createServer((req, res) => {
       const route = (req.url || '').split('?')[0];
       if (req.method === 'GET' && route === '/voice') {
