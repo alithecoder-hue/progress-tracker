@@ -339,6 +339,7 @@ function renderDashboard() {
       (done ? '<span class="status-tag done">✓ Done' + (log.minutes ? ' · ' + log.minutes + ' min' : '') + (log.enjoyment ? ' · ' + '★'.repeat(log.enjoyment) : '') + '</span>'
         : skipped ? '<span class="status-tag skipped">Skipped — ' + esc(log.reason || '') + '</span>' : '') +
       '<div class="task-foot" style="margin-top:12px"><div class="progress-track"><div class="progress-fill" style="width:' + pct + '%"></div></div><span class="task-count">' + (done ? '1/1' : '0/1') + '</span></div>' +
+      (t.link ? '<div style="margin-top:8px"><button class="btn-ghost" data-open-url="' + esc(t.link) + '">↗ Open direct link</button></div>' : '') +
       '<div class="task-actions">' +
       (done || skipped
         ? '<button class="btn-complete is-done" data-action="undo" data-id="' + t.id + '">↩ Undo</button>'
@@ -615,6 +616,29 @@ function render() {
       main.appendChild(panel);
     }
     fillNews();
+    const mainEl = document.getElementById('main');
+    if (mainEl && !document.getElementById('quickLinks')) {
+      const q = document.createElement('div');
+      q.className = 'panel white'; q.style.margin = '22px 0'; q.id = 'quickLinks';
+      const links = [
+        ['VS Code (web)', 'https://vscode.dev'],
+        ['YouTube Studio', 'https://studio.youtube.com'],
+        ['Du und Du channel', 'https://www.youtube.com/@DuUndDuMotivation'],
+        ['GitHub', 'https://github.com/alithecoder-hue'],
+        ['LinkedIn', 'https://www.linkedin.com'],
+        ['Coursera', 'https://www.coursera.org'],
+        ['German A1 course', 'https://www.youtube.com/results?search_query=german+a1+course'],
+        ['Chess.com', 'https://www.chess.com']
+      ];
+      q.innerHTML = '<div class="panel-head"><h2>Direct Links</h2><span class="hint">One click to work</span></div>' +
+        '<div style="display:flex;flex-wrap:wrap;gap:9px">' +
+        links.map(([label, url]) => '<button class="btn-soft" data-open-url="' + url + '">↗ ' + label + '</button>').join('') + '</div>';
+      mainEl.appendChild(q);
+    }
+    document.querySelectorAll('[data-open-url]').forEach((b) => {
+      if (b.dataset.bound) return; b.dataset.bound = '1';
+      b.addEventListener('click', () => { if (window.desktop && window.desktop.openExternal) window.desktop.openExternal(b.dataset.openUrl); });
+    });
   }
   else if (view === 'year') renderYear();
   else if (view === 'review') { renderReview(); fillActivityMap(); }
