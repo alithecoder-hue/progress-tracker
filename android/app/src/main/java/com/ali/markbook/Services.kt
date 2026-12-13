@@ -104,3 +104,53 @@ class BootReceiver : BroadcastReceiver() {
         }
     }
 }
+
+/** Focus blocker overlay: full-screen reminder shown over other apps (user-granted overlay permission). */
+class FocusBlockerService : Service() {
+    private var view: android.view.View? = null
+    override fun onBind(intent: Intent?): IBinder? = null
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == "stop") { stopSelf(); return START_NOT_STICKY }
+        val wm = getSystemService(android.view.WindowManager::class.java)
+        if (view == null && android.provider.Settings.canDrawOverlays(this)) {
+            val mins = intent?.getIntExtra("minutes", 25) ?: 25
+            val tv = android.widget.TextView(this).apply {
+                text = "Focus time — $mins min\nMarkbook is watching. Back to work.\n\nTap to dismiss"
+                setTextColor(android.graphics.Color.parseColor("#F1F5F9"))
+                textSize = 22f
+                gravity = android.view.Gravity.CENTER
+                setBackgroundColor(android.graphics.Color.parseColor("#E60B1220"))
+                setOnClickListener { stopSelf() }
+            }
+            val type = if (Build.VERSION.SDK_INT >= 26)
+                android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            else @Suppress("DEPRECATION") android.view.WindowManager.LayoutParams.TYPE_PHONE
+            val lp = android.view.WindowManager.LayoutParams(
+                android.view.WindowManager.LayoutParams.MATCH_PARENT,
+                android.view.WindowManager.LayoutParams.MATCH_PARENT,
+                type, android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                android.graphics.PixelFormat.TRANSLUCENT)
+            try { wm.addView(tv, lp); view = tv } catch (e: Exception) { }
+        }
+        return START_NOT_STICKY
+    }
+    override fun onDestroy() {
+        view?.let { try { getSystemService(android.view.WindowManager::class.java).removeView(it) } catch (e: Exception) { } }
+        view = null; super.onDestroy()
+    }
+}
+
+/** Exact-alarm receiver: focus-end / reminder notification. */
+class AlarmReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        val nm = context.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel("markbook_alarms", "Markbook reminders", NotificationManager.IMPORTANCE_HIGH))
+        val open = PendingIntent.getActivity(context, 1, Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        nm.notify(2, Notification.Builder(context, "markbook_alarms")
+            .setContentTitle("Markbook")
+            .setContentText(intent?.getStringExtra("msg") ?: "Focus session finished")
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentIntent(open).setAutoCancel(true).build())
+    }
+}

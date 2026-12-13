@@ -18,6 +18,7 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -46,9 +47,17 @@ class MainActivity : Activity() {
         }
         try { TrackingService.start(this) } catch (e: Exception) { }
 
+        // Edge-to-edge safe: keep content clear of status/navigation bars & cutouts
+        window.setDecorFitsSystemWindows(false)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(bg)
+            setOnApplyWindowInsetsListener { v, insets ->
+                val bars = insets.getInsets(
+                    WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+                insets
+            }
         }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -75,12 +84,15 @@ class MainActivity : Activity() {
         val nav = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(Color.parseColor("#0F172A"))
-            setPadding(dp(6), dp(8), dp(6), dp(12))
+            setPadding(dp(6), dp(4), dp(6), dp(6))
         }
         listOf("dashboard" to "Home", "tasks" to "Tasks", "phone" to "Phone", "settings" to "Setup")
             .forEach { (key, label) ->
                 nav.addView(Button(this).apply {
                     text = label
+                    textSize = 14f
+                    minHeight = dp(52)
+                    setPadding(dp(4), dp(10), dp(4), dp(10))
                     setTextColor(if (key == tab) accent else muted)
                     background = null
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
@@ -106,6 +118,8 @@ class MainActivity : Activity() {
     private fun tv(text: String, size: Float = 15f, color: Int = ink, bold: Boolean = false) =
         TextView(this).apply {
             this.text = text; textSize = size; setTextColor(color)
+            includeFontPadding = true
+            setSingleLine(false)
             if (bold) setTypeface(typeface, Typeface.BOLD)
             setLineSpacing(0f, 1.25f)
         }
@@ -128,7 +142,9 @@ class MainActivity : Activity() {
         background = GradientDrawable().apply {
             setColor(accent); cornerRadius = dp(12).toFloat()
         }
-        setPadding(dp(14), dp(6), dp(14), dp(6))
+        textSize = 15f
+        minHeight = dp(48)
+        setPadding(dp(16), dp(10), dp(16), dp(10))
         setOnClickListener { action() }
     }
 
@@ -138,6 +154,9 @@ class MainActivity : Activity() {
         background = GradientDrawable().apply {
             setColor(Color.parseColor("#1E293B")); cornerRadius = dp(12).toFloat()
         }
+        textSize = 15f
+        minHeight = dp(48)
+        setPadding(dp(16), dp(10), dp(16), dp(10))
         setOnClickListener { action() }
     }
 
@@ -497,6 +516,126 @@ class MainActivity : Activity() {
             } catch (e: Exception) {
                 startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
             }
+        })
+        // 6. Overlay (focus blocker)
+        content.addView(permRow("6. Display over other apps — focus blocker",
+            "Lets Markbook show a full-screen focus reminder over distracting apps. Tap test after granting.",
+            Settings.canDrawOverlays(this)) {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:$packageName")))
+        })
+        content.addView(cardBox().apply {
+            addView(tv("Test focus blocker", 16f, ink, true))
+            addView(tv("Shows the blocker overlay for a 25-min focus session. Tap it to dismiss.", 13f, muted))
+            addView(spacer(6))
+            addView(row(
+                btn("Show blocker") {
+                    if (Settings.canDrawOverlays(this@MainActivity)) {
+                        startService(Intent(this@MainActivity, FocusBlockerService::class.java)
+                            .putExtra("minutes", 25)); toast("Blocker shown — tap it to dismiss")
+                    } else toast("Grant overlay permission (6) first")
+                },
+                spacer(8).apply { layoutParams = LinearLayout.LayoutParams(dp(8), 1) },
+                ghostBtn("Hide blocker") {
+                    startService(Intent(this@MainActivity, FocusBlockerService::class.java)
+                        .setAction("stop")); toast("Blocker hidden")
+                }
+            ))
+        })
+        // 7. Exact alarm
+        val am = getSystemService(android.app.AlarmManager::class.java)
+        val exactOn = if (Build.VERSION.SDK_INT >= 31) am.canScheduleExactAlarms() else true
+        content.addView(permRow("7. Exact alarms — reminders",
+            "Focus-end and deadline reminders at the exact minute, even in Doze.",
+            exactOn) {
+            if (Build.VERSION.SDK_INT >= 31) {
+                try { startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                    Uri.parse("package:$packageName"))) }
+                catch (e: Exception) { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:$packageName"))) }
+            } else toast("Already allowed on this Android version")
+        })
+        content.addView(cardBox().apply {
+            addView(tv("Test exact alarm", 16f, ink, true))
+            addView(tv("Schedules a reminder 1 minute from now.", 13f, muted))
+            addView(spacer(6))
+            addView(btn("Remind me in 1 minute") {
+                val pi = android.app.PendingIntent.getBroadcast(this@MainActivity, 3,
+                    Intent(this@MainActivity, AlarmReceiver::class.java)
+                        .putExtra("msg", "Test reminder — exact alarms work ✓"),
+                    android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
+                try {
+                    if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms())
+                        toast("Grant exact alarm permission (7) first")
+                    else {
+                        am.setExactAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP,
+                            System.currentTimeMillis() + 60_000, pi)
+                        toast("Reminder set for 1 minute ✓")
+                    }
+                } catch (e: Exception) { toast("Alarm failed: ${e.message}") }
+            })
+        })
+        // 8. Notifications
+        val notifGranted = if (Build.VERSION.SDK_INT >= 33)
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED else true
+        content.addView(permRow("8. Notifications",
+            "Tracking status, reminders, sync alerts.",
+            notifGranted) {
+            if (Build.VERSION.SDK_INT >= 33)
+                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7)
+            else toast("Already allowed on this Android version")
+        })
+        // Admin actions (all device-admin policies usable)
+        content.addView(tv("Admin actions", 18f, ink, true).apply { setPadding(0, dp(10), 0, dp(8)) })
+        content.addView(cardBox().apply {
+            val adminOn = dpm.isAdminActive(admin)
+            addView(tv(if (adminOn) "Device Admin active ✓" else "Device Admin not active — grant (4) above",
+                15f, if (adminOn) accent else red, true))
+            addView(tv("Policies: force lock, password quality, watch login attempts, camera control. " +
+                "Password quality now: " + (if (adminOn) dpm.getPasswordQuality(admin).toString() else "—") +
+                " · Failed password attempts: " + (if (adminOn) dpm.currentFailedPasswordAttempts.toString() else "—"),
+                13f, muted))
+            addView(spacer(6))
+            addView(row(
+                btn("Lock now") {
+                    if (dpm.isAdminActive(admin)) dpm.lockNow()
+                    else toast("Enable Device Admin (4) first")
+                },
+                spacer(8).apply { layoutParams = LinearLayout.LayoutParams(dp(8), 1) },
+                ghostBtn("Focus lock 25m") {
+                    if (Settings.canDrawOverlays(this@MainActivity))
+                        startService(Intent(this@MainActivity, FocusBlockerService::class.java)
+                            .putExtra("minutes", 25))
+                    val pi = android.app.PendingIntent.getBroadcast(this@MainActivity, 4,
+                        Intent(this@MainActivity, AlarmReceiver::class.java)
+                            .putExtra("msg", "25-min focus finished. Well done ✓"),
+                        android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
+                    try {
+                        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms())
+                            am.setExactAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP,
+                                System.currentTimeMillis() + 25 * 60_000, pi)
+                    } catch (e: Exception) { }
+                    toast("Focus 25m started — blocker + end reminder set")
+                }
+            ))
+            addView(spacer(6))
+            addView(row(
+                ghostBtn("Camera: disable") {
+                    if (dpm.isAdminActive(admin)) { dpm.setCameraDisabled(admin, true); toast("Camera disabled by admin") }
+                    else toast("Enable Device Admin (4) first")
+                },
+                spacer(8).apply { layoutParams = LinearLayout.LayoutParams(dp(8), 1) },
+                ghostBtn("Camera: enable") {
+                    if (dpm.isAdminActive(admin)) { dpm.setCameraDisabled(admin, false); toast("Camera enabled") }
+                    else toast("Enable Device Admin (4) first")
+                }
+            ))
+            addView(spacer(6))
+            addView(ghostBtn("Remove Device Admin") {
+                if (dpm.isAdminActive(admin)) { dpm.removeActiveAdmin(admin); toast("Device Admin removed"); render() }
+                else toast("Device Admin is not active")
+            })
         })
         content.addView(cardBox().apply {
             addView(tv("Background tracking service", 16f, ink, true))
