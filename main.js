@@ -1479,13 +1479,15 @@ function linkHandler(req, res) {
     const body = JSON.stringify(obj);
     res.writeHead(code, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body),
       'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type,x-api-key' });
+      'Access-Control-Allow-Headers': 'Content-Type,x-api-key',
+      'Access-Control-Allow-Private-Network': 'true' });
     res.end(body);
   };
   if (req.method === 'OPTIONS') {
     res.writeHead(204, { 'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type,x-api-key' });
+      'Access-Control-Allow-Headers': 'Content-Type,x-api-key',
+      'Access-Control-Allow-Private-Network': 'true' });
     res.end(); return;
   }
   const url = (req.url || '/').split('?')[0];
@@ -1500,6 +1502,9 @@ function linkHandler(req, res) {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     res.end(VOICE_PAGE);
     return;
+  }
+  if (req.method === 'GET' && url === '/api/ping') {
+    return send(200, { ok: true, app: 'markbook', version: app.getVersion(), time: new Date().toISOString() });
   }
   if (req.method === 'GET' && url === '/api/diag') {
     const { execSync } = require('child_process');
@@ -1697,20 +1702,31 @@ function linkHandler(req, res) {
   return send(404, { ok: false, error: 'not found', routes: ['GET /', 'GET /api/progress', 'POST /api/state', 'GET /api/summary', 'POST /api/complete', 'POST /api/skip', 'POST /api/undo', 'POST /api/tasks', 'POST /api/focus', 'POST /api/github-check', 'GET /api/now', 'POST /api/phone-activity', 'GET/POST /api/phone-lock', 'POST /api/phone-report', 'POST /api/notify', 'POST /api/show'] });
 }
 
+const linkBoundHosts = new Set();
+function bindLinkHost(host) {
+  if (linkBoundHosts.has(host)) return;
+  linkBoundHosts.add(host);
+  const server = http.createServer(linkHandler);
+  server.on('error', (e) => { linkBoundHosts.delete(host);
+    console.log(`Muse link on ${host}:${LINK_PORT} failed:`, e.message); });
+  server.listen(LINK_PORT, host, () => console.log(`Muse link listening on http://${host}:${LINK_PORT}`));
+}
 function startLinkServer() {
-  const hosts = ['127.0.0.1'];
-  for (const ifaces of Object.values(os.networkInterfaces())) {
-    for (const iface of ifaces || []) {
-      if (iface.family !== 'IPv4' || iface.internal) continue;
-      const [a, b] = iface.address.split('.').map(Number);
-      if (a === 100 && b >= 64 && b <= 127) hosts.push(iface.address); // Tailscale CGNAT range
+  // Bind localhost + Tailscale CGNAT (100.64.0.0/10). Re-check interfaces
+  // every 20s: if Markbook started before Tailscale connected (or the
+  // tailnet IP appeared later), the phone could never reach it before.
+  const scan = () => {
+    bindLinkHost('127.0.0.1');
+    for (const ifaces of Object.values(os.networkInterfaces())) {
+      for (const iface of ifaces || []) {
+        if (iface.family !== 'IPv4' || iface.internal) continue;
+        const [a, b] = iface.address.split('.').map(Number);
+        if (a === 100 && b >= 64 && b <= 127) bindLinkHost(iface.address);
+      }
     }
-  }
-  for (const host of hosts) {
-    const server = http.createServer(linkHandler);
-    server.on('error', (e) => console.log(`Muse link on ${host}:${LINK_PORT} failed:`, e.message));
-    server.listen(LINK_PORT, host, () => console.log(`Muse link listening on http://${host}:${LINK_PORT}`));
-  }
+  };
+  scan();
+  setInterval(scan, 20000);
 }
 
 const gotLock = WIDGET_ONLY ? true : app.requestSingleInstanceLock();

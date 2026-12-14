@@ -23,38 +23,86 @@ object Prefs {
     fun prefs(ctx: Context) = ctx.getSharedPreferences("markbook", Context.MODE_PRIVATE)
     fun host(ctx: Context): String = prefs(ctx).getString("host", "100.91.30.63") ?: "100.91.30.63"
     fun port(ctx: Context): Int = prefs(ctx).getInt("port", 17321)
+    fun cleanHost(raw: String): String = raw.trim()
+        .removePrefix("http://").removePrefix("https://")
+        .substringBefore("/").substringBefore(":").trim()
     fun save(ctx: Context, host: String, port: Int) {
-        prefs(ctx).edit().putString("host", host.trim()).putInt("port", port).apply()
+        prefs(ctx).edit().putString("host", cleanHost(host))
+            .putInt("port", if (port in 1..65535) port else 17321).apply()
     }
     fun base(ctx: Context) = "http://${host(ctx)}:${port(ctx)}"
     fun todayKey(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 }
 
 object Api {
-    fun get(ctx: Context, path: String): JSONObject? = request(ctx, "GET", path, null)
-    fun post(ctx: Context, path: String, body: JSONObject): JSONObject? = request(ctx, "POST", path, body)
+    /** error: null | "timeout" | "unreachable" | "http:<code>" | "bad-response" */
+    data class Result(val json: JSONObject?, val error: String?) {
+        val ok get() = json != null && error == null
+    }
+    fun get(ctx: Context, path: String): JSONObject? = request(ctx, "GET", path, null).json
+    fun post(ctx: Context, path: String, body: JSONObject): JSONObject? =
+        request(ctx, "POST", path, body).json
 
-    private fun request(ctx: Context, method: String, path: String, body: JSONObject?): JSONObject? {
+    fun request(ctx: Context, method: String, path: String, body: JSONObject?,
+                retries: Int = 2): Result {
+        var last = Result(null, "unreachable")
+        for (attempt in 0..retries) {
+            last = once(ctx, method, path, body)
+            if (last.ok) return last
+            // Only retry transient network failures, never HTTP errors.
+            if (last.error != "timeout" && last.error != "unreachable") return last
+            if (attempt < retries) try { Thread.sleep(700L * (attempt + 1)) } catch (e: Exception) { }
+        }
+        return last
+    }
+
+    private fun once(ctx: Context, method: String, path: String, body: JSONObject?): Result {
         var conn: HttpURLConnection? = null
         return try {
             conn = (URL(Prefs.base(ctx) + path).openConnection() as HttpURLConnection).apply {
                 requestMethod = method
-                connectTimeout = 6000
-                readTimeout = 9000
+                connectTimeout = 4000
+                readTimeout = 6000
                 setRequestProperty("Content-Type", "application/json")
                 if (body != null) doOutput = true
             }
             if (body != null) OutputStreamWriter(conn.outputStream).use { it.write(body.toString()) }
-            val stream = if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream
-            if (stream == null) null else {
-                val text = BufferedReader(InputStreamReader(stream)).use { it.readText() }
-                if (text.isBlank()) JSONObject() else JSONObject(text)
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val text = if (stream == null) "" else
+                BufferedReader(InputStreamReader(stream)).use { it.readText() }
+            when {
+                code !in 200..299 -> Result(null, "http:$code")
+                text.isBlank() -> Result(JSONObject(), null)
+                else -> try { Result(JSONObject(text), null) }
+                        catch (e: Exception) { Result(null, "bad-response") }
             }
+        } catch (e: java.net.SocketTimeoutException) {
+            Result(null, "timeout")
         } catch (e: Exception) {
-            null
+            Result(null, "unreachable")
         } finally {
             conn?.disconnect()
         }
+    }
+
+    /** True when a VPN (Tailscale) is up with a 100.64.0.0/10 address. */
+    fun tailscaleUp(ctx: Context): Boolean {
+        return try {
+            val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE)
+                as android.net.ConnectivityManager
+            cm.allNetworks.any { net ->
+                val caps = cm.getNetworkCapabilities(net)
+                val vpn = caps?.hasTransport(
+                    android.net.NetworkCapabilities.TRANSPORT_VPN) == true
+                val addr = cm.getLinkProperties(net)?.linkAddresses
+                    ?.map { it.address.hostAddress ?: "" } ?: emptyList()
+                vpn && addr.any { ip ->
+                    val parts = ip.split(".").mapNotNull { it.toIntOrNull() }
+                    parts.size == 4 && parts[0] == 100 && parts[1] in 64..127
+                }
+            }
+        } catch (e: Exception) { false }
     }
 }
 

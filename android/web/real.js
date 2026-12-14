@@ -53,8 +53,14 @@ function setConn(on){
  setText('phoneConn',on?'Connected to your laptop · reporting automatically':'Offline — reporting will resume automatically');
  var av=document.getElementById('avatarBtn');if(av)av.setAttribute('aria-label','Profile — Ali, '+(on?'connected':'offline'));
 }
+function fetchT(url,opts,ms){opts=opts||{};
+ if(typeof AbortController==='undefined')return fetch(url,opts);
+ var c=new AbortController();opts.signal=c.signal;
+ var t=setTimeout(function(){c.abort()},ms||6000);
+ return fetch(url,opts).then(function(r){clearTimeout(t);return r},
+  function(e){clearTimeout(t);throw e});}
 function post(path,body,queueable){
- return fetch(base()+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})})
+ return fetchT(base()+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})},7000)
  .then(function(r){if(!r.ok)throw new Error(r.status);return r.json().catch(function(){return{}})})
  .then(function(j){setConn(true);return j})
  .catch(function(e){setConn(false);if(queueable){queue.push({path:path,body:body,at:Date.now()});saveQueue()}throw e});
@@ -64,7 +70,7 @@ function flushQueue(){if(!queue.length)return;var item=queue[0];
 function report(type,msg){if(bridge&&bridge.reportEvent){try{bridge.reportEvent(type,msg,'false');return}catch(e){}}
  post('/api/phone-report',{type:type,message:msg,important:false},true).catch(function(){});}
 function load(){
- return fetch(base()+'/api/progress').then(function(r){if(!r.ok)throw 0;return r.json()})
+ return fetchT(base()+'/api/progress',{},7000).then(function(r){if(!r.ok)throw 0;return r.json()})
  .then(function(j){S=j.data||j.state||j;if(S&&S.phoneLock)S.phoneLock={active:!!S.phoneLock.active,expiresAt:S.phoneLock.expiresAt||null};
   store('mb-state',JSON.stringify(S));setConn(true);apply();flushQueue()})
  .catch(function(){setConn(false);if(!S){try{var c=readStore('mb-state');if(c){S=JSON.parse(c);apply()}}catch(e){}}});
@@ -334,6 +340,46 @@ var setThemeRow=document.getElementById('setThemeRow');
 if(setThemeRow)setThemeRow.onclick=function(){var tb=document.getElementById('themeBtn');if(tb)tb.click();setTimeout(wireNative,50)};
 var setConnRow=document.getElementById('setConnRow');
 if(setConnRow)setConnRow.onclick=function(){if(bridge&&bridge.syncNow)bridge.syncNow();load();wireNative()};
+/* connection self-test (Settings): reachable / sync / reporting */
+(function(){var row=document.getElementById('setConnRow');if(!row||document.getElementById('connTest'))return;
+ var box=document.createElement('div');box.id='connTest';box.style.cssText='margin-top:12px';
+ box.innerHTML='<button class="cta" id="connTestBtn">Test connection</button>'+
+  '<div id="connSteps" style="margin-top:10px"></div>'+
+  '<p class="sub" id="connReason" style="margin-top:8px;line-height:1.55"></p>'+
+  '<div class="searchbox" style="margin-top:10px"><input id="connHost" type="text" inputmode="decimal" placeholder="Laptop Tailscale address" autocomplete="off"></div>'+
+  '<button class="cta soft" id="connSave">Save laptop address</button>'+
+  '<p class="sub" style="margin-top:8px;line-height:1.55">Find it in Tailscale on your laptop (starts with 100.). Same Tailscale account on phone and laptop, switched on in both places.</p>';
+ row.parentNode.insertBefore(box,row.nextSibling);
+ var hostInput=document.getElementById('connHost');
+ try{hostInput.value=(bridge&&bridge.getBaseUrl?bridge.getBaseUrl():'').replace(/^https?:\/\//,'').split(':')[0]}catch(e){}
+ function step(label,state){var mark=state==='ok'?'✓':state==='bad'?'✕':'…';
+  var color=state==='ok'?'#177245':state==='bad'?'#b3401e':'#8a86a3';
+  return '<div class="limit">'+label+' <span style="color:'+color+';font-weight:700">'+mark+'</span></div>'}
+ function render(res){
+  document.getElementById('connSteps').innerHTML=
+   step('Tailscale on this phone',res.tailscale?'ok':'bad')+
+   step('Laptop reachable',res.reachable?'ok':'bad')+
+   step('Sync working',res.sync?'ok':'bad')+
+   step('Reporting working',res.reporting?'ok':'bad');
+  document.getElementById('connReason').textContent=res.reason||
+   'All good — phone and laptop are connected and reporting.';
+  setConn(!!res.reachable);if(res.reachable)load();}
+ window.__mbConnTest=function(json){try{render(JSON.parse(json))}catch(e){}};
+ document.getElementById('connTestBtn').onclick=function(){
+  document.getElementById('connSteps').innerHTML=step('Checking connection','wait');
+  document.getElementById('connReason').textContent='';
+  if(bridge&&bridge.testConnection)bridge.testConnection();
+  else fetchT(base()+'/api/ping',{},6000).then(function(r){return r.json()})
+   .then(function(){render({tailscale:true,reachable:true,sync:true,reporting:true,reason:''})})
+   .catch(function(){render({tailscale:false,reachable:false,sync:false,reporting:false,
+     reason:'Laptop did not answer. Open Markbook on the laptop and switch Tailscale on in both places.'})});};
+ document.getElementById('connSave').onclick=function(){
+  var host=hostInput.value.trim().replace(/^https?:\/\//,'').split('/')[0].split(':')[0];
+  if(!host){hostInput.focus();return}
+  if(bridge&&bridge.saveConnection)bridge.saveConnection(host,17321);
+  if(typeof toast==='function')toast('Laptop address saved — testing…');
+  setTimeout(function(){document.getElementById('connTestBtn').click()},600);};
+})();
 var setAppInfoRow=document.getElementById('setAppInfoRow');
 if(setAppInfoRow)setAppInfoRow.onclick=function(){if(bridge&&bridge.grantPermission)bridge.grantPermission('appInfo')};
 window.__markbookLockResult=function(ok,msg){if(typeof toast==='function')toast(msg||(ok?'Locked':'Lock failed'));wireNative()};

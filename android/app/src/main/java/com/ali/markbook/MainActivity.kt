@@ -385,6 +385,52 @@ class MainActivity : Activity() {
             }
         }
 
+        /** Connection self-test: reachable / sync / reporting, human reasons.
+         *  Result delivered to window.__mbConnTest(jsonString). */
+        @JavascriptInterface
+        fun testConnection() {
+            thread {
+                val ctx = applicationContext
+                fun reason(err: String?): String = when {
+                    err == null -> ""
+                    !Api.tailscaleUp(ctx) ->
+                        "Tailscale is off on this phone. Open Tailscale, sign in with the same account as your laptop, and switch it on."
+                    err == "timeout" ->
+                        "Laptop did not answer. Make sure Markbook is open on the laptop and Tailscale is on there too."
+                    err == "unreachable" ->
+                        "Cannot reach that address. Check the laptop address below matches Tailscale on your laptop."
+                    err.startsWith("http:") ->
+                        "Laptop answered but refused. Pull the latest Markbook on the laptop and reopen it."
+                    else -> "Unexpected reply from laptop. Pull the latest Markbook and reopen it."
+                }
+                val ping = Api.request(ctx, "GET", "/api/ping", null, retries = 1)
+                val reachable = ping.ok && ping.json?.optBoolean("ok") == true
+                var syncOk = false; var syncErr: String? = ping.error
+                var reportOk = false; var reportErr: String? = ping.error
+                if (reachable) {
+                    val prog = Api.request(ctx, "GET", "/api/progress", null, retries = 1)
+                    syncOk = prog.ok; syncErr = prog.error
+                    reportOk = try { Usage.syncToLaptop(ctx) } catch (e: Exception) { false }
+                    if (!reportOk) reportErr = "http:503"
+                    if (reportOk) try { ReportQueue.flush(ctx) } catch (e: Exception) { }
+                }
+                val out = JSONObject()
+                    .put("tailscale", Api.tailscaleUp(ctx))
+                    .put("reachable", reachable)
+                    .put("sync", syncOk)
+                    .put("reporting", reportOk)
+                    .put("host", Prefs.host(ctx)).put("port", Prefs.port(ctx))
+                    .put("reason", when {
+                        reachable && syncOk && reportOk -> ""
+                        !reachable -> reason(ping.error)
+                        !syncOk -> reason(syncErr)
+                        else -> reason(reportErr)
+                    })
+                js("window.__mbConnTest && window.__mbConnTest(" +
+                    JSONObject.quote(out.toString()) + ")")
+            }
+        }
+
         @JavascriptInterface
         fun syncNow() {
             thread {

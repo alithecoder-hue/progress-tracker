@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Markbook talks HTTP only to Ali's own laptop on his private Tailscale
+     network (100.64.0.0/10). Android domain-config cannot express a CIDR
+     range and the laptop address is user-configurable, so cleartext is
+     permitted app-wide; the app only ever connects to that one address
+     plus public https links opened in the browser. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>
