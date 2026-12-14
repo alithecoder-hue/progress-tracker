@@ -1058,11 +1058,21 @@ function settingsModal() {
     '<button class="row-btn" data-action="gnome-layer">Fix widget layer</button>' +
     '<button class="row-btn" data-action="pet-home">Pet room wallpaper</button>' +
     '<button class="row-btn" data-action="store-icons">Store desktop icons in room</button></div>') +
+    (phone ? '' : '<div class="toggle-row"><div><strong>Pair phone</strong><span id="linkInfo">Markbook Link finds your phone on this Wi-Fi automatically. Open Markbook on your phone, Settings, enter this code once.</span></div>' +
+    '<strong id="linkCode" style="font-size:20px;letter-spacing:3px">····</strong></div>') +
     '<div class="toggle-row"><div><strong>Backup</strong><span>Export or import all your data as one file</span></div>' +
     '<div style="display:flex;gap:8px"><button class="row-btn" data-action="export">Export</button><button class="row-btn" data-action="import">Import</button></div></div>' +
     '<div class="modal-actions"><button class="btn-soft" data-action="test-notif">Test notification</button>' +
     '<button class="btn-dark" data-action="close-modal">Done</button></div>'
   );
+  if (window.desktop && window.desktop.linkInfo) {
+    window.desktop.linkInfo().then((info) => {
+      const el = document.getElementById('linkCode');
+      if (el && info) el.textContent = info.code;
+      const sub = document.getElementById('linkInfo');
+      if (sub && info && info.paired) sub.textContent = 'Phone paired. It reconnects automatically on this Wi-Fi, Tailscale, or relay.';
+    }).catch(() => {});
+  }
   $('#swNotif').addEventListener('click', (e) => {
     state.settings.notifications = !state.settings.notifications;
     e.currentTarget.classList.toggle('on', state.settings.notifications);

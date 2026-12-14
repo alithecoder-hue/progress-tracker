@@ -1,0 +1,8 @@
+app = "markbook-relay"
+primary_region = "sin"
+[build]
+[http_service]
+  internal_port = 8787
+  force_https = true
+[[vm]]
+  size = "shared-cpu-1x"

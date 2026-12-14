@@ -64,6 +64,8 @@ object Api {
                 connectTimeout = 4000
                 readTimeout = 6000
                 setRequestProperty("Content-Type", "application/json")
+                val tok = Prefs.prefs(ctx).getString("linkToken", "") ?: ""
+                if (tok.isNotEmpty()) setRequestProperty("x-markbook-token", tok)
                 if (body != null) doOutput = true
             }
             if (body != null) OutputStreamWriter(conn.outputStream).use { it.write(body.toString()) }
@@ -351,5 +353,83 @@ object Usage {
     fun syncToLaptop(ctx: Context): Boolean {
         val r = Api.post(ctx, "/api/phone-activity", payload(ctx)) ?: return false
         return r.optBoolean("ok", false)
+    }
+}
+
+/** Markbook Link discovery: UDP broadcast on same Wi-Fi, laptop replies. */
+object LinkDiscovery {
+    fun discover(ctx: Context, timeoutMs: Int = 2500): String? {
+        var sock: java.net.DatagramSocket? = null
+        return try {
+            sock = java.net.DatagramSocket().apply {
+                broadcast = true; soTimeout = timeoutMs
+            }
+            val msg = "MARKBOOK_DISCOVER".toByteArray()
+            // Global + common subnet broadcasts (some routers drop global).
+            listOf("255.255.255.255", "192.168.1.255", "192.168.0.255",
+                "10.0.0.255", "172.16.0.255").forEach { addr ->
+                try { sock.send(java.net.DatagramPacket(msg, msg.size,
+                    java.net.InetAddress.getByName(addr), 17323)) } catch (e: Exception) { }
+            }
+            val buf = ByteArray(2048)
+            val pkt = java.net.DatagramPacket(buf, buf.size)
+            sock.receive(pkt)
+            val json = JSONObject(String(pkt.data, 0, pkt.length))
+            if (json.optString("app") != "markbook") return null
+            val host = pkt.address.hostAddress ?: return null
+            Prefs.save(ctx, host, json.optInt("port", 17321))
+            host
+        } catch (e: Exception) { null } finally { try { sock?.close() } catch (e: Exception) { } }
+    }
+
+    /** Pair once with the code shown on the laptop. Stores token privately. */
+    fun pair(ctx: Context, code: String): Pair<Boolean, String> {
+        // Try discovered LAN first, then current saved address (Tailscale).
+        discover(ctx)
+        val body = JSONObject().put("code", code.trim().uppercase())
+            .put("device", android.os.Build.MODEL ?: "Android phone")
+        val r = Api.request(ctx, "POST", "/api/pair", body, retries = 1)
+        val token = r.json?.optString("token", "") ?: ""
+        return if (r.ok && token.isNotEmpty()) {
+            Prefs.prefs(ctx).edit().putString("linkToken", token).apply()
+            Pair(true, "Paired — this phone will reconnect automatically.")
+        } else if (r.error == "http:403") {
+            Pair(false, "Wrong code. Check the code in Markbook Settings on your laptop.")
+        } else {
+            Pair(false, "Laptop not found. Same Wi-Fi as laptop, Markbook open there, then try again.")
+        }
+    }
+
+    fun paired(ctx: Context): Boolean =
+        (Prefs.prefs(ctx).getString("linkToken", "") ?: "").isNotEmpty()
+}
+
+/** Relay fallback (away from home): queue messages via own relay server.
+ *  Relay URL + pairing code set once; payloads opaque to relay. */
+object Relay {
+    fun configured(ctx: Context): Boolean =
+        (Prefs.prefs(ctx).getString("relayUrl", "") ?: "").isNotEmpty() &&
+        (Prefs.prefs(ctx).getString("linkCode", "") ?: "").isNotEmpty()
+
+    fun send(ctx: Context, type: String, message: String): Boolean {
+        if (!configured(ctx)) return false
+        val prefs = Prefs.prefs(ctx)
+        val url = (prefs.getString("relayUrl", "") ?: "").trimEnd('/')
+        val code = prefs.getString("linkCode", "") ?: ""
+        return try {
+            val conn = (URL("$url/send").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"; connectTimeout = 5000; readTimeout = 7000
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("Authorization", "Bearer $code")
+                doOutput = true
+            }
+            val body = JSONObject()
+                .put("id", java.util.UUID.randomUUID().toString())
+                .put("to", "laptop")
+                .put("payload", JSONObject().put("type", type).put("message", message)
+                    .put("activity", Usage.payload(ctx)))
+            OutputStreamWriter(conn.outputStream).use { it.write(body.toString()) }
+            conn.responseCode in 200..299
+        } catch (e: Exception) { false }
     }
 }

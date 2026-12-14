@@ -45,6 +45,7 @@ contextBridge.exposeInMainWorld('desktop', {
   screenJournal: () => ipcRenderer.invoke('screen:journal'),
   fetchNews: () => ipcRenderer.invoke('news:fetch'),
   openExternal: (u) => ipcRenderer.invoke('open:external', u),
+  linkInfo: () => ipcRenderer.invoke('link:info'),
   // Muse link: main forwards coach actions (complete/skip/add/summary) here;
   // the renderer applies them to its state and replies with the result.
   onLinkAction: (handler) => {

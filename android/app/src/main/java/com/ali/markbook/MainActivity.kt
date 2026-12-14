@@ -388,6 +388,29 @@ class MainActivity : Activity() {
         /** Connection self-test: reachable / sync / reporting, human reasons.
          *  Result delivered to window.__mbConnTest(jsonString). */
         @JavascriptInterface
+        fun pairPhone(code: String) {
+            thread {
+                val (ok, msg) = LinkDiscovery.pair(applicationContext, code)
+                if (ok) {
+                    Prefs.prefs(applicationContext).edit()
+                        .putString("linkCode", code.trim().uppercase()).apply()
+                    try { Usage.syncToLaptop(applicationContext) } catch (e: Exception) { }
+                }
+                js("window.__mbPairResult && window.__mbPairResult(" +
+                    JSONObject.quote(JSONObject().put("ok", ok).put("message", msg).toString()) + ")")
+            }
+        }
+
+        @JavascriptInterface
+        fun discoverLaptop() {
+            thread {
+                val host = LinkDiscovery.discover(applicationContext)
+                js("window.__mbDiscover && window.__mbDiscover(" +
+                    JSONObject.quote(host ?: "") + ")")
+            }
+        }
+
+        @JavascriptInterface
         fun testConnection() {
             thread {
                 val ctx = applicationContext
@@ -403,7 +426,11 @@ class MainActivity : Activity() {
                         "Laptop answered but refused. Pull the latest Markbook on the laptop and reopen it."
                     else -> "Unexpected reply from laptop. Pull the latest Markbook and reopen it."
                 }
-                val ping = Api.request(ctx, "GET", "/api/ping", null, retries = 1)
+                var ping = Api.request(ctx, "GET", "/api/ping", null, retries = 0)
+                if (!ping.ok) { // same Wi-Fi? find laptop automatically
+                    LinkDiscovery.discover(ctx)
+                    ping = Api.request(ctx, "GET", "/api/ping", null, retries = 1)
+                }
                 val reachable = ping.ok && ping.json?.optBoolean("ok") == true
                 var syncOk = false; var syncErr: String? = ping.error
                 var reportOk = false; var reportErr: String? = ping.error

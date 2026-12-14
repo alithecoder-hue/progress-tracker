@@ -1491,6 +1491,17 @@ function linkHandler(req, res) {
     res.end(); return;
   }
   const url = (req.url || '/').split('?')[0];
+  // Markbook Link: LAN clients must pair (token); localhost/Tailscale trusted.
+  const remote = (req.socket && req.socket.remoteAddress || '').replace('::ffff:', '');
+  const rp = remote.split('.').map(Number);
+  const isTailnet = rp[0] === 100 && rp[1] >= 64 && rp[1] <= 127;
+  const isLocal = remote === '127.0.0.1' || remote === '::1';
+  if (!isLocal && !isTailnet && url !== '/api/ping' && url !== '/api/pair') {
+    const st = loadWidgetState() || {};
+    if (!st.linkToken || req.headers['x-markbook-token'] !== st.linkToken) {
+      return send(401, { ok: false, error: 'pairing required' });
+    }
+  }
   // Optional API key: if set in widget state, require x-api-key header
   try {
     const apiKey = (loadWidgetState() || {}).apiKey;
@@ -1501,6 +1512,29 @@ function linkHandler(req, res) {
   if (req.method === 'GET' && url === '/voice') {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     res.end(VOICE_PAGE);
+    return;
+  }
+  if (req.method === 'POST' && url === '/api/pair') {
+    let raw = '';
+    req.on('data', (c) => { raw += c; if (raw.length > 4096) req.destroy(); });
+    req.on('end', () => {
+      let payload = {};
+      try { payload = JSON.parse(raw || '{}'); } catch (e) {}
+      const st = loadWidgetState() || {};
+      const code = String(payload.code || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+      if (!st.linkCode || code !== st.linkCode) {
+        return send(403, { ok: false, error: 'wrong pairing code' });
+      }
+      if (!st.linkToken) {
+        st.linkToken = require('crypto').randomBytes(24).toString('hex');
+        saveWidgetState(st);
+      }
+      if (Notification.isSupported()) new Notification({
+        title: 'Phone paired with Markbook',
+        body: String(payload.device || 'Your phone') + ' is now connected.',
+        icon: path.join(__dirname, 'build', 'icon.png') }).show();
+      send(200, { ok: true, token: st.linkToken, app: 'markbook', version: app.getVersion() });
+    });
     return;
   }
   if (req.method === 'GET' && url === '/api/ping') {
@@ -1702,6 +1736,57 @@ function linkHandler(req, res) {
   return send(404, { ok: false, error: 'not found', routes: ['GET /', 'GET /api/progress', 'POST /api/state', 'GET /api/summary', 'POST /api/complete', 'POST /api/skip', 'POST /api/undo', 'POST /api/tasks', 'POST /api/focus', 'POST /api/github-check', 'GET /api/now', 'POST /api/phone-activity', 'GET/POST /api/phone-lock', 'POST /api/phone-report', 'POST /api/notify', 'POST /api/show'] });
 }
 
+function linkPairingCode() {
+  const st = loadWidgetState() || {};
+  if (!st.linkCode) {
+    const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+    st.linkCode = Array.from(require('crypto').randomBytes(8))
+      .map((n) => chars[n % chars.length]).join('');
+    saveWidgetState(st);
+  }
+  return st.linkCode;
+}
+function linkLanIps() {
+  const ips = [];
+  for (const ifaces of Object.values(os.networkInterfaces())) {
+    for (const iface of ifaces || []) {
+      if (iface.family !== 'IPv4' || iface.internal) continue;
+      const [a, b] = iface.address.split('.').map(Number);
+      if (a === 192 || a === 10 || (a === 172 && b >= 16 && b <= 31) ||
+          (a === 100 && b >= 64 && b <= 127)) ips.push(iface.address);
+    }
+  }
+  return ips;
+}
+let linkDiscoveryStarted = false;
+function startLinkDiscovery() {
+  if (linkDiscoveryStarted) return;
+  linkDiscoveryStarted = true;
+  linkPairingCode();
+  try {
+    const dgram = require('dgram');
+    const sock = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+    sock.on('error', () => {});
+    sock.on('message', (msg, rinfo) => {
+      if (String(msg).trim() !== 'MARKBOOK_DISCOVER') return;
+      const reply = Buffer.from(JSON.stringify({
+        app: 'markbook', name: os.hostname(), port: LINK_PORT,
+        version: app.getVersion(), ips: linkLanIps() }));
+      sock.send(reply, rinfo.port, rinfo.address, () => {});
+    });
+    sock.bind(17323, () => { try { sock.setBroadcast(true); } catch (e) {} });
+    // Periodic advertisement so phone finds laptop without asking.
+    setInterval(() => {
+      const adv = Buffer.from(JSON.stringify({
+        app: 'markbook-advertise', name: os.hostname(), port: LINK_PORT,
+        version: app.getVersion(), ips: linkLanIps() }));
+      try { sock.send(adv, 17323, '255.255.255.255', () => {}); } catch (e) {}
+    }, 15000);
+  } catch (e) {}
+}
+ipcMain.handle('link:info', () => ({
+  code: linkPairingCode(), ips: linkLanIps(), port: LINK_PORT,
+  paired: !!(loadWidgetState() || {}).linkToken }));
 const linkBoundHosts = new Set();
 function bindLinkHost(host) {
   if (linkBoundHosts.has(host)) return;
@@ -1721,12 +1806,15 @@ function startLinkServer() {
       for (const iface of ifaces || []) {
         if (iface.family !== 'IPv4' || iface.internal) continue;
         const [a, b] = iface.address.split('.').map(Number);
-        if (a === 100 && b >= 64 && b <= 127) bindLinkHost(iface.address);
+        const tailnet = a === 100 && b >= 64 && b <= 127;
+        const lan = a === 192 || a === 10 || (a === 172 && b >= 16 && b <= 31);
+        if (tailnet || lan) bindLinkHost(iface.address);
       }
     }
   };
   scan();
   setInterval(scan, 20000);
+  startLinkDiscovery();
 }
 
 const gotLock = WIDGET_ONLY ? true : app.requestSingleInstanceLock();

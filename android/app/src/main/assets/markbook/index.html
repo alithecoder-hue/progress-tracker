@@ -354,7 +354,7 @@ html,body{height:100%;margin:0!important;padding:0!important;overflow:hidden}
 <button class="row" id="setConnRow"><span class="tasktext"><span class="rt">Laptop connection</span><div class="rs" id="setConnSub">Checking…</div></span><span class="tag">Sync now</span></button>
 <button class="row" data-go="phone"><span class="tasktext"><span class="rt">App limits</span><div class="rs">Instagram, Facebook, YouTube, TikTok</div></span><span class="chev">›</span></button>
 <button class="row" id="setAppInfoRow"><span class="tasktext"><span class="rt">Android App Info</span><div class="rs">All system settings for Markbook</div></span><span class="chev">›</span></button>
-<p class="sub" style="margin:10px 0 0">Markbook · Version 2.1.1 · Your data stays on your phone and laptop.</p></div>
+<p class="sub" style="margin:10px 0 0">Markbook · Version 2.2.0 · Your data stays on your phone and laptop.</p></div>
 </section>
 </div>
 
@@ -897,7 +897,10 @@ if(setConnRow)setConnRow.onclick=function(){if(bridge&&bridge.syncNow)bridge.syn
   '<p class="sub" id="connReason" style="margin-top:8px;line-height:1.55"></p>'+
   '<div class="searchbox" style="margin-top:10px"><input id="connHost" type="text" inputmode="decimal" placeholder="Laptop Tailscale address" autocomplete="off"></div>'+
   '<button class="cta soft" id="connSave">Save laptop address</button>'+
-  '<p class="sub" style="margin-top:8px;line-height:1.55">Find it in Tailscale on your laptop (starts with 100.). Same Tailscale account on phone and laptop, switched on in both places.</p>';
+  '<p class="sub" style="margin-top:8px;line-height:1.55">Same Wi-Fi: laptop is found automatically. Pair once with the code in Markbook Settings on your laptop.</p>'+
+  '<div class="searchbox" style="margin-top:10px"><input id="pairCode" type="text" placeholder="Pairing code from laptop" autocomplete="off" maxlength="12" style="text-transform:uppercase;letter-spacing:2px"></div>'+
+  '<button class="cta" id="pairBtn">Pair phone</button>'+
+  '<p class="sub" id="pairMsg" style="margin-top:8px;line-height:1.55"></p>';
  row.parentNode.insertBefore(box,row.nextSibling);
  var hostInput=document.getElementById('connHost');
  try{hostInput.value=(bridge&&bridge.getBaseUrl?bridge.getBaseUrl():'').replace(/^https?:\/\//,'').split(':')[0]}catch(e){}
@@ -922,6 +925,15 @@ if(setConnRow)setConnRow.onclick=function(){if(bridge&&bridge.syncNow)bridge.syn
    .then(function(){render({tailscale:true,reachable:true,sync:true,reporting:true,reason:''})})
    .catch(function(){render({tailscale:false,reachable:false,sync:false,reporting:false,
      reason:'Laptop did not answer. Open Markbook on the laptop and switch Tailscale on in both places.'})});};
+ window.__mbPairResult=function(json){try{var r=JSON.parse(json);
+   document.getElementById('pairMsg').textContent=r.message;
+   if(r.ok){load();document.getElementById('connTestBtn').click()}}catch(e){}};
+ document.getElementById('pairBtn').onclick=function(){
+  var code=document.getElementById('pairCode').value.trim();
+  if(!code){document.getElementById('pairCode').focus();return}
+  document.getElementById('pairMsg').textContent='Pairing…';
+  if(bridge&&bridge.pairPhone)bridge.pairPhone(code);
+  else document.getElementById('pairMsg').textContent='Pairing is available in the phone app.';};
  document.getElementById('connSave').onclick=function(){
   var host=hostInput.value.trim().replace(/^https?:\/\//,'').split('/')[0].split(':')[0];
   if(!host){hostInput.focus();return}
