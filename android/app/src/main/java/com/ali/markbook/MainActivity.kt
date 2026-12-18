@@ -37,6 +37,8 @@ import kotlin.concurrent.thread
  * admin/tracking/lock/auto-report. Not a native imitation.
  */
 class MainActivity : Activity() {
+    private var pendingOpen: String? = null
+    @Volatile private var ttsFailed = false
     private lateinit var web: WebView
     private var tts: TextToSpeech? = null
     @Volatile private var ttsReady = false
@@ -50,6 +52,7 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7)
         }
+        pendingOpen = intent?.getStringExtra("open")
         try { TrackingService.start(this) } catch (e: Exception) { }
         tts = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
@@ -57,12 +60,14 @@ class MainActivity : Activity() {
                 pendingSpeak?.let { (text, lang) -> speakNow(text, lang) }
                 pendingSpeak = null
             } else {
+                ttsFailed = true
+                pendingSpeak = null
                 runOnUiThread { Toast.makeText(this,
                     "Speech is unavailable on this phone", Toast.LENGTH_LONG).show() }
             }
         }
 
-        window.setDecorFitsSystemWindows(false)
+        if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
         web = WebView(this).apply {
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -90,6 +95,7 @@ class MainActivity : Activity() {
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView?, url: String?) {
                     injectSafeAreaVars()
+                    handlePendingOpen()
                 }
                 override fun shouldOverrideUrlLoading(
                     view: WebView?, request: WebResourceRequest?
@@ -163,11 +169,11 @@ class MainActivity : Activity() {
         val root = FrameLayout(this).apply {
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-            setBackgroundColor(android.graphics.Color.parseColor("#E9E4FB"))
+            setBackgroundColor(android.graphics.Color.parseColor("#0B101D"))
             // First-frame fallback before insets dispatch, so no clipped flash.
             setPadding(0, systemBarHeight("status_bar_height"), 0,
                 systemBarHeight("navigation_bar_height"))
-            setOnApplyWindowInsetsListener { v, insets ->
+            if (Build.VERSION.SDK_INT >= 30) setOnApplyWindowInsetsListener { v, insets ->
                 val bars = insets.getInsets(
                     WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
                 val top = if (bars.top > 0) bars.top
@@ -193,6 +199,26 @@ class MainActivity : Activity() {
                 ReportQueue.flush(applicationContext)
             } catch (e: Exception) { }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingOpen = intent.getStringExtra("open")
+        handlePendingOpen()
+    }
+
+    /** Notification actions: Open task -> Daily tab; Start focus -> 25-min focus. */
+    private fun handlePendingOpen() {
+        val action = pendingOpen ?: return
+        if (!::web.isInitialized) return
+        pendingOpen = null
+        val js = when (action) {
+            "daily" -> "var b=document.querySelector('[data-go=\"daily\"]');if(b)b.click();"
+            "focus25" -> "var f=document.getElementById('focusBtn');if(f&&f.textContent.indexOf('Focusing')<0)f.click();"
+            else -> return
+        }
+        web.postDelayed({ web.evaluateJavascript(js, null) }, 600)
     }
 
     private fun systemBarHeight(name: String): Int {
@@ -279,6 +305,17 @@ class MainActivity : Activity() {
 
     /** Launch installed app by package; fallback deep link, Play Store, web. */
     private fun openApp(pkg: String, fallbackUrl: String): Boolean {
+        // Specific deep link (search/course/feed): let the app/browser
+        // resolve the exact URL instead of dumping Ali on the home screen.
+        try {
+            val uri = Uri.parse(fallbackUrl)
+            val specific = (uri.path?.length ?: 0) > 1 || uri.query != null
+            if (specific) {
+                startActivity(Intent(Intent.ACTION_VIEW, uri)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return true
+            }
+        } catch (e: Exception) { }
         val launch = packageManager.getLaunchIntentForPackage(pkg)
         if (launch != null) {
             return try {
@@ -352,7 +389,7 @@ class MainActivity : Activity() {
                 .put("charging", charging)
                 .put("currentApp", prefs.getString("currentApp", "") ?: "")
                 .put("currentPkg", prefs.getString("currentPkg", "") ?: "")
-                .put("notificationsToday", prefs.getInt("notifCount", 0))
+                .put("notificationsToday", if (prefs.getString("notifDate", "") == Prefs.todayKey()) prefs.getInt("notifCount", 0) else 0)
                 .put("shortsMinutes", prefs.getInt("shortsMinutes:${Prefs.todayKey()}", 0))
                 .put("budgets", Budgets.toJson(ctx))
                 .put("useful", usefulArr)
@@ -488,20 +525,14 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun adminAction(key: String, arg: String) {
             runOnUiThread {
-                val msg = Admin.action(this@MainActivity, key)
+                val msg = Admin.action(this@MainActivity, key, arg)
                 Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
             }
         }
 
         @JavascriptInterface
-        fun setBudget(pkg: String, minutes: Int) {
-            Budgets.setLimit(this@MainActivity, pkg, minutes)
-            ReportQueue.enqueue(
-                this@MainActivity, "budget-change",
-                "${Budgets.defaults[pkg]?.first ?: pkg} budget set to ${minutes}m/day on phone",
-                false, JSONObject().put("package", pkg).put("minutes", minutes)
-            )
-        }
+        fun setBudget(pkg: String, minutes: Int): String =
+            "App limits can only be changed on your laptop Markbook."
 
         @JavascriptInterface
         fun openExternal(url: String) {
@@ -520,6 +551,12 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun speak(text: String, lang: String) {
+            if (ttsFailed) {
+                runOnUiThread { Toast.makeText(this@MainActivity,
+                    "Speech unavailable — install a text-to-speech engine in Settings",
+                    Toast.LENGTH_LONG).show() }
+                return
+            }
             if (!ttsReady) {
                 pendingSpeak = Pair(text, lang)
                 runOnUiThread { Toast.makeText(this@MainActivity,
@@ -634,7 +671,7 @@ class MainActivity : Activity() {
         // Refresh permission/budget UI if Phone section is open; auto-report.
         if (::web.isInitialized) {
             web.evaluateJavascript(
-                "var a=document.querySelector('#nav button.active'); if(a && a.dataset.view==='phone' && window.__markbookRenderPhone) window.__markbookRenderPhone();",
+                "if(window.__markbookReal&&window.__markbookReal.load)window.__markbookReal.load();",
                 null
             )
         }
@@ -650,15 +687,9 @@ class MainActivity : Activity() {
     override fun onBackPressed() {
         if (!::web.isInitialized) { super.onBackPressed(); return }
         web.evaluateJavascript(
-            "(function(){var m=document.getElementById('modalBackdrop');" +
-            "if(m && !m.hidden){m.hidden=true;return 'modal';}" +
-            "var a=document.querySelector('#nav button.active');" +
-            "if(a && a.dataset.view!=='dashboard'){" +
-            "var d=document.querySelector('#nav button[data-view=dashboard]');" +
-            "if(d){d.click();return 'dashboard';}}" +
-            "return 'exit';})()"
+            "(function(){return window.__markbookBack ? String(window.__markbookBack()) : 'false'})()"
         ) { result ->
-            if (result == null || result.contains("exit")) {
+            if (result == null || !result.contains("true")) {
                 @Suppress("DEPRECATION") super.onBackPressed()
             }
         }

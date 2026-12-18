@@ -194,6 +194,31 @@ h1{font-size:clamp(38px,4.4vw,62px);line-height:.98;letter-spacing:-2.5px;margin
 @media(max-width:1180px){.wrap{grid-template-columns:minmax(360px,430px) 1fr}.intro{grid-column:1/-1;padding-top:6px}.intro h1{max-width:640px}}
 @media(max-width:760px){body{padding:16px 12px calc(26px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}.wrap{grid-template-columns:1fr;gap:22px}.phone{height:min(780px,calc(100svh - 40px))}.qa{position:static;max-height:none}h1{font-size:40px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ===== Shared Markbook design system (same as laptop v4) =====
+   One product, two layouts: identical tokens, type, cards, radius,
+   logo treatment and dark theme; phone only adapts layout. */
+:root{--v4-bg:#eef1f6;--v4-card:#fff;--v4-ink:#151a26;--v4-muted:#697386;--v4-line:#e2e7f0;--v4-dark:#101522;--v4-lime:#b7f04a;--v4-cyan:#38d6c4;--v4-coral:#ff7a59;--v4-violet:#9b8cff;--v4-shadow:0 18px 45px rgba(20,28,48,.09)}
+body{font-family:Inter,"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;background:var(--v4-bg);color:var(--v4-ink)}
+.screen{background:var(--v4-bg)}
+.status{color:var(--v4-ink)}
+.apphead b,.greet,.card h3,.kpi strong,.bigword,.sheet h3{color:var(--v4-ink);letter-spacing:-.02em}
+.apphead span,.sub,.kpi span,.hint2{color:var(--v4-muted)}
+.card,.row,.kpi{background:var(--v4-card);border:1px solid var(--v4-line);border-radius:22px;box-shadow:var(--v4-shadow)}
+.nav{background:linear-gradient(180deg,#111827,#0b101d);border-top:0}
+.nav button{color:#cbd5e1}
+.nav button.on{color:#131a0d}
+.nav button.on .ind{background:var(--v4-lime);color:#131a0d;border-radius:12px}
+.eyebrow{color:#5b8f16}
+.walk,.btn-dark{background:var(--v4-dark);color:#fff;border-radius:14px}
+.meter i{background:var(--v4-lime)}
+.screen.dark{background:#0b101d}
+.screen.dark .card,.screen.dark .row,.screen.dark .kpi{background:#151a26;border-color:#2b3852;box-shadow:none}
+.screen.dark .status,.screen.dark .apphead b,.screen.dark .greet,.screen.dark .card h3,.screen.dark .kpi strong,.screen.dark .bigword,.screen.dark .sheet h3{color:#f4f7fb}
+.screen.dark .apphead span,.screen.dark .sub,.screen.dark .kpi span{color:#94a3b8}
+.screen.dark .nav{background:linear-gradient(180deg,#111827,#0b101d)}
+.screen.dark .nav button.on .ind{background:var(--v4-lime);color:#131a0d}
+.screen.dark .sheet{background:#151a26}
 </style>
 <style>
 /* exact artifact UI, full-screen on real phone */
@@ -354,7 +379,7 @@ html,body{height:100%;margin:0!important;padding:0!important;overflow:hidden}
 <button class="row" id="setConnRow"><span class="tasktext"><span class="rt">Laptop connection</span><div class="rs" id="setConnSub">Checking…</div></span><span class="tag">Sync now</span></button>
 <button class="row" data-go="phone"><span class="tasktext"><span class="rt">App limits</span><div class="rs">Instagram, Facebook, YouTube, TikTok</div></span><span class="chev">›</span></button>
 <button class="row" id="setAppInfoRow"><span class="tasktext"><span class="rt">Android App Info</span><div class="rs">All system settings for Markbook</div></span><span class="chev">›</span></button>
-<p class="sub" style="margin:10px 0 0">Markbook · Version 2.2.0 · Your data stays on your phone and laptop.</p></div>
+<p class="sub" style="margin:10px 0 0">Markbook · Version 2.3.0 · Your data stays on your phone and laptop.</p></div>
 </section>
 </div>
 
@@ -383,13 +408,6 @@ html,body{height:100%;margin:0!important;padding:0!important;overflow:hidden}
 <button class="sheetitem danger" id="logoutRow"><span class="sic"><svg viewBox="0 0 24 24"><path d="M9 21H6a2 2 0 01-2-2V5a2 2 0 012-2h3M16 17l5-5-5-5M21 12H9"/></svg></span><span><b id="logoutLabel">Log out</b><small>Your data stays on your laptop</small></span></button>
 </div>
 
-<div class="sheet" id="settingsSheet" role="dialog" aria-label="Settings">
-<div class="handle"></div><h3>Settings</h3>
-<div class="sheetitem"><span class="sic"><svg viewBox="0 0 24 24"><path d="M18 9a6 6 0 10-12 0c0 6-2.5 7-2.5 7h17S18 15 18 9"/><path d="M10 20a2.2 2.2 0 004 0"/></svg></span><span><b>Notifications</b><small>Reminders &amp; limit warnings</small></span><button class="switch" role="switch" aria-checked="true" id="notifSwitch" aria-label="Notifications"><i></i></button></div>
-<div class="sheetitem"><span class="sic"><svg viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 119.5 4a7 7 0 0010.5 10.5z"/></svg></span><span><b>Dark theme</b><small>Easier at night</small></span><button class="switch" id="themeSwitch" role="switch" aria-checked="false" aria-label="Dark theme"><i></i></button></div>
-<div class="sheetitem"><span class="sic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg></span><span><b>App limits</b><small>Instagram, Facebook, Shorts, TikTok</small></span><button class="switch" role="switch" aria-checked="true" id="limitsSwitch" aria-label="App limits"><i></i></button></div>
-<div class="sheetitem"><span class="sic"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 11-2.6-6.4M21 3v6h-6"/></svg></span><span><b>Auto-report</b><small>Send progress to laptop automatically</small></span><button class="switch" role="switch" aria-checked="true" id="reportSwitch" aria-label="Auto-report"><i></i></button></div>
-</div>
 
 <div class="sheet" id="searchSheet" role="dialog" aria-label="Search">
 <div class="handle"></div>
@@ -557,18 +575,19 @@ function $(s){return document.querySelector(s)} function $all(s){return Array.pr
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function key(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
 function today(){return key(new Date())} function addDays(k,n){var d=new Date(k+'T12:00:00');d.setDate(d.getDate()+n);return key(d)}
-function fmtMin(m){m=Math.round(m||0);if(!m)return '0m';var h=Math.floor(m/60);return h?h+'h '+(m%60)+'m':m+'m'}
+function fmtMin(m){m=Math.max(0,Math.round(m||0));var h=Math.floor(m/60),mm=m%60;if(!h)return mm+(mm===1?' min':' mins');if(!mm)return h+(h===1?' hour':' hours');return h+(h===1?' hour ':' hours ')+mm+(mm===1?' min':' mins')}
+function fmtMinShort(m){m=Math.max(0,Math.round(m||0));var h=Math.floor(m/60),mm=m%60;return h?(mm?h+'h '+mm+'m':h+'h'):mm+'m'}
 function store(k,v){try{if(bridge&&bridge.storageSet)bridge.storageSet(k,v);else localStorage.setItem(k,v)}catch(e){}}
 function readStore(k){try{if(bridge&&bridge.storageGet)return bridge.storageGet(k)||'';return localStorage.getItem(k)||''}catch(e){return ''}}
 var S=null,online=false,phone=null,realTasks=[],queue=[];
 try{queue=JSON.parse(readStore('mb-queue')||'[]')}catch(e){queue=[]}
-function saveQueue(){store('mb-queue',JSON.stringify(queue.slice(-50)))}
+function saveQueue(){if(queue.length>50)queue=queue.slice(-50);store('mb-queue',JSON.stringify(queue))}
 function setText(id,t){var e=document.getElementById(id);if(e)e.textContent=t}
 function setMeter(id,p){var e=document.getElementById(id);if(e)e.style.width=Math.max(0,Math.min(100,p||0))+'%'}
 
 /* ---------- German: 60 A1 words, 5/day rotating by date ---------- */
 var WORDS=[["der Apfel","the apple","Der Apfel ist rot."],["das Wasser","the water","Ich trinke Wasser."],["der Hund","the dog","Der Hund ist klein."],["die Zeit","the time","Die Zeit vergeht schnell."],["das Haus","the house","Das Haus ist groß."],["der Freund","the friend","Mein Freund hilft mir."],["die Arbeit","the work","Die Arbeit beginnt um neun."],["das Buch","the book","Das Buch ist interessant."],["der Tag","the day","Heute ist ein guter Tag."],["die Nacht","the night","Die Nacht ist ruhig."],["das Geld","the money","Das Geld liegt auf dem Tisch."],["der Weg","the way","Der Weg ist lang."],["die Stadt","the city","Die Stadt ist laut."],["das Leben","the life","Das Leben ist schön."],["der Kopf","the head","Mein Kopf tut weh."],["die Hand","the hand","Gib mir deine Hand."],["das Herz","the heart","Mein Herz schlägt schnell."],["der Morgen","the morning","Am Morgen trinke ich Tee."],["die Sprache","the language","Deutsch ist eine Sprache."],["das Ziel","the goal","Mein Ziel ist klar."],["der Mut","courage","Mut ist, weiterzumachen."],["die Geduld","patience","Geduld hilft beim Lernen."],["die Schule","the school","Die Schule beginnt früh."],["der Lehrer","the teacher","Der Lehrer erklärt gut."],["die Frage","the question","Ich habe eine Frage."],["die Antwort","the answer","Die Antwort ist richtig."],["das Essen","the food","Das Essen ist warm."],["der Kaffee","the coffee","Der Kaffee ist heiß."],["die Milch","the milk","Die Milch ist frisch."],["das Brot","the bread","Das Brot liegt hier."],["der Tisch","the table","Der Tisch ist rund."],["der Stuhl","the chair","Der Stuhl ist bequem."],["die Tür","the door","Die Tür ist offen."],["das Fenster","the window","Das Fenster ist sauber."],["der Schlüssel","the key","Wo ist der Schlüssel?"],["die Straße","the street","Die Straße ist breit."],["das Auto","the car","Das Auto fährt schnell."],["der Zug","the train","Der Zug kommt um zehn."],["die Reise","the trip","Die Reise war schön."],["das Wetter","the weather","Das Wetter ist gut heute."],["die Sonne","the sun","Die Sonne scheint."],["der Regen","the rain","Der Regen ist kalt."],["der Winter","the winter","Im Winter ist es kalt."],["der Sommer","the summer","Im Sommer ist es warm."],["die Familie","the family","Meine Familie ist groß."],["die Mutter","the mother","Meine Mutter kocht gut."],["der Vater","the father","Mein Vater arbeitet viel."],["das Kind","the child","Das Kind spielt draußen."],["die Schwester","the sister","Meine Schwester lernt Deutsch."],["der Bruder","the brother","Mein Bruder ist jung."],["die Gesundheit","health","Gesundheit ist wichtig."],["der Körper","the body","Sport ist gut für den Körper."],["die Übung","the exercise","Die Übung ist leicht."],["das Wort","the word","Dieses Wort ist neu."],["der Satz","the sentence","Der Satz ist kurz."],["die Geschichte","the story","Die Geschichte ist spannend."],["die Musik","the music","Ich liebe Musik."],["der Film","the film","Der Film beginnt jetzt."],["die Zukunft","the future","Die Zukunft beginnt heute."],["der Anfang","the beginning","Der Anfang ist schwer."]];
-var gIdx=0,gDay=Math.floor(Date.now()/86400000),gWords=[];
+var gIdx=0,gDay=Math.floor((Date.now()-new Date().getTimezoneOffset()*60000)/86400000),gWords=[];
 for(var gi=0;gi<5;gi++)gWords.push(WORDS[(gDay*5+gi)%WORDS.length]);
 var gKnown={};try{gKnown=JSON.parse(readStore('mb-german-known')||'{}')}catch(e){}
 function renderGerman(){
@@ -612,10 +631,15 @@ function post(path,body,queueable){
  return fetchT(base()+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})},7000)
  .then(function(r){if(!r.ok)throw new Error(r.status);return r.json().catch(function(){return{}})})
  .then(function(j){setConn(true);return j})
- .catch(function(e){setConn(false);if(queueable){queue.push({path:path,body:body,at:Date.now()});saveQueue()}throw e});
+ .catch(function(e){setConn(false);var code=parseInt(e&&e.message,10);if(queueable&&!(code>=400&&code<500)){queue.push({path:path,body:body,at:Date.now()});saveQueue()}throw e});
 }
-function flushQueue(){if(!queue.length)return;var item=queue[0];
- post(item.path,item.body,false).then(function(){queue.shift();saveQueue();flushQueue();load()}).catch(function(){});}
+var flushing=false;
+function flushQueue(){if(flushing||!queue.length)return;flushing=true;var item=queue[0];
+ post(item.path,item.body,false).then(function(){queue.shift();saveQueue();flushing=false;flushQueue();load()})
+ .catch(function(e){flushing=false;
+  // Poison item (4xx except auth): drop it so FIFO never blocks forever.
+  var code=parseInt(e&&e.message,10);
+  if(code>=400&&code<500&&code!==401&&code!==403){queue.shift();saveQueue();flushQueue()}});}
 function report(type,msg){if(bridge&&bridge.reportEvent){try{bridge.reportEvent(type,msg,'false');return}catch(e){}}
  post('/api/phone-report',{type:type,message:msg,important:false},true).catch(function(){});}
 function load(){
@@ -687,8 +711,8 @@ function apply(){
    el.className=r>=.8?'l4':r>=.55?'l3':r>=.3?'l2':r>0?'l1':'';heat.appendChild(el)}}
  // hour x day from real activity timestamps (7 rows x 12 two-hour blocks)
  var grid=[];for(var r2=0;r2<7;r2++)grid.push(new Array(12).fill(0));
- ((S&&S.activity)||[]).forEach(function(a){if(!a.at)return;var dt=new Date(a.at);grid[(dt.getDay()+6)%7][Math.floor(dt.getHours()/2)]+=a.minutes||1});
- logs().forEach(function(l){if(!l.at)return;var dt=new Date(l.at);grid[(dt.getDay()+6)%7][Math.floor(dt.getHours()/2)]+=l.minutes||5});
+ ((S&&S.activity)||[]).forEach(function(a){if(!a.at)return;var dt=new Date(a.at);if(isNaN(dt))return;grid[(dt.getDay()+6)%7][Math.floor(dt.getHours()/2)]+=a.minutes||1});
+ logs().forEach(function(l){if(!l.at)return;var dt=new Date(l.at);if(isNaN(dt))return;grid[(dt.getDay()+6)%7][Math.floor(dt.getHours()/2)]+=l.minutes||5});
  var hh=document.getElementById('hourHeat'),max=0,best={v:0,r:0,c:0};
  grid.forEach(function(row,r){row.forEach(function(v,c){max=Math.max(max,v);if(v>best.v)best={v:v,r:r,c:c}})});
  if(hh){hh.innerHTML='';grid.forEach(function(row){row.forEach(function(v){var e=document.createElement('i');
@@ -703,7 +727,7 @@ function apply(){
   var arc=document.getElementById('energyArc');if(arc)arc.setAttribute('stroke-dasharray',(energy/100*226)+' 226');
   setText('energyHint',energy>=65?'Good moment for one hard task.':energy>=40?'Steady — finish one open task.':'Waste is winning today — one small useful step now.');
  }else{setText('energyPct','—');setText('energyLabel','No data yet');setText('distractLabel','No data yet')}
- renderTasksReal();renderCodingCareer();renderReviews();renderSearchNotifs(deadlines);
+ renderTasksReal();renderTaskActions();renderCodingCareer();renderReviews();renderSearchNotifs(deadlines);
 }
 /* tasks */
 function renderTasksReal(){
@@ -713,6 +737,60 @@ function renderTasksReal(){
    tasks.push([rt.title,(rt.t.category||'Daily')+(rt.t.due?' · due '+rt.t.due:''),rt.t.priority==='High'?'hot':'',rt.t.priority==='High'?'Urgent':'Today',rt.done])});
   doneBase=0;if(typeof renderTasks==='function')renderTasks();}
 }
+
+/* Phone task actions: complete / skip / undo, all levels, offline-queued,
+   idempotent opIds so streak/momentum/XP never double-count. */
+function taskOp(action,t){
+ var opId='phone-'+t.id+'-'+action+'-'+Date.now()+'-'+Math.floor(Math.random()*1e6);
+ var body={taskId:t.id,title:t.title,opId:opId,via:'phone'};
+ if(action==='skip')body.reason='Skipped on phone';
+ post('/api/'+action,body,true)
+  .then(function(){if(typeof toast==='function')toast(action==='complete'?'Done ✓ synced to laptop':action==='skip'?'Skipped · synced':'Undone · synced');load()})
+  .catch(function(){if(typeof toast==='function')toast('Offline — queued, will sync automatically')});
+}
+function actionBar(t,state){
+ return '<div class="task-actions" style="display:flex;gap:8px;margin:4px 0 12px">'+
+  (state!=='done'?'<button class="cta" style="flex:1" data-task-op="complete" data-id="'+t.id+'">✓ Done</button>':'')+
+  (state==='open'?'<button class="cta soft" style="flex:1" data-task-op="skip" data-id="'+t.id+'">Skip</button>':'')+
+  (state!=='open'?'<button class="cta soft" style="flex:1" data-task-op="undo" data-id="'+t.id+'">Undo</button>':'')+
+  (!t.plan?'<button class="cta soft" data-task-edit="'+t.id+'">Edit</button><button class="cta soft" data-task-del="'+t.id+'">Delete</button>':'<span class="sub">Plan task</span>')+'</div>';
+}
+function renderTaskActions(){
+ var tk=today(),list=document.getElementById('taskList');if(!list)return;
+ var rows=list.querySelectorAll('.row');
+ realTasks.forEach(function(rt,i){
+   var row=rows[i];if(!row||row.nextSibling&&row.nextSibling.className==='task-actions')return;
+   var log=logs().filter(function(l){return l.taskId===rt.id&&l.date===tk})[0];
+   row.insertAdjacentHTML('afterend',actionBar(rt.t,log?(log.status==='done'?'done':'skipped'):'open'));
+ });
+ // Weekly + monthly/plan tasks actionable on phone too
+ var host=document.getElementById('planTasks');
+ if(!host){host=document.createElement('div');host.id='planTasks';list.parentNode.insertBefore(host,list.nextSibling);}
+ var plan=tasksAll().filter(function(x){return x.level==='weekly'||x.level==='monthly'});
+ host.innerHTML='<div class="card"><div class="head"><h3>Weekly & plan tasks</h3><span class="tag">'+plan.length+'</span></div>'+
+  plan.map(function(x){
+    var log=logs().filter(function(l){return l.taskId===x.id&&l.date>=addDays(tk,-31)})[0];
+    var st=log?(log.status==='done'?'done':'skipped'):'open';
+    return '<div class="limit">'+esc(x.title)+' <span>'+x.level+' · '+st+'</span></div>'+actionBar(x,st);
+  }).join('')+'</div>'+
+  '<div class="card"><div class="head"><h3>Daily lanes</h3><span class="tag">Balanced</span></div>'+
+  '<p class="sub">YouTube: Du und Du Mon–Fri + weekend · Stille Denker midweek · Colombia weekly · Sunday review.<br>'+
+  'Ubuntu pro tip 10 min · AI discovery 10 min · IT fundamentals 20 min · Coding rotation · Coursera 1 hour.<br>'+
+  'Random video 15-30 min today: <strong>'+['Study','MS / PhD abroad','Life abroad','Podcast','Technology','Skill','Funny','Wildcard'][Math.floor((Date.now()-new Date(new Date().getFullYear(),0,0))/86400000)%8]+'</strong> — one long-form video, Shorts do not count, auto-detected at 15 mins. Small lanes, no overload.</p></div>';
+}
+document.addEventListener('click',function(e){
+ var ed=e.target.closest&&e.target.closest('[data-task-edit],[data-task-del]');
+ if(ed){e.stopPropagation();e.preventDefault();
+   var id=ed.dataset.taskEdit||ed.dataset.taskDel;
+   var task=tasksAll().filter(function(x){return x.id===id})[0];if(!task||task.plan)return;
+   if(ed.dataset.taskDel){if(confirm('Delete "'+task.title+'"?'))post('/api/delete-task',{taskId:id},true).then(load).catch(function(){toast('Offline — queued')});}
+   else{showEditTask(task)}
+   return;}
+ var b=e.target.closest&&e.target.closest('[data-task-op]');if(!b||b.disabled)return;b.disabled=true;
+ e.stopPropagation();e.preventDefault();
+ var t=tasksAll().filter(function(x){return x.id===b.dataset.id})[0];if(t)taskOp(b.dataset.taskOp,t);
+},true);
+
 function renderCodingCareer(){
  var tk=today(),coding=tasksAll().filter(function(t){return/coding|github|leetcode|web dev|smart campus/i.test((t.category||'')+' '+t.title)});
  var open=coding.filter(function(t){return !logs().some(function(l){return l.taskId===t.id&&l.status==='done'&&l.date===tk})});
@@ -738,10 +816,19 @@ function renderCodingCareer(){
  setText('linkedinText',liMin?'You spent '+fmtMin(liMin)+' on LinkedIn today (real tracking).':'No LinkedIn time tracked yet today. One useful visit counts.');
  var course=tasksAll().filter(function(t){return/coursera|course/i.test((t.category||'')+' '+t.title)})[0];
  var courseDone=course&&logs().some(function(l){return l.taskId===course.id&&l.status==='done'&&l.date===tk});
- setText('courseraTag',course?(course.due?'Due '+course.due:'In your plan'):'—');
- setText('courseraText',course?course.title:'No Coursera task in your laptop list yet.');
- setText('courseraPct',course?(courseDone?'Done today':'Open today'):'—');setMeter('courseraMeter',courseDone?100:0);
+ var cDay=Math.max(1,Math.min(182,Math.floor((new Date(tk)-new Date('2026-12-18'))/86400000)+1));
+ var cPhase=tk<'2027-03-01'?'Machine Learning Specialization (Andrew Ng)':tk<'2027-04-01'?'Generative AI with LLMs + RAG project':tk<'2027-06-01'?'Deep Learning Specialization 1–3':'Portfolio: certificates + 3 projects';
+ setText('courseraTag','Day '+cDay+' / 182 · ends 18 Jun 2027');
+ setText('courseraText',cPhase+' · 1 hour today, 7 hours/week target. '+(courseDone?'Done today ✓':'Session open.'));
+ setText('courseraPct',courseDone?'Done today':'Open today');setMeter('courseraMeter',courseDone?100:Math.round(cDay/182*100));
  var ct=document.getElementById('careerTask');
+ if(ct && !document.getElementById('setupPlanCard')){
+   var months=[['Dec 2026','ML C1 supervised · Smart Campus ML data+baseline · Post: Day 1'],['Jan 2027','ML C2 neural nets/trees · Room recommendation v1 · demo post'],['Feb 2027','ML C3 finish · certificate · Smart Campus ML v1.0'],['Mar 2027','GenAI with LLMs · RAG notes app · RAG demo post'],['Apr 2027','DL 1–2 · classifier v1 · backprop post'],['May 2027','DL 3 · classifier deployed · certificate post'],['Jun 2027','Portfolio: 3 projects, pinned repos, internship applications · ends 18 Jun']];
+   var ym=tk.slice(0,7);
+   ct.insertAdjacentHTML('beforebegin','<div class="card" id="setupPlanCard"><div class="head"><h3>6-Month Setup Plan</h3><span class="tag">Day '+cDay+'/182</span></div>'+
+   '<p class="sub">18 Dec 2026 → 18 Jun 2027 · ~7 hours/week: 5×1h Coursera + 1h project/GitHub + 1h LinkedIn. Weekly GitHub push + README, weekly LinkedIn post, monthly project milestone.</p>'+
+   months.map(function(m){return '<div class="limit">'+m[0]+' <span>'+m[1]+'</span></div>'}).join('')+'</div>');
+ }
  if(ct){var urgent=tasksAll().filter(function(t){return(t.due||t.dueDate)&&((t.due||t.dueDate)>=tk)}).sort(function(a,b){return (a.due||a.dueDate)<(b.due||b.dueDate)?-1:1})[0];
   ct.innerHTML=urgent?'<button class="row" data-go="daily"><span class="check"></span><span class="tasktext"><span class="rt">'+esc(urgent.title)+'</span><div class="rs">Due '+esc(urgent.due||urgent.dueDate)+'</div></span><span class="tag hot">Urgent</span></button>':'';}
 }
@@ -760,7 +847,7 @@ function renderReviews(){
   setText('reviewWaste',(ch<=0?'▼ ':'▲ ')+Math.abs(ch)+'%');setMeter('reviewWasteMeter',Math.min(100,wasteNow/Math.max(1,wastePrev)*50));
  }else{setText('reviewWaste',wasteNow?fmtMin(wasteNow)+' this week':'—');setMeter('reviewWasteMeter',wasteNow?50:0)}
  // honest insight from real hour pattern
- var hours=new Array(24).fill(0);logs().forEach(function(l){if(l.at&&l.status==='done')hours[new Date(l.at).getHours()]++});
+ var hours=new Array(24).fill(0);logs().forEach(function(l){if(l.at&&l.status==='done'){var hh2=new Date(l.at).getHours();if(!isNaN(hh2))hours[hh2]++}});
  var bh=hours.indexOf(Math.max.apply(null,hours));
  setText('reviewInsight',hours[bh]?'You complete most tasks around '+bh+':00 ('+hours[bh]+' completions tracked). Protect that window for hard tasks.':'Not enough real activity yet for an honest insight.');
  var sun=new Date();sun.setDate(sun.getDate()+((7-sun.getDay())%7||7));
@@ -778,7 +865,7 @@ function renderSearchNotifs(deadlines){
  (deadlines||[]).slice(0,3).forEach(function(x){notifs.push({t:x.t.title,s:'Due '+x.due,go:'daily'})});
  if(phone&&phone.budgets&&phone.usage){phone.budgets.forEach(function(b){
    var used=(phone.usage.apps||[]).filter(function(a){return a.package===b.package})[0];
-   if(used&&b.minutes&&used.minutes>=b.minutes*0.8)notifs.push({t:b.label+' at '+used.minutes+' of '+b.minutes+' min',s:'Near your limit',go:'phone'})});}
+   if(used&&b.minutes&&used.minutes>=b.minutes*0.8)notifs.push({t:b.label+' at '+fmtMin(used.minutes)+' of '+fmtMin(b.minutes),s:'Near your limit',go:'phone'})});}
  var nl=document.getElementById('notifList');
  if(nl)nl.innerHTML=notifs.length?notifs.map(function(n){return '<button class="sheetitem" data-go="'+n.go+'"><span><b>'+esc(n.t)+'</b><small>'+esc(n.s)+'</small></span><span class="chev">›</span></button>'}).join('')
   :'<p class="sub" style="padding:6px">No notifications yet.</p>';
@@ -799,7 +886,7 @@ function wireNative(){
  if(ll){ll.innerHTML=(phone.budgets||[]).map(function(b){
    var used=(u.apps||[]).filter(function(a){return a.package===b.package})[0];
    var mins=used?used.minutes:0,pct=b.minutes?Math.min(100,mins/b.minutes*100):0;
-   return '<div class="limit">'+esc(b.label.replace(' (Shorts watch)',''))+' <span>'+mins+' / '+b.minutes+' min'+(b.installed?'':' · not installed')+'</span></div><div class="meter"><i style="width:'+pct+'%"></i></div>'}).join('')||'<p class="sub">No limits set.</p>'}
+   return '<div class="limit">'+esc(b.label.replace(' (Shorts watch)',''))+' <span>'+fmtMin(mins)+' / '+fmtMin(b.minutes)+(b.installed?'':' · not installed')+'</span></div><div class="meter"><i style="width:'+pct+'%"></i></div>'}).join('')||'<p class="sub">No limits set.</p>'}
  var labels={usage:'Usage access',accessibility:'App tracking',notificationListener:'Notification counting',deviceAdmin:'Device admin',battery:'Battery unrestricted',overlay:'Focus blocker',exactAlarm:'Exact alarms',notifications:'Notifications'};
  var permHtml=phone.permissions?Object.keys(labels).map(function(k){
    var on=!!phone.permissions[k];
@@ -809,7 +896,7 @@ function wireNative(){
  setText('setConnSub',online?'Connected to your laptop':'Offline — will sync automatically');
  var dark=document.querySelector('.screen').classList.contains('dark');
  setText('setThemeTag',dark?'On':'Off');
- if(phone.lock&&phone.lock.active)setText('lockBtn','Locked · '+phone.lock.minutesLeft+' min left · unlock on laptop');
+ if(phone.lock&&phone.lock.active)setText('lockBtn','Locked · '+fmtMin(phone.lock.minutesLeft)+' left · unlock on laptop');
  if(S)apply();
 }
 /* actions */
@@ -817,32 +904,56 @@ function openUrl(url){if(bridge&&bridge.openExternal)bridge.openExternal(url);el
 function openApp(pkg,url){if(bridge&&bridge.openApp)bridge.openApp(pkg,url);else openUrl(url)}
 var list=document.getElementById('taskList');
 if(list)list.addEventListener('click',function(e){
+ // Capture phase: artifact row onclick re-renders and detaches the row,
+ // so read the index/state before that happens.
  var row=e.target.closest&&e.target.closest('.row');if(!row)return;
  var idx=Array.prototype.indexOf.call(list.querySelectorAll('.row'),row),t=realTasks[idx];if(!t)return;
- var nowDone=row.classList.contains('done');
- post(nowDone?'/api/complete':'/api/undo',{taskId:t.id,title:t.title},true)
+ var nowDone=!t.done;
+ post(nowDone?'/api/complete':'/api/undo',{taskId:t.id,title:t.title,opId:'phone-row-'+t.id+'-'+Date.now(),via:'phone'},true)
   .then(function(){t.done=nowDone;load()}).catch(function(){if(typeof toast==='function')toast('Offline — will sync automatically')});
-});
+},true);
 /* quick add: real input sheet (WebView prompt is unreliable) */
 var qa=document.getElementById('quickAdd');
 if(qa)qa.addEventListener('click',function(e){e.stopImmediatePropagation();e.preventDefault();showQuickAdd()},true);
 function showQuickAdd(){
  var old=document.getElementById('qaSheet');if(old)old.remove();
  var sh=document.createElement('div');sh.className='sheet on';sh.id='qaSheet';
- sh.innerHTML='<div class="handle"></div><h3>Quick add task</h3><div class="searchbox"><input id="qaInput" type="text" placeholder="Task title…" autocomplete="off" maxlength="90"></div><button class="cta" id="qaSave">Add task</button>';
+ sh.innerHTML='<div class="handle"></div><h3>Add your task</h3><div class="searchbox"><input id="qaInput" type="text" placeholder="Task title…" autocomplete="off" maxlength="90"></div>'+
+ '<div style="display:flex;gap:8px;margin:10px 0"><select id="qaLevel" style="flex:1;padding:12px;border-radius:12px"><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select>'+
+ '<input id="qaCat" placeholder="Category" maxlength="30" style="flex:1;padding:12px;border-radius:12px"></div>'+
+ '<div class="searchbox"><input id="qaLink" type="url" placeholder="Link (optional) https://…" maxlength="300"></div>'+
+ '<button class="cta" id="qaSave">Add task</button>';
  document.querySelector('.screen').appendChild(sh);
  var sc=document.getElementById('scrim');if(sc)sc.classList.add('on');
  var input=document.getElementById('qaInput');setTimeout(function(){input.focus()},80);
  function close(){sh.remove();if(sc)sc.classList.remove('on')}
- if(sc)sc.onclick=close;
+ if(sc){if(!sc._origOnclick)sc._origOnclick=sc.onclick;sc.onclick=function(){close();if(sc._origOnclick)sc._origOnclick()}}
  function save(){var title=input.value.trim();if(!title){input.focus();return}
   if(realTasks.some(function(t){return t.title.toLowerCase()===title.toLowerCase()})){if(typeof toast==='function')toast('That task already exists');return}
   // immediate UI
   realTasks.push({id:'pending-'+Date.now(),title:title,done:false,t:{title:title,category:'Personal',priority:'Medium'}});
   if(typeof tasks!=='undefined'){tasks.push([title,'Personal','','Today',false]);doneBase=0;renderTasks()}
+  var lvl=(document.getElementById('qaLevel')||{}).value||'daily';
+  var cat=(document.getElementById('qaCat')||{}).value||'Personal';
+  var lnk=(document.getElementById('qaLink')||{}).value||'';
   close();if(typeof toast==='function')toast('Added: '+title);
-  post('/api/tasks',{title:title,level:'daily'},true).then(load)
+  post('/api/tasks',{title:title,level:lvl,category:cat,link:lnk},true).then(load)
    .catch(function(){if(typeof toast==='function')toast('Saved on phone — will sync to laptop')});}
+ document.getElementById('qaSave').onclick=save;
+ input.addEventListener('keydown',function(ev){if(ev.key==='Enter')save()});
+}
+function showEditTask(task){
+ var old=document.getElementById('qaSheet');if(old)old.remove();
+ var sh=document.createElement('div');sh.className='sheet on';sh.id='qaSheet';
+ sh.innerHTML='<div class="handle"></div><h3>Edit task</h3><div class="searchbox"><input id="qaInput" type="text" maxlength="90" autocomplete="off"></div>'+
+ '<button class="cta" id="qaSave">Save</button>';
+ document.querySelector('.screen').appendChild(sh);
+ var sc=document.getElementById('scrim');if(sc)sc.classList.add('on');
+ var input=document.getElementById('qaInput');input.value=task.title;setTimeout(function(){input.focus();input.select()},80);
+ function close(){sh.remove();if(sc)sc.classList.remove('on')}
+ if(sc)sc.onclick=close;
+ function save(){var title=input.value.trim();if(!title){input.focus();return}close();
+  post('/api/edit-task',{taskId:task.id,title:title},true).then(load).catch(function(){if(typeof toast==='function')toast('Offline — queued, will sync')});}
  document.getElementById('qaSave').onclick=save;
  input.addEventListener('keydown',function(ev){if(ev.key==='Enter')save()});
 }
@@ -870,6 +981,9 @@ var lc=document.getElementById('leetcodeRow');if(lc)lc.onclick=function(){openUr
 /* focus timer real */
 var focusTimer=null,focusLeft=0;
 var fb=document.getElementById('focusBtn');
+if(fb&&!document.getElementById('focus50Btn')){var b50=document.createElement('button');b50.className='cta soft';b50.id='focus50Btn';b50.textContent='Start 50-min deep focus →';
+ b50.onclick=function(){if(bridge&&bridge.adminAction)bridge.adminAction('focus-lock','50');toast('50-min focus: waste apps blocked, session auto-logs on finish')};
+ fb.parentNode.insertBefore(b50,fb.nextSibling);}
 if(fb)fb.onclick=function(){
  if(focusTimer){clearInterval(focusTimer);focusTimer=null;fb.textContent='Start 25-min focus →';return}
  focusLeft=25*60;fb.textContent='Focusing… 25:00 (tap to stop)';
@@ -949,7 +1063,6 @@ function bindSwitch(id,key,fn){var el=document.getElementById(id);if(!el)return;
  var saved=readStore('mb-set-'+key);if(saved!=='')el.setAttribute('aria-checked',saved);
  el.addEventListener('click',function(){setTimeout(function(){var on=el.getAttribute('aria-checked')==='true';
   store('mb-set-'+key,String(on));if(fn)fn(on);report('settings',key+' '+(on?'on':'off'))},0)});}
-bindSwitch('notifSwitch','notifications');bindSwitch('limitsSwitch','limits');bindSwitch('reportSwitch','autoreport');
 (function(){var dark=readStore('mb-theme')==='dark';if(dark&&typeof setTheme==='function')setTheme(true);
  var tb=document.getElementById('themeBtn');if(tb)tb.addEventListener('click',function(){setTimeout(function(){
   store('mb-theme',document.querySelector('.screen').classList.contains('dark')?'dark':'light')},0)});
@@ -961,6 +1074,12 @@ window.__markbookBack=function(){
  var home=document.querySelector('[data-page="home"]');
  if(home&&!home.classList.contains('on')&&typeof go==='function'){go('home');return true}
  return false};
+var sunBtn=document.getElementById('sundayBtn');
+if(sunBtn)sunBtn.onclick=function(){if(typeof go==='function')go('reviews');if(typeof toast==='function')toast('Weekly report card — Sunday 8 PM full report')};
+document.addEventListener('click',function(e){
+ var g=e.target.closest&&e.target.closest('[data-go]');
+ if(g&&g.dataset.go&&typeof go==='function'&&!g.onclick)go(g.dataset.go);
+},false);
 renderGerman();wireNative();load();
 setInterval(load,60000);setInterval(wireNative,30000);
 if(bridge&&bridge.syncNow){try{bridge.syncNow()}catch(e){}}

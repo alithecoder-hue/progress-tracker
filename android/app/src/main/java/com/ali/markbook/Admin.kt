@@ -134,32 +134,44 @@ object Admin {
 
     fun notify(ctx: Context, title: String, body: String, important: Boolean = false) {
         try {
+            // Quiet hours 21:30–09:00 for non-important; no spam (same title <30 min).
+            val cal = java.util.Calendar.getInstance()
+            val mins = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)
+            if (!important && (mins >= 21 * 60 + 30 || mins < 9 * 60)) return
+            val prefs = Prefs.prefs(ctx)
+            val dedupeKey = "notif:" + (title + "|" + body).hashCode()
+            val now = System.currentTimeMillis()
+            if (now - prefs.getLong(dedupeKey, 0L) < 30 * 60_000L) return
+            prefs.edit().putLong(dedupeKey, now).apply()
             val nm = ctx.getSystemService(NotificationManager::class.java)
             val channel = if (important) "markbook_important" else "markbook_reminders"
-            nm.createNotificationChannel(
-                NotificationChannel(
-                    channel,
-                    if (important) "Markbook important" else "Markbook reminders",
-                    if (important) NotificationManager.IMPORTANCE_HIGH
-                    else NotificationManager.IMPORTANCE_DEFAULT
-                )
-            )
-            val open = PendingIntent.getActivity(
-                ctx, 5, Intent(ctx, MainActivity::class.java),
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-            )
-            nm.notify(
-                (System.currentTimeMillis() % 100000).toInt() + 10,
-                Notification.Builder(ctx, channel)
-                    .setContentTitle(title)
-                    .setContentText(body)
-                    .setStyle(Notification.BigTextStyle().bigText(body))
-                    .setSmallIcon(android.R.drawable.ic_dialog_info)
-                    .setContentIntent(open)
-                    .setAutoCancel(true)
-                    .build()
-            )
-        } catch (e: Exception) { /* notifications not granted yet */ }
+            nm.createNotificationChannel(NotificationChannel(channel,
+                if (important) "Markbook important" else "Markbook coach",
+                if (important) NotificationManager.IMPORTANCE_HIGH else NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "Personal coach: progress, streak, deadlines, limits"
+                enableVibration(true)
+            })
+            val open = PendingIntent.getActivity(ctx, 5,
+                Intent(ctx, MainActivity::class.java).putExtra("open", "daily"),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            val focus = PendingIntent.getActivity(ctx, 6,
+                Intent(ctx, MainActivity::class.java).putExtra("open", "focus25"),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            val logo = try {
+                android.graphics.BitmapFactory.decodeResource(ctx.resources, R.mipmap.ic_launcher)
+            } catch (e: Exception) { null }
+            val builder = Notification.Builder(ctx, channel)
+                .setContentTitle("Markbook · $title")
+                .setContentText(body)
+                .setStyle(Notification.BigTextStyle().bigText(body).setSummaryText("Your coach, Ali"))
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setColor(android.graphics.Color.parseColor("#B7F04A"))
+                .setContentIntent(open).setAutoCancel(true)
+                .addAction(Notification.Action.Builder(null, "Open task", open).build())
+                .addAction(Notification.Action.Builder(null, "Start 25-min focus", focus).build())
+            if (logo != null) builder.setLargeIcon(logo)
+            nm.notify((System.currentTimeMillis() % 100000).toInt() + 10, builder.build())
+        } catch (e: Exception) { }
     }
 
     fun scheduleAlarm(ctx: Context, minutes: Int, message: String, requestCode: Int = 3): Boolean {
@@ -178,7 +190,11 @@ object Admin {
     }
 
     /** Admin actions from the Phone section. Returns a user-facing message. */
-    fun action(ctx: Context, key: String): String {
+    fun action(ctx: Context, key: String, arg: String = ""): String {
+        return try { actionInner(ctx, key, arg) }
+        catch (e: Exception) { "That action is not available right now" }
+    }
+    private fun actionInner(ctx: Context, key: String, arg: String): String {
         val dpm = dpm(ctx)
         val admin = adminComponent(ctx)
         val adminOn = dpm.isAdminActive(admin)
@@ -187,30 +203,11 @@ object Admin {
                 ReportQueue.enqueue(ctx, "lock-now", "Phone locked from admin actions", true)
                 dpm.lockNow(); "Locking phone…"
             } else "Enable Device Admin first (Phone section)"
-            "focus-lock-25" -> {
-                LockManager.startFromPhone(ctx, 25, null)
-                "Starting 25m laptop-unlock focus lock…"
+            "focus-lock-25", "focus-lock" -> {
+                val mins = (arg.toIntOrNull() ?: 25).coerceIn(5, 180)
+                LockManager.startFromPhone(ctx, mins, null)
+                "Starting ${Fmt.dur(mins)} laptop-unlock focus lock…"
             }
-            "show-blocker" -> if (Settings.canDrawOverlays(ctx)) {
-                FocusBlockerService.show(ctx, "focus", mapOf("minutes" to 25))
-                "Focus screen shown"
-            } else "Grant overlay permission first"
-            "hide-blocker" -> {
-                FocusBlockerService.hide(ctx)
-                "Blocker hidden"
-            }
-            "test-alarm" -> if (scheduleAlarm(ctx, 1, "Test reminder from Markbook"))
-                "Reminder set for 1 minute" else "Grant exact alarm permission first"
-            "camera-disable" -> if (adminOn) {
-                dpm.setCameraDisabled(admin, true)
-                ReportQueue.enqueue(ctx, "admin", "Camera disabled by Device Admin", false)
-                "Camera disabled"
-            } else "Enable Device Admin first"
-            "camera-enable" -> if (adminOn) {
-                dpm.setCameraDisabled(admin, false)
-                ReportQueue.enqueue(ctx, "admin", "Camera enabled", false)
-                "Camera enabled"
-            } else "Enable Device Admin first"
             "remove-admin" -> if (adminOn) {
                 dpm.removeActiveAdmin(admin)
                 ReportQueue.enqueue(ctx, "admin", "Device Admin removed on phone", true)
@@ -274,10 +271,10 @@ object LockManager {
                 enterLock(ctx, mins, parseIso(r.optString("expiresAt")))
                 ReportQueue.enqueue(
                     ctx, "lock-start",
-                    "Phone locked for ${mins}m — unlock only from laptop Markbook", true,
+                    "Phone locked for ${Fmt.dur(mins)} — unlock only from laptop Markbook", true,
                     JSONObject().put("minutes", mins)
                 )
-                done?.invoke(true, "Phone locked for ${mins}m. Unlock code is on your laptop.")
+                done?.invoke(true, "Phone locked for ${Fmt.dur(mins)}. Unlock code is on your laptop.")
             } else {
                 done?.invoke(
                     false,
@@ -378,7 +375,7 @@ object LockManager {
             val mins = r.optInt("minutes", 25)
             enterLock(ctx, mins, parseIso(r.optString("expiresAt")))
             ReportQueue.enqueue(
-                ctx, "lock-start", "Phone locked from laptop for ${mins}m", true,
+                ctx, "lock-start", "Phone locked from laptop for ${Fmt.dur(mins)}", true,
                 JSONObject().put("minutes", mins).put("source", "laptop")
             )
         } else if (!active && isLocked(ctx)) {

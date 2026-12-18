@@ -19,6 +19,16 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
+/** Human duration: "2 hours 25 mins", never raw minutes. */
+object Fmt {
+    fun dur(m: Int): String {
+        val v = maxOf(0, m); val h = v / 60; val mm = v % 60
+        if (h == 0) return "$mm " + if (mm == 1) "min" else "mins"
+        if (mm == 0) return "$h " + if (h == 1) "hour" else "hours"
+        return "$h " + (if (h == 1) "hour " else "hours ") + "$mm " + if (mm == 1) "min" else "mins"
+    }
+}
+
 object Prefs {
     fun prefs(ctx: Context) = ctx.getSharedPreferences("markbook", Context.MODE_PRIVATE)
     fun host(ctx: Context): String = prefs(ctx).getString("host", "100.91.30.63") ?: "100.91.30.63"
@@ -191,7 +201,7 @@ object Battery {
 
 data class AppUse(val name: String, val pkg: String, val minutes: Int, val verdict: String)
 
-/** Daily budgets for time-wasting apps. Configurable, no sliders. */
+/** Daily app limits. Editable ONLY on laptop Markbook; phone is read-only. */
 object Budgets {
     // package -> (label, default minutes)
     val defaults = linkedMapOf(
@@ -208,26 +218,25 @@ object Budgets {
         "com.chess" to "Chess"
     )
 
-    fun limit(ctx: Context, pkg: String): Int =
-        Prefs.prefs(ctx).getInt("budget:$pkg", defaults[pkg]?.second ?: 0)
+    @Volatile private var limitCache: Map<String, Int>? = null
 
-    fun setLimit(ctx: Context, pkg: String, minutes: Int) {
-        Prefs.prefs(ctx).edit().putInt("budget:$pkg", minutes.coerceIn(0, 600)).apply()
+    /** Cached limits for the instant foreground check (no prefs read per event). */
+    fun limit(ctx: Context, pkg: String): Int {
+        val cache = limitCache ?: defaults.keys.associateWith {
+            Prefs.prefs(ctx).getInt("budget:$it", defaults[it]?.second ?: 0)
+        }.also { limitCache = it }
+        return cache[pkg] ?: 0
     }
 
-    fun overrideUntil(ctx: Context, pkg: String): Long =
-        Prefs.prefs(ctx).getLong("overrideUntil:$pkg", 0L)
-
-    fun grantOverride(ctx: Context, pkg: String, minutes: Int = 5) {
-        Prefs.prefs(ctx).edit()
-            .putLong("overrideUntil:$pkg", System.currentTimeMillis() + minutes * 60_000L)
-            .putLong("overrideDay:$pkg", System.currentTimeMillis())
-            .apply()
-        ReportQueue.enqueue(
-            ctx, "limit-override",
-            "${defaults[pkg]?.first ?: pkg}: +$minutes min override requested on phone",
-            true, JSONObject().put("package", pkg).put("minutes", minutes)
-        )
+    /** Apply limits received from laptop Markbook (the only editor). */
+    fun applyFromLaptop(ctx: Context, limits: JSONObject) {
+        val e = Prefs.prefs(ctx).edit()
+        defaults.keys.forEach { pkg ->
+            if (limits.has(pkg)) e.putInt("budget:$pkg", limits.optInt(pkg, defaults[pkg]!!.second).coerceIn(0, 600))
+        }
+        // Clear any legacy phone-granted override: no increases on phone.
+        defaults.keys.forEach { e.remove("overrideUntil:$it").remove("overrideDay:$it") }
+        e.apply(); limitCache = null
     }
 
     fun toJson(ctx: Context): JSONArray {
@@ -259,12 +268,12 @@ object Usage {
         val s = (pkg + " " + name).lowercase()
         return when {
             listOf("duolingo", "anki", "coursera", "udemy", "khan", "leetcode", "github",
-                "chess", "kindle", "notion", "docs", "drive", "wikipedia", "ted",
+                "chess", "kindle", "notion", "wikipedia", "ted.android",
                 "linkedin").any { s.contains(it) } -> "learning"
             listOf("instagram", "tiktok", "facebook", "snapchat", "twitter", "reddit",
-                "youtube", "shorts", "reels", "game", "pubg", "freefire").any { s.contains(it) } -> "waste"
+                "shorts", "reels", "pubg", "freefire").any { s.contains(it) } -> "waste"
             listOf("whatsapp", "telegram", "gmail", "outlook", "zoom", "meet",
-                "calendar", "bank", "jazzcash", "easypaisa").any { s.contains(it) } -> "productive"
+                "calendar", "jazzcash", "easypaisa").any { s.contains(it) } -> "productive"
             else -> "neutral"
         }
     }
@@ -320,6 +329,33 @@ object Usage {
     fun minutesFor(ctx: Context, pkg: String): Int =
         today(ctx).first.firstOrNull { it.pkg == pkg }?.minutes ?: 0
 
+    /**
+     * Real-time minutes for ONE package, bypassing the 30s today() cache.
+     * UsageStats only finalises a foreground segment when the app leaves the
+     * foreground, so add the still-running segment (currentAppSince) when
+     * this package is the one currently in front. Used by instant blocking.
+     */
+    fun minutesForFresh(ctx: Context, pkg: String, now: Long = System.currentTimeMillis()): Int {
+        val usm = ctx.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+        val cal = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }
+        var ms = 0L
+        try {
+            val stats = usm.queryAndAggregateUsageStats(cal.timeInMillis, now)
+            ms = stats?.get(pkg)?.totalTimeInForeground ?: 0L
+        } catch (e: Exception) { return minutesFor(ctx, pkg) }
+        val prefs = Prefs.prefs(ctx)
+        if (prefs.getString("currentPkg", "") == pkg) {
+            val since = prefs.getLong("currentAppSince", now)
+            val segStart = maxOf(since, cal.timeInMillis)
+            // Ignore stale segment clocks (reboot / accessibility restart).
+            if (now > segStart && now - since < 12 * 3600_000L) ms += (now - segStart)
+        }
+        return (ms / 60000).toInt()
+    }
+
     fun payload(ctx: Context): JSONObject {
         val (apps, total, unlocks) = today(ctx)
         val arr = JSONArray()
@@ -338,7 +374,9 @@ object Usage {
             .put("wasteMinutes", apps.filter { it.verdict == "waste" }.sumOf { it.minutes })
             .put("topApps", arr)
             .put("currentApp", prefs.getString("currentApp", "") ?: "")
-            .put("notificationsToday", prefs.getInt("notifCount", 0))
+            .put("currentSite", prefs.getString("currentSite", "") ?: "")
+            .put("currentWork", prefs.getString("currentWork", "") ?: "")
+            .put("notificationsToday", if (prefs.getString("notifDate", "") == Prefs.todayKey()) prefs.getInt("notifCount", 0) else 0)
             .put("battery", battery ?: JSONObject.NULL)
             .put("charging", charging)
             .put("permissions", Admin.permissionsJson(ctx))
@@ -352,6 +390,12 @@ object Usage {
     /** Automatic report to laptop. Returns true if accepted. */
     fun syncToLaptop(ctx: Context): Boolean {
         val r = Api.post(ctx, "/api/phone-activity", payload(ctx)) ?: return false
+        // Pull laptop-set limits (read-only on phone) on every sync.
+        try {
+            val prog = Api.request(ctx, "GET", "/api/progress", null, retries = 0)
+            val limits = prog.json?.optJSONObject("state")?.optJSONObject("phoneLimits")
+            if (limits != null) Budgets.applyFromLaptop(ctx, limits)
+        } catch (e: Exception) { }
         return r.optBoolean("ok", false)
     }
 }

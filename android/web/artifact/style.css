@@ -188,3 +188,28 @@ h1{font-size:clamp(38px,4.4vw,62px);line-height:.98;letter-spacing:-2.5px;margin
 @media(max-width:1180px){.wrap{grid-template-columns:minmax(360px,430px) 1fr}.intro{grid-column:1/-1;padding-top:6px}.intro h1{max-width:640px}}
 @media(max-width:760px){body{padding:16px 12px calc(26px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}.wrap{grid-template-columns:1fr;gap:22px}.phone{height:min(780px,calc(100svh - 40px))}.qa{position:static;max-height:none}h1{font-size:40px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ===== Shared Markbook design system (same as laptop v4) =====
+   One product, two layouts: identical tokens, type, cards, radius,
+   logo treatment and dark theme; phone only adapts layout. */
+:root{--v4-bg:#eef1f6;--v4-card:#fff;--v4-ink:#151a26;--v4-muted:#697386;--v4-line:#e2e7f0;--v4-dark:#101522;--v4-lime:#b7f04a;--v4-cyan:#38d6c4;--v4-coral:#ff7a59;--v4-violet:#9b8cff;--v4-shadow:0 18px 45px rgba(20,28,48,.09)}
+body{font-family:Inter,"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;background:var(--v4-bg);color:var(--v4-ink)}
+.screen{background:var(--v4-bg)}
+.status{color:var(--v4-ink)}
+.apphead b,.greet,.card h3,.kpi strong,.bigword,.sheet h3{color:var(--v4-ink);letter-spacing:-.02em}
+.apphead span,.sub,.kpi span,.hint2{color:var(--v4-muted)}
+.card,.row,.kpi{background:var(--v4-card);border:1px solid var(--v4-line);border-radius:22px;box-shadow:var(--v4-shadow)}
+.nav{background:linear-gradient(180deg,#111827,#0b101d);border-top:0}
+.nav button{color:#cbd5e1}
+.nav button.on{color:#131a0d}
+.nav button.on .ind{background:var(--v4-lime);color:#131a0d;border-radius:12px}
+.eyebrow{color:#5b8f16}
+.walk,.btn-dark{background:var(--v4-dark);color:#fff;border-radius:14px}
+.meter i{background:var(--v4-lime)}
+.screen.dark{background:#0b101d}
+.screen.dark .card,.screen.dark .row,.screen.dark .kpi{background:#151a26;border-color:#2b3852;box-shadow:none}
+.screen.dark .status,.screen.dark .apphead b,.screen.dark .greet,.screen.dark .card h3,.screen.dark .kpi strong,.screen.dark .bigword,.screen.dark .sheet h3{color:#f4f7fb}
+.screen.dark .apphead span,.screen.dark .sub,.screen.dark .kpi span{color:#94a3b8}
+.screen.dark .nav{background:linear-gradient(180deg,#111827,#0b101d)}
+.screen.dark .nav button.on .ind{background:var(--v4-lime);color:#131a0d}
+.screen.dark .sheet{background:#151a26}

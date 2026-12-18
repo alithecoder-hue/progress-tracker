@@ -330,13 +330,12 @@
       apps + '</section>' +
 
       '<section class="panel v4-card reveal in" style="margin-top:18px"><div class="panel-head"><h2>App limits</h2><span class="hint">Daily limits</span></div>' +
-      '<p class="v4-copy">Markbook warns you near the limit, then offers something better to do. Shorts today: ' + (st.shortsMinutes||0) + ' min.</p>' +
+      '<p class="v4-copy">Limits are set on your laptop Markbook and shown here read-only. Shorts today: ' + fmtMin(st.shortsMinutes||0) + '.</p>' +
       (st.budgets||[]).map(function(b){
         var used = ((u.apps||[]).find(function(a){return a.package===b.package;})||{}).minutes || 0;
         return '<div class="v4-lane phone-perm"><i style="background:' + (used>=b.minutes && b.minutes>0 ? '#ff7a59' : '#ffb84d') + '"></i>' +
-          '<strong>' + esc(b.label) + '</strong><span>' + used + ' / ' + b.minutes + ' min today' + (b.installed?'':' · not installed') + '</span>' +
-          '<button class="row-btn" data-phone-action="budget" data-key="' + esc(b.package) + '" data-delta="-5">−5</button>' +
-          '<button class="row-btn" data-phone-action="budget" data-key="' + esc(b.package) + '" data-delta="5">+5</button></div>';
+          '<strong>' + esc(b.label) + '</strong><span>' + fmtMin(used) + ' / ' + fmtMin(b.minutes) + ' today' + (b.installed?'':' · not installed') + '</span>' +
+          '<span class="hint">Set on laptop</span></div>';
       }).join('') +
       '<div class="panel-head" style="margin-top:16px"><h2>Useful lane</h2><span class="hint">Good time counts</span></div>' +
       '<p class="v4-copy"><strong>Use this time for:</strong> a LinkedIn article, German words, Coursera session, GitHub commit, or a Chess game. Time in useful apps earns XP and keeps your streak honest.</p>' +
@@ -353,7 +352,7 @@
       permRow('usage', 'Usage Access', 'Screen time per app + unlocks', !!p.usage) +
       permRow('accessibility', 'Accessibility', 'Current app name only, never screen content; lock redirect', !!p.accessibility) +
       permRow('notificationListener', 'Notification access', 'Counts notifications, text not stored', !!p.notificationListener) +
-      permRow('deviceAdmin', 'Device Admin', 'Lock phone, focus lock, camera control', !!p.deviceAdmin) +
+      permRow('deviceAdmin', 'Device Admin', 'Lock phone and focus lock', !!p.deviceAdmin) +
       permRow('battery', 'Battery unrestricted', 'Background tracking + auto-report', !!p.battery) +
       permRow('overlay', 'Display over apps', 'Persistent lock screen / focus blocker', !!p.overlay) +
       permRow('exactAlarm', 'Exact alarms', 'Focus-end and lock-expiry reminders', !!p.exactAlarm) +
@@ -363,12 +362,7 @@
       '<section class="panel v4-card reveal in" style="margin-top:18px"><div class="panel-head"><h2>Admin actions</h2><span class="hint">All options</span></div>' +
       '<div class="v4-actions">' +
       '<button class="btn-soft" data-phone-action="admin" data-key="lock-now">Lock screen now</button>' +
-      '<button class="btn-soft" data-phone-action="admin" data-key="focus-lock-25">Focus lock 25m</button>' +
-      '<button class="btn-soft" data-phone-action="admin" data-key="show-blocker">Show blocker</button>' +
-      '<button class="btn-soft" data-phone-action="admin" data-key="hide-blocker">Hide blocker</button>' +
-      '<button class="btn-soft" data-phone-action="admin" data-key="test-alarm">Test alarm 1m</button>' +
-      '<button class="btn-soft" data-phone-action="admin" data-key="camera-disable">Camera disable</button>' +
-      '<button class="btn-soft" data-phone-action="admin" data-key="camera-enable">Camera enable</button>' +
+      '<button class="btn-soft" data-phone-action="admin" data-key="focus-lock-25">Focus lock 25 mins</button>' +
       '<button class="btn-soft" data-phone-action="admin" data-key="remove-admin">Remove Device Admin</button>' +
       '</div><p class="v4-copy">Focus lock lives on your Dashboard. To unlock, use the code shown on your laptop — or simply wait for the timer to finish.</p></section>';
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -693,11 +687,7 @@
       store.set('markbook-laptop-base', 'http://' + host.trim() + ':' + port);
       setTimeout(function () { location.reload(); }, 500);
     } else if (action === 'budget') {
-      var st2 = status();
-      var cur = ((st2.budgets||[]).find(function(b){return b.package===el.dataset.key;})||{}).minutes || 0;
-      var next = Math.max(0, Math.min(600, cur + (parseInt(el.dataset.delta,10)||0)));
-      try { bridge.setBudget(el.dataset.key, next); } catch (err) {}
-      setTimeout(renderPhone, 350);
+      if (typeof toast === 'function') toast('App limits can only be changed on your laptop Markbook.');
     } else if (action === 'welcome-done') {
       store.set('markbook-welcomed', '1');
       var wEl = document.querySelector('.phone-welcome');

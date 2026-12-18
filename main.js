@@ -1,3 +1,4 @@
+function fmtDur(m){m=Math.max(0,Math.round(m||0));const h=Math.floor(m/60),mm=m%60;if(!h)return mm+(mm===1?' min':' mins');if(!mm)return h+(h===1?' hour':' hours');return h+(h===1?' hour ':' hours ')+mm+(mm===1?' min':' mins');}
 const { app, BrowserWindow, ipcMain, Notification, Tray, Menu, nativeImage, shell, screen, nativeTheme, globalShortcut } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -810,13 +811,13 @@ ipcMain.handle('voice:transcribe', async (event, wavBase64) => {
     return { ok: false, text: '', reply: 'Voice setup failed: ' + e.message };
   }
 });
-ipcMain.handle('voice:speak', (_e, text) => {
+ipcMain.handle('voice:speak', (_e, text, lang) => {
   const clean = String(text || '').replace(/["`$\\]/g, '').slice(0, 300);
   if (!clean) return { ok: false };
   const { spawn } = require('child_process');
   const candidates = [
-    ['espeak-ng', ['-v', 'en', '-s', '165', clean]],
-    ['espeak', ['-v', 'en', '-s', '165', clean]],
+    ['espeak-ng', ['-v', String(lang || '').startsWith('de') ? 'de' : 'en', '-s', '165', clean]],
+    ['espeak', ['-v', String(lang || '').startsWith('de') ? 'de' : 'en', '-s', '165', clean]],
     ['spd-say', ['-r', '-10', clean]],
     ['festival', ['--tts']]
   ];
@@ -1209,7 +1210,7 @@ function maybeWasteNudge(act) {
       wasteNudged = true;
       const n = new Notification({
         title: 'Ali, honesty check',
-        body: Math.round(mins) + ' min on ' + (act.site || act.category) + ' and "' + open[0] + '" is still open today. Learning or scrolling?',
+        body: fmtDur(mins) + ' on ' + (act.site || act.category) + ' and "' + open[0] + '" is still open today. Learning or scrolling?',
         icon: path.join(__dirname, 'build', 'icon.png')
       });
       n.on('click', () => { if (win) { win.show(); win.focus(); } });
@@ -1238,7 +1239,7 @@ function noteScreen(act) {
     fs.writeFileSync(screenJournalFile(), JSON.stringify(entries));
   } catch (e) {}
 }
-ipcMain.handle('open:external', (_e, url) => { try { shell.openExternal(String(url)); } catch (e) {} return { ok: true }; });
+ipcMain.handle('open:external', (_e, url) => { const u = String(url || ''); if (/^https?:\/\//i.test(u)) { try { shell.openExternal(u); } catch (e) {} return { ok: true }; } return { ok: false, error: 'only http/https links' }; });
 ipcMain.handle('news:fetch', async () => {
   try {
     const res = await fetch('https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=8');
@@ -1351,9 +1352,10 @@ function fileSummary() {
       journalToday: (state.journal || {})[tk] || '',
       phoneActivity: (state.phoneActivity || []).slice(-7),
       phoneReports: (state.phoneReports || []).slice(-20),
+      phoneLimits: state.phoneLimits || null,
       phoneLock: (() => { const l = state.phoneLock || {}; return { active:!!l.active, expiresAt:l.expiresAt||null, minutes:l.minutes||25, unlockRequested:!!l.unlockRequested }; })(),
       screenJournalToday: readScreenJournal(120),
-      browsingToday: { learningMinutes: act.filter((a) => a.verdict === 'learning').reduce((n, a) => n + a.minutes, 0) },
+      phoneScreenDisplay: (()=>{const pa=(state.phoneActivity||[]).slice(-1)[0];return pa?fmtDur(pa.screenMinutes||0):null;})(), browsingToday: { learningDisplay: fmtDur(act.filter((a) => a.verdict === 'learning').reduce((n, a) => n + a.minutes, 0)), wasteDisplay: fmtDur(act.filter((a) => a.verdict === 'waste').reduce((n, a) => n + a.minutes, 0)), learningMinutes: act.filter((a) => a.verdict === 'learning').reduce((n, a) => n + a.minutes, 0) },
       urgent: state.tasks.filter((t) => t.due).sort((a, b) => String(a.due).localeCompare(String(b.due))).slice(0, 6)
         .map((t) => ({ title: t.title, level: t.level, category: t.category, due: t.due, status: 'open', subtasks: t.subtasks || [] })),
       tasks };
@@ -1370,6 +1372,8 @@ function fileAction(action, payload) {
       if (!incoming || !Array.isArray(incoming.tasks) || !Array.isArray(incoming.logs)) return { ok:false, error:'invalid state' };
       if (incoming.updatedAt && state.updatedAt && incoming.updatedAt < state.updatedAt) return { ok:false, status:409, error:'stale state' };
       if (state.phoneLock && state.phoneLock.active && (!incoming.phoneLock || !incoming.phoneLock.code)) incoming.phoneLock = state.phoneLock;
+      // App limits are laptop-only: phone-origin state can never change them.
+      if (state.phoneLimits) incoming.phoneLimits = state.phoneLimits;
       fs.writeFileSync(dataFile(), JSON.stringify(incoming), 'utf8');
       return { ok:true, updatedAt: incoming.updatedAt || null };
     }
@@ -1423,13 +1427,18 @@ function fileAction(action, payload) {
       return { ok: true, journalToday: state.journal[tk] };
     }
     if (action === 'complete') {
-      const q = String(payload.task || '').toLowerCase();
-      const task = state.tasks.find((t) => t.title.toLowerCase() === q) ||
-        state.tasks.find((t) => t.title.toLowerCase().includes(q)) ||
-        state.tasks.find((t) => (t.category || '').toLowerCase() === q);
+      const q = String(payload.task || '').trim().toLowerCase();
+      if (!q) return { ok: false, error: 'task not found' };
+      const task = state.tasks.find((t) => (t.title || '').toLowerCase() === q) ||
+        state.tasks.find((t) => (t.title || '').toLowerCase().includes(q));
       if (!task) return { ok: false, error: 'task not found' };
-      state.logs.push({ id: Date.now().toString(36), taskId: task.id, periodKey: tk, date: tk,
-        status: 'done', minutes: payload.minutes || 0, via: 'widget', at: new Date().toISOString() });
+      const pk = task.level === 'daily' ? tk : task.level === 'yearly' ? tk.slice(0, 4)
+        : task.level === 'monthly' ? tk.slice(0, 7) : tk;
+      state.logs = (state.logs || []).filter((l) => !(l.taskId === task.id && l.periodKey === pk));
+      state.logs.push({ id: Date.now().toString(36), taskId: task.id, title: task.title,
+        level: task.level, category: task.category, periodKey: pk, date: tk,
+        status: 'done', minutes: Math.max(0, Math.min(600, parseInt(payload.minutes, 10) || 0)),
+        points: task.points || 10, via: 'widget', at: new Date().toISOString() });
       fs.writeFileSync(dataFile(), JSON.stringify(state), 'utf8');
       return { ok: true, completed: task.title, summary: fileSummary() };
     }
@@ -1479,14 +1488,14 @@ function linkHandler(req, res) {
     const body = JSON.stringify(obj);
     res.writeHead(code, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body),
       'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type,x-api-key',
+      'Access-Control-Allow-Headers': 'Content-Type, x-api-key, x-markbook-token',
       'Access-Control-Allow-Private-Network': 'true' });
     res.end(body);
   };
   if (req.method === 'OPTIONS') {
     res.writeHead(204, { 'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type,x-api-key',
+      'Access-Control-Allow-Headers': 'Content-Type, x-api-key, x-markbook-token',
       'Access-Control-Allow-Private-Network': 'true' });
     res.end(); return;
   }
@@ -1505,7 +1514,7 @@ function linkHandler(req, res) {
   // Optional API key: if set in widget state, require x-api-key header
   try {
     const apiKey = (loadWidgetState() || {}).apiKey;
-    if (apiKey && url.startsWith('/api/') && req.headers['x-api-key'] !== apiKey) {
+    if (apiKey && url.startsWith('/api/') && url !== '/api/pair' && url !== '/api/ping' && req.headers['x-api-key'] !== apiKey) {
       return send(401, { ok: false, error: 'invalid or missing x-api-key' });
     }
   } catch (e) {}
@@ -1522,9 +1531,14 @@ function linkHandler(req, res) {
       try { payload = JSON.parse(raw || '{}'); } catch (e) {}
       const st = loadWidgetState() || {};
       const code = String(payload.code || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+      global.__pairFails = global.__pairFails || { n: 0, until: 0 };
+      if (Date.now() < global.__pairFails.until)
+        return send(429, { ok: false, error: 'too many pairing attempts — wait 10 minutes' });
       if (!st.linkCode || code !== st.linkCode) {
+        if (++global.__pairFails.n >= 5) { global.__pairFails.until = Date.now() + 600000; global.__pairFails.n = 0; }
         return send(403, { ok: false, error: 'wrong pairing code' });
       }
+      global.__pairFails.n = 0;
       if (!st.linkToken) {
         st.linkToken = require('crypto').randomBytes(24).toString('hex');
         saveWidgetState(st);
@@ -1551,8 +1565,6 @@ function linkHandler(req, res) {
       gnomeExtensionInstalled: fs.existsSync(path.join(app.getPath('home'), '.local/share/gnome-shell/extensions/markbook-widget@ali/extension.js')),
       voiceModelMB: (() => { try { return Math.round(fs.statSync(voiceModelPath()).size / 1048576); } catch (e) { return 0; } })(),
       whisperBin: fs.existsSync(path.join(__dirname, 'voice', 'whisper-cli')),
-      desktopIcons: (() => { try { return fs.readdirSync(desktopDir()).filter((f) => !f.startsWith('.')); } catch (e) { return []; } })(),
-      roomIcons: (() => { try { return fs.readdirSync(roomStoreDir()); } catch (e) { return []; } })(),
       tts: (() => { const { execSync } = require('child_process'); for (const c of ['espeak-ng','espeak','spd-say','festival']) { try { execSync('command -v ' + c, { shell: '/bin/bash' }); return c; } catch (e) {} } return null; })(),
       lastVoice }));
     return;
@@ -1597,6 +1609,10 @@ function linkHandler(req, res) {
     req.on('end', () => {
       let payload = {};
       try { payload = raw ? JSON.parse(raw) : {}; } catch (e) { return send(400, { ok:false, error:'invalid JSON' }); }
+      const remote = String(req.socket.remoteAddress || '');
+      const isLocalReq = remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1';
+      if (payload.action === 'unlock' && !isLocalReq)
+        return send(403, { ok:false, error:'Unlock only from laptop Markbook or with the laptop code.' });
       askRenderer('phone-lock', payload).then((r) => {
         const out = Object.assign({}, r);
         // Unlock code is displayed on the laptop only — never returned to the phone.
@@ -1618,6 +1634,9 @@ function linkHandler(req, res) {
     req.on('end', () => {
       let payload = {};
       try { payload = raw ? JSON.parse(raw) : {}; } catch (e) { return send(400, { ok:false, error:'invalid JSON' }); }
+      if (payload.type === 'budget-change' || payload.type === 'limit-override') {
+        return send(403, { ok:false, error:'App limits can only be changed on laptop Markbook.' });
+      }
       askRenderer('phone-report', payload).then((r) => {
         if (payload.important && Notification.isSupported()) {
           new Notification({ title: 'Phone report: ' + String(payload.type || 'update').slice(0,60),
@@ -1663,7 +1682,7 @@ function linkHandler(req, res) {
   }
   const actionRoutes = {
     '/api/complete': 'complete', '/api/skip': 'skip', '/api/undo': 'undo',
-    '/api/tasks': 'add-task', '/api/fix-yearly': 'fix-yearly', '/api/delete-tasks': 'delete-tasks', '/api/journal': 'journal-set', '/api/subtasks': 'set-subtasks', '/api/complete-subtask': 'complete-subtask', '/api/focus': 'focus', '/api/github-check': 'github-check', '/api/phone-activity': 'phone-activity'
+    '/api/tasks': 'add-task', '/api/edit-task': 'edit-task', '/api/delete-task': 'delete-task', '/api/fix-yearly': 'fix-yearly', '/api/delete-tasks': 'delete-tasks', '/api/journal': 'journal-set', '/api/subtasks': 'set-subtasks', '/api/complete-subtask': 'complete-subtask', '/api/focus': 'focus', '/api/github-check': 'github-check', '/api/phone-activity': 'phone-activity'
   };
   if (req.method === 'POST' && actionRoutes[url]) {
     let raw = '';
@@ -1896,7 +1915,12 @@ app.whenReady().then(() => {
   pollActivity();
   setInterval(pollActivity, 15000);
   // Always-on: autostart at login + tray background tracking
-  try { setAutostart(true); } catch (e) {}
+  try {
+    let wantAuto = true;
+    try { const st = JSON.parse(fs.readFileSync(dataFile(), 'utf8'));
+      if (st && st.settings && st.settings.autostart === false) wantAuto = false; } catch (e) {}
+    setAutostart(wantAuto);
+  } catch (e) {}
   // Track ALL Chrome profiles via their History files (extension covers one profile)
   const seenHistory = new Set();
   const pollChromeProfiles = async () => {
@@ -1932,15 +1956,16 @@ app.whenReady().then(() => {
   // Frequent reminder notifications instead of widget (Ali, 12 Dec)
   const remind = async () => {
     try {
-      const hour = new Date().getHours();
-      if (hour < 9 || hour >= 22) return;
+      if (!reminderState.enabled) return;
+      const hour = new Date().getHours() + new Date().getMinutes() / 60;
+      if (hour < 9 || hour > 21.5) return;
       const summary = await askRenderer('summary', {});
       if (!summary || !summary.ok) return;
       const open = summary.openToday || [];
       const urgent = (summary.urgent || [])[0];
-      const body = open.length
-        ? open.length + ' tasks open: ' + open.slice(0, 3).join(', ') + (urgent ? ' · Next deadline: ' + urgent.title + ' (' + urgent.due + ')' : '')
-        : 'All daily tasks done. Momentum ' + summary.momentum + '/100. Keep the streak alive.';
+      if (!open.length) return; // all done: no nagging
+      const body = open.length + ' tasks open: ' + open.slice(0, 3).join(', ') +
+        (urgent ? ' · Next deadline: ' + urgent.title + ' (' + urgent.due + ')' : '');
       new Notification({ title: 'Markbook reminder', body,
         icon: path.join(__dirname, 'build', 'icon.png') }).show();
     } catch (e) {}

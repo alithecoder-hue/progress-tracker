@@ -25,7 +25,7 @@ contextBridge.exposeInMainWorld('desktop', {
   openVoice: () => ipcRenderer.invoke('app:open-voice'),
   openLink: (url) => ipcRenderer.invoke('app:open-link', url),
   transcribeVoice: (wavBase64) => ipcRenderer.invoke('voice:transcribe', wavBase64),
-  speak: (text) => ipcRenderer.invoke('voice:speak', text),
+  speak: (text, lang) => ipcRenderer.invoke('voice:speak', text, lang),
   onVoiceProgress: (cb) => ipcRenderer.on('voice:model-progress', (_e, pct) => cb(pct)),
   installGnomeExtension: () => ipcRenderer.invoke('app:install-gnome-extension'),
   petHome: () => ipcRenderer.invoke('app:pet-home'),

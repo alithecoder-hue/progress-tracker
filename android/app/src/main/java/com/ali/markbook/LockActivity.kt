@@ -36,8 +36,8 @@ class LockActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setShowWhenLocked(true)
-        setTurnScreenOn(true)
+        if (android.os.Build.VERSION.SDK_INT >= 27) setShowWhenLocked(true)
+        if (android.os.Build.VERSION.SDK_INT >= 27) setTurnScreenOn(true)
         window.addFlags(
             WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
                 WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
@@ -53,7 +53,7 @@ class LockActivity : Activity() {
             gravity = Gravity.CENTER
             setBackgroundColor(bg)
             setPadding(dp(28), dp(28), dp(28), dp(28))
-            setOnApplyWindowInsetsListener { v, insets ->
+            if (android.os.Build.VERSION.SDK_INT >= 30) setOnApplyWindowInsetsListener { v, insets ->
                 val bars = insets.getInsets(
                     WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
                 v.setPadding(dp(28) + bars.left, dp(28) + bars.top,
@@ -155,7 +155,7 @@ class LockActivity : Activity() {
     private fun updateCountdown() {
         val mins = LockManager.minutesLeft(this)
         countdown.text = "Phone locked.\nGet the unlock code from your laptop Markbook.\n" +
-            "Auto-expires in $mins min."
+            "Auto-expires in ${Fmt.dur(mins)}."
     }
 
     private fun startPolling() {

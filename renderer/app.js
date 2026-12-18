@@ -81,16 +81,27 @@ function timeOfDay(d) { const h = new Date(d).getHours(); return h < 5 ? 'Night'
 
 /* ---------- state ---------- */
 function seedState() {
-  const mk = (title, level, category, priority, points) => ({ id: uid() + title.length, title, level, category, priority, points, createdAt: new Date().toISOString() });
+  const mk = (title, level, category, priority, points) => ({ id: uid() + title.length, title, level, category, priority, points, plan: true, createdAt: new Date().toISOString() });
   return {
     version: 1,
+    // 6-month plan + real routine only. No random/fake seeded tasks.
+    // Target (18 Jun 2027): 2–3 strong certificates + 3 GitHub projects +
+    // German progress + channels alive → month → week → day below.
     tasks: [
+      mk('Coursera course session', 'daily', 'Career', 'High', 25),
       mk('YouTube video', 'daily', 'YouTube', 'High', 30),
-      mk('Chess game', 'daily', 'Chess', 'Medium', 15),
       mk('German 20 min', 'daily', 'German', 'High', 20),
-      mk('GitHub push', 'weekly', 'GitHub', 'High', 40),
-      mk('1 web-dev project', 'monthly', 'Web Dev', 'High', 150),
-      mk('1 YouTube course playlist', 'monthly', 'YouTube', 'Medium', 100)
+      mk('Chess game', 'daily', 'Chess', 'Medium', 15),
+      mk('Coding practice 45 min', 'daily', 'Coding', 'High', 25),
+      mk('Ubuntu pro tip (10 min)', 'daily', 'Coding', 'Medium', 10),
+      mk('AI tool discovery (10 min)', 'daily', 'Coding', 'Medium', 10),
+      mk('IT fundamentals (20 min)', 'daily', 'Coding', 'Medium', 15),
+      mk('Random video (15-30 min)', 'daily', 'Learning', 'Medium', 10),
+      mk('GitHub push + README update', 'weekly', 'Coding', 'High', 40),
+      mk('LinkedIn post: this week’s learning/project', 'weekly', 'Career', 'High', 40),
+      mk('Coursera project milestone (this month’s project)', 'monthly', 'Career', 'High', 100),
+      mk('LinkedIn profile update (headline/projects/certificates)', 'monthly', 'Career', 'Medium', 50),
+      mk('Coursera: 2–3 strong certificates + 3 GitHub projects', 'yearly', 'Career', 'High', 300)
     ],
     logs: [],       // {id,taskId,title,level,category,periodKey,date,status,minutes,enjoyment,note,reason,timeOfDay,at,points}
     focus: [],      // {id,date,minutes,kind:'focus'|'break',at}
@@ -126,6 +137,8 @@ async function loadState() {
   if (!Array.isArray(state.phoneActivity)) state.phoneActivity = [];
   if (!Array.isArray(state.phoneReports)) state.phoneReports = [];
   if (!state.phoneLock) state.phoneLock = { active:false, code:'', startedAt:null, expiresAt:null, minutes:25, source:'', unlockRequested:false, attempts:0, verifyBlockedUntil:null };
+  if (!state.phoneLimits) state.phoneLimits = { 'com.instagram.android':20, 'com.facebook.katana':15, 'com.google.android.youtube':60, 'com.zhiliaoapp.musically':10 };
+  if (typeof ensureCourseraPlan === 'function') ensureCourseraPlan();
 }
 function normalizeState() {
   (state.tasks || []).forEach((t) => {
@@ -175,7 +188,13 @@ function currentStreak() {
   let streak = 0; let key = todayKey();
   if (dayRatio(key) === 0) key = addDays(key, -1); // today not done yet doesn't break streak
   const frozen = new Set(((state.freezes || {}).used) || []);
-  while (dayRatio(key) > 0 || frozen.has(key)) { streak++; key = addDays(key, -1); if (streak > 3650) break; }
+  const examDays = new Set(((state.settings||{}).examDays) || []);
+  let guard = 0;
+  while (guard++ < 3650) {
+    if (dayRatio(key) > 0 || frozen.has(key)) streak++;
+    else if (!examDays.has(key)) break; // exam day bridges, does not count
+    key = addDays(key, -1);
+  }
   return streak;
 }
 function bestStreak() {
@@ -271,7 +290,7 @@ function timerTick() {
   state.focus.push({ id: uid(), date: todayKey(), minutes: timer.preset, kind: 'focus', at: new Date().toISOString() });
   // a short earned break is logged too, so Tracker Detail shows focus vs break
   state.focus.push({ id: uid(), date: todayKey(), minutes: Math.max(3, Math.round(timer.preset / 5)), kind: 'break', at: new Date().toISOString() });
-  saveState(); confetti(); toast('Focus session complete — ' + timer.preset + ' min logged. Take your break, Ali.');
+  saveState(); confetti(); toast('Focus session complete — ' + fmtMins(timer.preset) + ' logged. Take your break, Ali.');
   timer.left = timer.total; render();
 }
 function stopTimer() { timer.running = false; clearInterval(timer.handle); timer.handle = null; }
@@ -312,7 +331,8 @@ function coachMessage() {
 /* ---------- v4 analytics helpers (real data, graceful empty states) ---------- */
 const V4_COLORS = { lime:'#b7f04a', cyan:'#38d6c4', violet:'#9b8cff', coral:'#ff7a59', amber:'#ffb84d', pink:'#ff6fae', blue:'#5ea8f2', muted:'#8b93a7' };
 function dayIndex() { return Math.floor((Date.now() - new Date(new Date().getFullYear(), 0, 0)) / 86400000); }
-function fmtMins(m) { m = Math.round(m || 0); return m >= 60 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm' : m + 'm'; }
+function fmtMins(m) { m = Math.max(0, Math.round(m || 0)); const h = Math.floor(m / 60), mm = m % 60; if (!h) return mm + (mm === 1 ? ' min' : ' mins'); if (!mm) return h + (h === 1 ? ' hour' : ' hours'); return h + (h === 1 ? ' hour ' : ' hours ') + mm + (mm === 1 ? ' min' : ' mins'); }
+function fmtMinsShort(m) { m = Math.max(0, Math.round(m || 0)); const h = Math.floor(m / 60), mm = m % 60; return h ? (mm ? h + 'h ' + mm + 'm' : h + 'h') : mm + 'm'; }
 function deadlinesSoon(hours) {
   const now = Date.now(); const limit = now + (hours || 72) * 3600000;
   return state.tasks.filter((t) => t.due && ((logFor(t) || {}).status || 'open') === 'open')
@@ -331,7 +351,7 @@ function inferredEnergy() {
   if (nowActivity && nowActivity.verdict === 'waste') score -= 8;
   score = Math.max(5, Math.min(98, Math.round(score)));
   const label = score >= 75 ? 'Peak' : score >= 60 ? 'Steady' : score >= 45 ? 'Dipping' : 'Low';
-  const why = 'Inferred from time of day, ' + fmtMins(productive) + ' productive screen time, ' + fmtMins(waste) + ' waste' + (idle ? ', ' + idle + 'm idle' : '') + '. No manual input.';
+  const why = 'Inferred from time of day, ' + fmtMins(productive) + ' productive screen time, ' + fmtMins(waste) + ' waste' + (idle ? ', ' + fmtMins(idle) + ' idle' : '') + '. No manual input.';
   return { score, label, why, productive, waste };
 }
 function learnedBestTimes() {
@@ -377,6 +397,7 @@ function tickerItems() {
   const items=[];
   if (nowActivity && nowActivity.category!=='Unknown') items.push('Now: '+nowActivity.app+' · '+nowActivity.category+(nowActivity.detail?' · '+nowActivity.detail:''));
   deadlinesSoon(72).slice(0,3).forEach(x=>items.push('Important: '+x.task.title+' due '+x.task.due));
+  try { const c=courseraStatus(); items.push('Coursera Day '+c.day+'/'+c.total+': '+c.phase.name+(c.doneToday?' · done today ✓':' · 1-hour session open')); } catch(e) {}
   state.logs.filter(l=>l.status==='done').slice(-3).reverse().forEach(l=>items.push('Done: '+l.title));
   const b=browsingToday(); if(b.learningMinutes||b.wasteMinutes) items.push('Browsing today: learning '+fmtMins(b.learningMinutes)+' · waste '+fmtMins(b.wasteMinutes));
   if(!items.length) items.push('Live activity will appear here as Markbook observes your screen','Deadlines inside 72 hours will surface automatically');
@@ -392,7 +413,7 @@ function lineChartSVG() {
   return '<svg class="v4-chart" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Momentum completion chart last 14 days">' +
     [0,25,50,75,100].map(v=>{const y=H-P-v/100*(H-P*2);return '<line x1="'+P+'" x2="'+(W-P)+'" y1="'+y+'" y2="'+y+'" class="v4-grid"/><text x="2" y="'+(y+4)+'" class="v4-axis">'+v+'</text>';}).join('') +
     '<path d="'+area+'" class="v4-area"/><path d="'+path+'" class="v4-line"/>' +
-    xy.map((p,i)=>'<circle cx="'+p[0]+'" cy="'+p[1]+'" r="4" class="v4-dot"><title>'+pts[i].k+': '+pts[i].v+'% daily done · '+pts[i].focus+'m focus</title></circle>').join('') +
+    xy.map((p,i)=>'<circle cx="'+p[0]+'" cy="'+p[1]+'" r="4" class="v4-dot"><title>'+pts[i].k+': '+pts[i].v+'% daily done · '+fmtMins(pts[i].focus)+' focus</title></circle>').join('') +
     '</svg>' + (has?'':'<p class="v4-empty">No completions recorded in the last 14 days yet — the line will move with real check-ins.</p>');
 }
 function donutSVG() {
@@ -414,7 +435,7 @@ function stackedBarsHTML() {
       waste:act.filter(a=>a.verdict==='waste').reduce((n,a)=>n+a.minutes,0)};});
   const max=Math.max(45,...days.map(d=>d.focus+d.learning+d.waste));
   return '<div class="v4-stacked">'+days.map(d=>{const h=v=>Math.max(0,Math.round(v/max*150));
-    return '<div class="v4-stack-col" title="'+d.k+' focus '+d.focus+'m learning '+d.learning+'m waste '+d.waste+'m"><div class="v4-stack"><i class="waste" style="height:'+h(d.waste)+'px"></i><i class="learning" style="height:'+h(d.learning)+'px"></i><i class="focus" style="height:'+h(d.focus)+'px"></i></div><span class="'+(d.k===todayKey()?'today':'')+'">'+d.name+'</span></div>';}).join('')+'</div>' +
+    return '<div class="v4-stack-col" title="'+d.k+' focus '+fmtMins(d.focus)+' learning '+fmtMins(d.learning)+' waste '+fmtMins(d.waste)+'"><div class="v4-stack"><i class="waste" style="height:'+h(d.waste)+'px"></i><i class="learning" style="height:'+h(d.learning)+'px"></i><i class="focus" style="height:'+h(d.focus)+'px"></i></div><span class="'+(d.k===todayKey()?'today':'')+'">'+d.name+'</span></div>';}).join('')+'</div>' +
     '<div class="v4-legend inline"><span><i style="background:'+V4_COLORS.lime+'"></i>Focus</span><span><i style="background:'+V4_COLORS.cyan+'"></i>Learning</span><span><i style="background:'+V4_COLORS.coral+'"></i>Waste</span></div>';
 }
 function consistencyHeatmapHTML(weeks) {
@@ -432,13 +453,13 @@ function hourHeatmapHTML() {
   state.logs.filter(l=>l.status==='done'&&l.at).forEach(l=>{const d=new Date(l.at);grid[(d.getDay()+6)%7][d.getHours()]+=15;});
   const max=Math.max(1,...grid.flat()); const days=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
   return '<div class="v4-hourmap"><div class="v4-hour-head"><span></span>'+Array.from({length:24},(_,h)=>'<span>'+(h%3===0?String(h).padStart(2,'0'):'')+'</span>').join('')+'</div>' +
-    grid.map((row,i)=>'<div class="v4-hour-row"><span>'+days[i]+'</span>'+row.map((v,h)=>'<i style="opacity:'+(v?(.18+.82*v/max):.08)+'" title="'+days[i]+' '+String(h).padStart(2,'0')+':00 · '+Math.round(v)+' activity minutes"></i>').join('')+'</div>').join('')+'</div>' +
+    grid.map((row,i)=>'<div class="v4-hour-row"><span>'+days[i]+'</span>'+row.map((v,h)=>'<i style="opacity:'+(v?(.18+.82*v/max):.08)+'" title="'+days[i]+' '+String(h).padStart(2,'0')+':00 · '+fmtMins(v)+' activity"></i>').join('')+'</div>').join('')+'</div>' +
     (max<=1?'<p class="v4-empty">Hour patterns appear after activity and completions are timestamped.</p>':'');
 }
 function germanPanelHTML() {
   const words=[['der Apfel','the apple'],['das Wasser','the water'],['der Hund','the dog'],['die Zeit','the time'],['das Haus','the house'],['der Freund','the friend'],['die Arbeit','the work'],['das Buch','the book'],['der Tag','the day'],['die Nacht','the night'],['das Geld','the money'],['der Weg','the way'],['die Stadt','the city'],['das Leben','the life'],['der Kopf','the head'],['die Hand','the hand'],['das Herz','the heart'],['der Morgen','the morning'],['die Sprache','the language'],['das Ziel','the goal']];
   const i=dayIndex(), a=words[i%words.length], b=words[(i+7)%words.length];
-  return '<section class="panel v4-card reveal"><div class="panel-head"><h2>German A1</h2><span class="hint">30 min today</span></div>' +
+  return '<section class="panel v4-card reveal"><div class="panel-head"><h2>German A1</h2><span class="hint">30 mins today</span></div>' +
     '<p class="v4-copy">Watch <strong>30 minutes</strong> of your 9-hour A1 course. Six-month backup: A1 Dec–Jan · A2 Feb–Mar · B1 Apr–Jun.</p>' +
     '<div class="v4-words"><button class="v4-word" data-action="match-reveal" data-answer="'+esc(a[1])+'"><strong>'+esc(a[0])+'</strong><span>Tap to reveal English</span></button>' +
     '<button class="v4-word" data-action="match-reveal" data-answer="'+esc(b[1])+'"><strong>'+esc(b[0])+'</strong><span>Tap to reveal English</span></button></div>' +
@@ -454,12 +475,213 @@ function codingPanelHTML() {
     '<div class="v4-chips"><span>GitHub</span><span>LeetCode</span><span>Copilot</span><span>Antigravity</span><span>Automation</span><span>System design</span></div>' +
     '<div class="v4-actions"><button class="btn-soft" data-open-url="'+cp[2]+'">↗ Today’s task</button><button class="btn-soft" data-open-url="https://leetcode.com">↗ LeetCode</button><button class="btn-soft" data-open-url="https://github.com/alithecoder-hue">↗ GitHub</button></div></section>';
 }
-function careerPanelHTML() {
-  return '<section class="panel v4-card reveal"><div class="panel-head"><h2>Career</h2><span class="hint">LinkedIn · Coursera</span></div>' +
-    '<p class="v4-copy"><strong>LinkedIn 10 min:</strong> engage with 3 posts, connect with 2 developers, read 1 useful article. Weekly post stays in Weekly.</p>' +
-    '<p class="v4-copy"><strong>Coursera:</strong> current course session from your plan; verify the included badge before enrolling and pay nothing extra.</p>' +
-    '<div class="v4-actions"><button class="btn-soft" data-open-url="https://www.linkedin.com/feed/">↗ LinkedIn feed</button><button class="btn-soft" data-open-url="https://www.linkedin.com/pulse/">↗ Articles</button><button class="btn-soft" data-open-url="https://www.coursera.org">↗ Coursera</button></div></section>';
+
+/* ---------- Coursera 6-month plan (subscription from 18 Dec 2026) ---------- */
+const COURSERA = {
+  start: '2026-12-18', end: '2027-06-18', weeklyTargetMins: 420,
+  phases: [
+    { from:'2026-12-18', to:'2027-02-28', name:'Machine Learning Specialization', who:'Andrew Ng · ~95 hours', url:'https://www.coursera.org/specializations/machine-learning-introduction', project:'Project: ML room recommendation in Smart Campus' },
+    { from:'2027-03-01', to:'2027-03-31', name:'Generative AI with LLMs', who:'~17 hours', url:'https://www.coursera.org/learn/generative-ai-with-llms', project:'Project: RAG app on your own notes' },
+    { from:'2027-04-01', to:'2027-05-31', name:'Deep Learning Specialization 1–3', who:'Courses 1–3 · ~56 hours', url:'https://www.coursera.org/specializations/deep-learning', project:'Project: deployed classifier' },
+    { from:'2027-06-01', to:'2027-06-18', name:'Portfolio finish', who:'Certificates + GitHub + LinkedIn', url:'https://www.coursera.org', project:'3 projects polished, internship applications' }
+  ]
+};
+function courseraStatus() {
+  const today = todayKey();
+  const day = Math.max(0, Math.floor((new Date(today) - new Date(COURSERA.start)) / 86400000) + 1);
+  const total = Math.floor((new Date(COURSERA.end) - new Date(COURSERA.start)) / 86400000);
+  const phase = COURSERA.phases.find(x => today >= x.from && today <= x.to) || COURSERA.phases[COURSERA.phases.length-1];
+  const weekKeys = Array.from({length:7},(_,i)=>addDays(today,i-6));
+  const weekMins = (state.activity||[]).filter(a=>weekKeys.includes(a.date)&&/coursera/i.test((a.site||'')+' '+(a.title||''))).reduce((n,a)=>n+(a.minutes||0),0);
+  const doneToday = (state.logs||[]).some(l=>l.date===today&&l.status==='done'&&/coursera/i.test((l.title||'')+' '+(l.category||'')));
+  return { day: Math.min(day,total), total, phase, weekMins, doneToday };
 }
+function ensureCourseraPlan() {
+  // Alias old titles to plan titles instead of duplicating.
+  const aliases = { 'GitHub push': 'GitHub push + README update',
+    'Profile management (GitHub/LinkedIn)': 'LinkedIn profile update (headline/projects/certificates)',
+    '1 Coursera course completed': 'Coursera project milestone (this month’s project)',
+    '4 LinkedIn posts published': 'LinkedIn post: this week’s learning/project' };
+  state.tasks.forEach((t) => { if (aliases[t.title] &&
+    !state.tasks.some((x) => x !== t && x.title === aliases[t.title])) t.title = aliases[t.title]; });
+  const planTasks = [
+    ['Coursera course session', 'daily', 'Career', 25],
+    ['YouTube video', 'daily', 'YouTube', 30],
+    ['German 20 min', 'daily', 'German', 20],
+    ['Chess game', 'daily', 'Chess', 15],
+    ['Coding practice 45 min', 'daily', 'Coding', 25],
+    ['Ubuntu pro tip (10 min)', 'daily', 'Coding', 10],
+    ['AI tool discovery (10 min)', 'daily', 'Coding', 10],
+    ['IT fundamentals (20 min)', 'daily', 'Coding', 15],
+    ['Random video (15-30 min)', 'daily', 'Learning', 10],
+    ['GitHub push + README update', 'weekly', 'Coding', 40],
+    ['LinkedIn post: this week’s learning/project', 'weekly', 'Career', 40],
+    ['Coursera project milestone (this month’s project)', 'monthly', 'Career', 100],
+    ['LinkedIn profile update (headline/projects/certificates)', 'monthly', 'Career', 50],
+    ['Coursera: 2–3 strong certificates + 3 GitHub projects', 'yearly', 'Career', 300]
+  ];
+  planTasks.forEach(([title, level, category, points]) => {
+    const existing = state.tasks.find((x) => x.level === level && x.title === title);
+    if (existing) { existing.plan = true; existing.auto = true; }
+    else state.tasks.push({ id: uid(), title, level, category, priority: 'High',
+      points, plan: true, auto: true, createdAt: new Date().toISOString() });
+  });
+  // Replace yearly 6-certificates filler (once, no duplicates).
+  let renamed = false;
+  state.tasks.forEach((x) => {
+    if (/6.*coursera|coursera.*6|six coursera/i.test(x.title) && !renamed &&
+        !state.tasks.some((y) => y !== x && y.title === 'Coursera: 2–3 strong certificates + 3 GitHub projects')) {
+      x.title = 'Coursera: 2–3 strong certificates + 3 GitHub projects'; renamed = true;
+    }
+  });
+}
+
+
+/* Detailed 6-month setup: courses, projects, GitHub, LinkedIn (18 Dec 2026–18 Jun 2027, ~7h/week) */
+const SETUP_PLAN = [
+ {month:'2026-12', label:'Dec 2026 · Launch', course:'ML Specialization C1: Supervised ML — regression, classification (Weeks 1–3)', project:'Smart Campus ML: data audit + baseline room-demand model', github:'Repo: smart-campus-ml · README + first push', linkedin:'Post: “Starting 6 months of ML — Day 1” + profile headline update', deadline:'2026-12-31'},
+ {month:'2027-01', label:'Jan 2027 · ML core', course:'ML C1 finish + C2: Advanced Learning Algorithms — neural nets, decision trees', project:'Room recommendation v1 inside Smart Campus (heuristic → ML)', github:'Weekly push · repo: smart-campus-ml · demo screenshots in README', linkedin:'Posts: what regression taught me · Smart Campus ML demo', deadline:'2027-01-31'},
+ {month:'2027-02', label:'Feb 2027 · ML finish', course:'ML C3: Unsupervised Learning, Recommenders, RL — specialization complete', project:'Smart Campus ML shipped + evaluation write-up', github:'Release v1.0 · pinned repo · contribution graph unbroken', linkedin:'Post: ML Specialization certificate + project story · add certificate to profile', deadline:'2027-02-28'},
+ {month:'2027-03', label:'Mar 2027 · GenAI', course:'Generative AI with LLMs — transformers, fine-tuning, RLHF (3 weeks)', project:'RAG app: chat with your own course notes (embeddings + retrieval)', github:'Repo: notes-rag · README with architecture diagram · weekly push', linkedin:'Posts: how RAG works (simple) · RAG demo video/GIF', deadline:'2027-03-31'},
+ {month:'2027-04', label:'Apr 2027 · Deep Learning 1–2', course:'DL C1 Neural Networks + C2 Improving Deep Networks (hyperparams, regularization)', project:'Image/text classifier v1 — data pipeline + training notebook', github:'Repo: dl-classifier · notebooks + results table in README', linkedin:'Posts: backprop in plain words · classifier first results', deadline:'2027-04-30'},
+ {month:'2027-05', label:'May 2027 · Deep Learning 3', course:'DL C3: Structuring ML Projects + CNN basics', project:'Classifier deployed (web demo) + error analysis', github:'Live demo link in README · weekly push · issues used properly', linkedin:'Posts: deployed demo · DL certificate + lessons · profile projects section', deadline:'2027-05-31'},
+ {month:'2027-06', label:'Jun 2027 · Portfolio', course:'Buffer: finish anything pending before 18 Jun expiry', project:'3 projects polished: Smart Campus ML · Notes RAG · DL Classifier', github:'Profile README · 3 pinned repos · clean READMEs with demos', linkedin:'Post: 6-month results thread · internship applications · featured section', deadline:'2027-06-18'}
+];
+function setupPlanHTML() {
+  const c = courseraStatus(); const ym = todayKey().slice(0,7);
+  const pct = Math.min(100, Math.round(c.day / c.total * 100));
+  return '<section class="panel v4-card reveal"><div class="panel-head"><h2>6-Month Setup Plan</h2><span class="hint">18 Dec 2026 → 18 Jun 2027 · Day '+c.day+'/'+c.total+' · ~7 hours/week</span></div>' +
+    '<div class="v4-track big"><i style="width:'+pct+'%"></i></div><p class="v4-copy">'+pct+'% of subscription used · this week '+fmtMins(c.weekMins)+' / 7 hours · daily 1-hour Coursera session, weekly GitHub push + README, weekly LinkedIn post, monthly project milestone. Realistic beside university + channels: 5×1h course + 1h project/GitHub + 1h LinkedIn/week.</p>' +
+    SETUP_PLAN.map(m=>'<div class="v4-lane" style="'+(m.month===ym?'outline:2px solid #b7f04a;border-radius:14px;padding:8px':'')+'"><i style="background:'+(m.month<ym?'#72c51e':m.month===ym?'#b7f04a':'#e2e7f0')+'"></i><strong>'+esc(m.label)+'</strong><span>' +
+      esc(m.course)+'<br>Project: '+esc(m.project)+'<br>GitHub: '+esc(m.github)+'<br>LinkedIn: '+esc(m.linkedin)+'<br>Deadline: '+m.deadline+'</span></div>').join('') +
+    '<div class="v4-actions"><button class="btn-dark" data-open-url="'+c.phase.url+'">↗ Today’s course</button>' +
+    '<button class="btn-soft" data-open-url="https://github.com/alithecoder-hue">↗ GitHub</button>' +
+    '<button class="btn-soft" data-open-url="https://www.linkedin.com/feed/">↗ LinkedIn</button></div></section>';
+}
+
+function careerPanelHTML() {
+  const c = courseraStatus();
+  return '<section class="panel v4-card reveal"><div class="panel-head"><h2>Career · Coursera</h2><span class="hint">Day '+c.day+' / '+c.total+' · ends 18 Jun 2027</span></div>' +
+    '<p class="v4-big">'+esc(c.phase.name)+'</p>' +
+    '<p class="v4-copy">'+esc(c.phase.who)+' · '+esc(c.phase.project)+'.<br>' +
+    'This week: <strong>'+fmtMins(c.weekMins)+' / 7 hours</strong> target · today '+(c.doneToday?'done ✓':'session still open — 1 hour counts')+'.</p>' +
+    '<div class="v4-track big"><i style="width:'+Math.min(100,Math.round(c.weekMins/COURSERA.weeklyTargetMins*100))+'%"></i></div>' +
+    COURSERA.phases.map(x=>'<div class="v4-lane"><i style="background:'+(x===c.phase?'#b7f04a':'#e2e7f0')+'"></i><strong>'+esc(x.name)+'</strong><span>'+x.from.slice(0,7)+' → '+x.to.slice(0,7)+'</span></div>').join('') +
+    '<p class="v4-copy"><strong>LinkedIn 10 min:</strong> engage 3 posts, connect 2 developers, read 1 article. Verify “included in subscription” badge — pay nothing extra.</p>' +
+    '<div class="v4-actions"><button class="btn-dark" data-open-url="'+c.phase.url+'">↗ Today’s Coursera session</button><button class="btn-soft" data-open-url="https://www.linkedin.com/feed/">↗ LinkedIn</button></div></section>';
+}
+
+/* Balanced daily lanes: YouTube, Ubuntu mastery, AI discovery, IT fundamentals */
+const LANES = {
+  youtube: [
+    ['Du und Du upload','Pack → video → title/thumbnail test → playlist + description links','https://studio.youtube.com'],
+    ['Du und Du upload','Check CTR/retention of last video before choosing today’s topic','https://studio.youtube.com'],
+    ['Stille Denker video','Philosopher topic, parchment thumbnail, verified quote','https://www.youtube.com/@StilleDenkerKanal'],
+    ['Du und Du upload','Animation-channel topic only, bright thumbnail, max 2 huge words','https://studio.youtube.com'],
+    ['Colombia en la Memoria','Licensed real images, exact subtitles, psychology thumbnail','https://www.youtube.com'],
+    ['Du und Du weekend upload','14:00 PKT slot, playlist review after publish','https://studio.youtube.com'],
+    ['Channel review (no upload pressure)','Weekly analytics, playlists, next-week topic list','https://studio.youtube.com']
+  ],
+  ubuntu: [
+    ['Terminal: grep + find','Find text/files fast: grep -rn, find . -name','https://ubuntu.com/tutorials/command-line-for-beginners'],
+    ['Shortcuts: Super key + workspaces','Super, Super+arrows, Ctrl+Alt+T, workspace switching','https://help.ubuntu.com/stable/ubuntu-help/shell-keyboard-shortcuts.html'],
+    ['apt mastery','apt update/search/show, dpkg -l, autoremove safely','https://ubuntu.com/server/docs/package-management'],
+    ['Processes: ps/top/kill','See what eats CPU/RAM, kill stuck apps cleanly','https://ubuntu.com/tutorials/command-line-for-beginners'],
+    ['Files: permissions chmod/chown','rwx meanings, executable scripts, ownership','https://ubuntu.com/tutorials/command-line-for-beginners'],
+    ['SSH + Tailscale','ssh keys, tailscale status, reach laptop anywhere','https://tailscale.com/kb/'],
+    ['Shell power: pipes + history','cmd | grep, history, Ctrl+R reverse search, aliases','https://ubuntu.com/tutorials/command-line-for-beginners'],
+    ['Disk + backup','df -h, du -sh, rsync basics, backup routine','https://help.ubuntu.com/stable/ubuntu-help/backup-why.html'],
+    ['Systemd services','systemctl status, journalctl -u, enable/disable','https://ubuntu.com/server/docs/service-management'],
+    ['Networking tools','ip a, ping, ss -tlnp, curl -I','https://ubuntu.com/server/docs/network-configuration'],
+    ['Vim/nano survival','Edit config files confidently in terminal','https://ubuntu.com/tutorials/command-line-for-beginners'],
+    ['Cron jobs','crontab -e, schedule a backup/reminder','https://ubuntu.com/server/docs/cron'],
+    ['Git in terminal','status/add/commit/push/pull, undo mistakes','https://git-scm.com/doc'],
+    ['Troubleshooting mindset','Read logs first: journalctl -xe, dmesg | tail','https://help.ubuntu.com']
+  ],
+  ai: [
+    ['Try one new AI tool','Pick from Product Hunt AI / There’s An AI For That, test 10 min, note verdict','https://theresanaiforthat.com'],
+    ['Hugging Face model','Run one small model/demo, understand input→output','https://huggingface.co/models'],
+    ['Prompt technique','Chain-of-thought / few-shot / structured output practice','https://platform.openai.com/docs/guides/prompt-engineering'],
+    ['AI coding tool','Copilot/Antigravity/Cursor feature you have not used','https://github.com/features/copilot'],
+    ['Read one AI paper abstract','arXiv cs.AI, explain it in 3 simple lines','https://arxiv.org/list/cs.AI/recent'],
+    ['Automation idea','n8n/Zapier-style workflow for one repetitive task','https://n8n.io'],
+    ['AI news scan','One reliable AI newsletter, save 2 useful links','https://www.therundown.ai']
+  ],
+  it: [
+    ['Networking: DNS + HTTP','How a URL becomes a page: DNS, TCP, TLS, HTTP','https://developer.mozilla.org/en-US/docs/Web/HTTP/Overview'],
+    ['Linux: filesystem layout','/etc /var /home /usr — what lives where','https://ubuntu.com/tutorials/command-line-for-beginners'],
+    ['Git branching','Branch, merge, resolve one conflict on purpose','https://git-scm.com/book/en/v2'],
+    ['Databases: SQL joins','INNER/LEFT JOIN practice with real tables','https://www.postgresql.org/docs/current/tutorial-join.html'],
+    ['Security basics','Passwords, 2FA, phishing, least privilege','https://www.cisa.gov/secure-our-world'],
+    ['Cloud basics','VM vs container vs serverless, free-tier deploy','https://cloud.google.com/learn/what-is-cloud-computing'],
+    ['APIs: REST','GET/POST, status codes, JSON, test with curl','https://developer.mozilla.org/en-US/docs/Web/HTTP/Methods'],
+    ['Docker basics','Image vs container, run one container','https://docs.docker.com/get-started/'],
+    ['Python for IT','Automate file/report task with a script','https://docs.python.org/3/tutorial/'],
+    ['Web security','XSS, SQL injection, how Django protects you','https://owasp.org/www-project-top-ten/'],
+    ['Data structures','Array vs hashmap vs tree — when each wins','https://leetcode.com/explore/'],
+    ['Operating systems','Processes, threads, memory, scheduling basics','https://pages.cs.wisc.edu/~remzi/OSTEP/'],
+    ['Testing','Write 3 unit tests for Smart Campus','https://docs.djangoproject.com/en/stable/topics/testing/'],
+    ['System design','Design URL shortener: DB, cache, scale','https://github.com/donnemartin/system-design-primer']
+  ],
+  /* One random long-form video daily: category rotates every day,
+     variant rotates each cycle. 15-30 min, never Shorts. */
+  randomVideo: [
+    ['Study', [
+      ['How to study effectively','Evidence-based study techniques, one full video','https://www.youtube.com/results?search_query=how+to+study+effectively+science+explained'],
+      ['Deep work / focus','Cal Newport-style focus talk, apply one rule tomorrow','https://www.youtube.com/results?search_query=deep+work+focus+explained+long'],
+      ['Memory techniques','Spaced repetition / memory palace walkthrough','https://www.youtube.com/results?search_query=memory+techniques+spaced+repetition+explained']]],
+    ['MS / PhD abroad', [
+      ['MS abroad from Pakistan','Real student journey: applications, funding, mistakes','https://www.youtube.com/results?search_query=ms+abroad+from+pakistan+student+experience'],
+      ['PhD life explained','What a PhD actually is, day in the life of a researcher','https://www.youtube.com/results?search_query=phd+life+explained+day+in+the+life'],
+      ['Scholarship hunting','Fully funded scholarships: how people actually find them','https://www.youtube.com/results?search_query=fully+funded+scholarships+how+to+apply+guide']]],
+    ['Life abroad', [
+      ['Life abroad, honest version','Costs, loneliness, first months in a new country','https://www.youtube.com/results?search_query=moving+abroad+honest+experience+first+months'],
+      ['Student life in Europe','Dorms, part-time work, budget as an international student','https://www.youtube.com/results?search_query=international+student+life+europe+budget'],
+      ['Life in Germany','Living/working in Germany as a foreigner','https://www.youtube.com/results?search_query=life+in+germany+foreigner+experience']]],
+    ['Podcast', [
+      ['Tech podcast episode','One full episode: founders/engineers talking real work','https://www.youtube.com/results?search_query=technology+podcast+full+episode'],
+      ['Mindset podcast','Huberman / modern psychology episode, take 3 notes','https://www.youtube.com/results?search_query=huberman+lab+podcast+episode'],
+      ['Business podcast','How a real business was built, numbers included','https://www.youtube.com/results?search_query=business+podcast+how+built+full+episode']]],
+    ['Technology', [
+      ['How AI models work','Transformers/LLMs explained visually, long-form','https://www.youtube.com/results?search_query=how+large+language+models+work+explained'],
+      ['Future tech documentary','One documentary: chips, space, robots or internet history','https://www.youtube.com/results?search_query=technology+documentary+full'],
+      ['How the internet works','Networks, servers, cloud — the full picture','https://www.youtube.com/results?search_query=how+the+internet+works+documentary']]],
+    ['Skill', [
+      ['Communication skill','Speaking clearly / storytelling, practice one drill','https://www.youtube.com/results?search_query=communication+skills+masterclass'],
+      ['Money skill','Personal finance basics: saving, investing, avoiding traps','https://www.youtube.com/results?search_query=personal+finance+basics+explained+long'],
+      ['Typing / productivity skill','Keyboard-first workflow, speed drills','https://www.youtube.com/results?search_query=typing+speed+productivity+workflow+tutorial']]],
+    ['Funny', [
+      ['Funny long video','Stand-up set or comedy sketch — full video, guilt-free','https://www.youtube.com/results?search_query=stand+up+comedy+full+set'],
+      ['Funny science','Entertaining science channel episode','https://www.youtube.com/results?search_query=funny+science+explained+video'],
+      ['Wholesome / interesting','Oddly satisfying or heartwarming long-form','https://www.youtube.com/results?search_query=wholesome+interesting+documentary+short']]],
+    ['Wildcard', [
+      ['History documentary','One empire/event explained properly','https://www.youtube.com/results?search_query=history+documentary+full+episode'],
+      ['Space / universe','Astronomy long-form, feel small in a good way','https://www.youtube.com/results?search_query=universe+space+documentary+full'],
+      ['How things are made','Factory/process video: how everyday things get built','https://www.youtube.com/results?search_query=how+things+are+made+factory+documentary']]]
+  ]
+};
+function randomVideoToday() {
+  const i = dayIndex();
+  const [category, variants] = LANES.randomVideo[i % LANES.randomVideo.length];
+  const v = variants[Math.floor(i / LANES.randomVideo.length) % variants.length];
+  return { category, title: v[0], desc: v[1], url: v[2] };
+}
+function lanesPanelHTML() {
+  const i = dayIndex();
+  const yt = LANES.youtube[new Date().getDay()===0?6:new Date().getDay()-1];
+  const rows = [
+    ['YouTube today', yt, '#ff7a59'],
+    ['Ubuntu pro tip · 10 min', LANES.ubuntu[i%LANES.ubuntu.length], '#38d6c4'],
+    ['AI discovery · 10 min', LANES.ai[i%LANES.ai.length], '#9b8cff'],
+    ['IT fundamentals · 20 min', LANES.it[i%LANES.it.length], '#b7f04a'],
+    ['Chess daily', ['Chess game','One real game, auto-detected from chess.com','https://www.chess.com/play'], '#ffb84d'],
+    (() => { const r = randomVideoToday(); return ['Random video · 15-30 min · ' + r.category, [r.title, r.desc + ' · long-form only, Shorts do not count · auto-detected at 15 mins', r.url], '#ff7ab6']; })()
+  ];
+  return '<section class="panel v4-card reveal"><div class="panel-head"><h2>Daily Lanes</h2><span class="hint">Balanced · small daily, compounds weekly</span></div>' +
+    rows.map(([lane,x,color])=>'<div class="v4-lane"><i style="background:'+color+'"></i><strong>'+lane+': '+esc(x[0])+'</strong><span>'+esc(x[1])+' <button class="row-btn" data-open-url="'+x[2]+'">Open ↗</button></span></div>').join('') +
+    '<p class="v4-copy">Rotation: Du und Du Mon–Fri + weekend, Stille Denker midweek, Colombia weekly, Sunday review. Coding rotation lives in its panel; Coursera 1h is the big block — lanes stay small so nothing overloads. Random video category rotates daily: study → MS/PhD abroad → life abroad → podcast → technology → skill → funny → wildcard.</p></section>';
+}
+
 function balancePanelHTML() {
   const lanes=[['Fun',V4_COLORS.pink,['Chess game','Music + walk 15 min','Call a friend','One quality video, guilt-free']],['Productive',V4_COLORS.blue,['Inbox zero sprint','Clean downloads','Plan tomorrow top 3','Backup important files']],['Learning',V4_COLORS.cyan,['German match game','Read one tech article','Coursera 30 min','Teach one concept']],['Career',V4_COLORS.lime,['LinkedIn engage 10 min','GitHub commit + README','Apply to one opportunity','Update one CV bullet']],['Future',V4_COLORS.violet,['Review roadmap','Check this week’s deadlines','Research one internship','Write three lines about June 2027']]];
   return '<section class="panel v4-card reveal"><div class="panel-head"><h2>Today’s Balance</h2><span class="hint">Handled daily</span></div>' +
@@ -587,24 +809,54 @@ function verifyPhoneLock(code) {
   state.phoneLock = l; saveState(); render();
   return Object.assign(publicPhoneLock(), { ok:false, error:'Wrong unlock code. Get the code from your laptop Markbook.' });
 }
+
+/* Phone screen time on laptop + laptop-only limit editing (phone read-only) */
+function phoneScreenPanelHTML() {
+  const pa = (state.phoneActivity||[]).slice(-1)[0];
+  const labels = {'com.instagram.android':'Instagram','com.facebook.katana':'Facebook','com.google.android.youtube':'YouTube','com.zhiliaoapp.musically':'TikTok'};
+  const limits = state.phoneLimits || {};
+  const top = pa && Array.isArray(pa.topApps) ? pa.topApps : [];
+  const usedFor = pkg => { const a = top.find(x=>x.package===pkg); return a ? (a.minutes||0) : 0; };
+  const last = pa ? (pa.at || pa.date || '') : '';
+  return '<section class="v4-grid-main">' +
+    '<article class="panel v4-card reveal"><div class="panel-head"><h2>Phone screen time</h2><span class="hint">' +
+      (pa ? esc(pa.device||'Phone') + ' · last report ' + esc(String(last).slice(0,16).replace('T',' ')) : 'Waiting for first phone report') + '</span></div>' +
+    (pa ? '<div class="v4-kpis" style="grid-template-columns:repeat(2,1fr)">' +
+      '<div class="v4-kpi"><span>Total screen</span><strong style="font-size:26px">'+fmtMins(pa.screenMinutes||0)+'</strong></div>' +
+      '<div class="v4-kpi"><span>Unlocks</span><strong style="font-size:26px">'+(pa.unlocks||0)+'</strong></div>' +
+      '<div class="v4-kpi"><span>Learning</span><strong style="font-size:26px">'+fmtMins(pa.learningMinutes||0)+'</strong></div>' +
+      '<div class="v4-kpi"><span>Waste</span><strong style="font-size:26px">'+fmtMins(pa.wasteMinutes||0)+'</strong></div></div>' +
+      top.slice(0,6).map(a=>'<div class="v4-lane"><i style="background:'+(a.verdict==='waste'?'#ff7a59':'#72c51e')+'"></i><strong>'+esc(a.name||a.package||'')+'</strong><span>'+fmtMins(a.minutes||0)+' · '+esc(a.verdict||'')+'</span></div>').join('')
+      : '<p class="v4-empty">Pair the phone and open Markbook there — screen time, unlocks, learning vs waste and top apps appear here automatically.</p>') +
+    '</article>' +
+    '<article class="panel v4-card reveal"><div class="panel-head"><h2>Phone app limits</h2><span class="hint">Editable here only · phone is read-only</span></div>' +
+    Object.keys(labels).map(pkg=>{ const lim = limits[pkg] ?? 0; const used = usedFor(pkg);
+      return '<div class="v4-lane"><i style="background:'+(lim>0&&used>=lim?'#ff7a59':'#ffb84d')+'"></i><strong>'+labels[pkg]+'</strong>' +
+      '<span>'+fmtMins(used)+' / '+fmtMins(lim)+' today'+(lim>0&&used>=lim?' · limit reached':'')+'</span>' +
+      '<button class="row-btn" data-action="phone-limit" data-pkg="'+pkg+'" data-delta="-5">−5</button>' +
+      '<button class="row-btn" data-action="phone-limit" data-pkg="'+pkg+'" data-delta="5">+5</button></div>'; }).join('') +
+    '<p class="v4-copy">No override or increase exists on the phone. Changes here sync to the phone automatically.</p>' +
+    '</article></section>';
+}
+
 function phoneLockPanelHTML() {
   const l = phoneLockState(); const phone = !!window.__MARKBOOK_PHONE__;
   const left = l.active && l.expiresAt ? Math.max(0, Math.ceil((new Date(l.expiresAt)-Date.now())/60000)) : 0;
   const reports = (state.phoneReports||[]).slice(-5).reverse();
   return '<section class="v4-grid-main">' +
-    '<article class="panel v4-card reveal"><div class="panel-head"><h2>Phone Lock · Laptop Unlock</h2><span class="hint">' + (l.active ? 'LOCKED · '+left+' min left' : 'Unlocked') + '</span></div>' +
+    '<article class="panel v4-card reveal"><div class="panel-head"><h2>Phone Lock · Laptop Unlock</h2><span class="hint">' + (l.active ? 'LOCKED · '+fmtMins(left)+' left' : 'Unlocked') + '</span></div>' +
     (l.active
       ? '<p class="v4-copy"><strong>Phone is locked</strong> until ' + esc(new Date(l.expiresAt).toLocaleTimeString()) + ' or laptop unlock. Emergency calls stay available. ' +
         (phone ? 'Enter the 6-digit code shown on your laptop:' : 'Unlock code (shown only on this laptop): <strong class="v4-lock-code">' + esc(l.code||'—') + '</strong>') + '</p>' +
         (phone ? '<div class="v4-lock-row"><input id="phoneLockCode" inputmode="numeric" maxlength="6" placeholder="6-digit laptop code" autocomplete="one-time-code"><button class="btn-dark" data-action="phone-lock-verify">Unlock</button></div>' : '<div class="v4-actions"><button class="btn-dark" data-action="phone-lock-unlock">Unlock phone from laptop</button></div>')
       : '<p class="v4-copy">Start a focus lock: phone locks with Device Admin + lock screen. <strong>Unlock only from this laptop</strong> (code shown here, or Unlock button). Timed auto-expire is the safety exit.</p>' +
-        '<div class="v4-actions">' + [15,25,45,60,120].map(m=>'<button class="btn-soft" data-action="phone-lock-start" data-min="'+m+'">Lock '+m+'m</button>').join('') + '</div>') +
+        '<div class="v4-actions">' + [15,25,45,60,120].map(m=>'<button class="btn-soft" data-action="phone-lock-start" data-min="'+m+'">Lock '+fmtMins(m)+'</button>').join('') + '</div>') +
     '<p class="v4-copy">Emergency calls always work, and the lock ends by itself when the timer finishes.</p></article>' +
     '<article class="panel v4-card reveal"><div class="panel-head"><h2>Phone Reports</h2><span class="hint">Automatic · no manual sync</span></div>' +
     (reports.length ? reports.map(r=>'<div class="v4-lane"><i></i><strong>'+esc(r.type||'report')+'</strong><span>'+esc(r.message||'')+' · '+esc(String(r.at||'').slice(11,16))+'</span></div>').join('')
       : '<p class="v4-empty">Phone auto-reports activity, lock state, battery, permissions and important events every 15 minutes and immediately on lock/unlock/waste events. Offline reports queue and retry.</p>') +
     ((state.phoneActivity||[]).length ? '<p class="v4-copy">Latest phone day: ' + esc(state.phoneActivity[state.phoneActivity.length-1].date||'') + ' · ' +
-      Math.round((state.phoneActivity[state.phoneActivity.length-1].screenMinutes||0)/60*10)/10 + 'h screen · ' +
+      fmtMins(state.phoneActivity[state.phoneActivity.length-1].screenMinutes||0) + ' screen · ' +
       (state.phoneActivity[state.phoneActivity.length-1].unlocks||0) + ' unlocks · battery ' +
       esc(String(state.phoneActivity[state.phoneActivity.length-1].battery||'—')) + '</p>' : '') +
     '</article></section>';
@@ -670,15 +922,16 @@ function renderDashboard() {
     '<section class="v4-grid-main">' +
       '<article class="panel v4-card reveal"><div class="panel-head"><h2>Smart insights</h2><span class="hint">Coach</span></div>' +
         smartInsights().map(x=>'<p class="v4-insight">'+esc(x)+'</p>').join('')+'<p class="v4-copy">'+esc(coach.them)+'</p></article>' +
-      '<article class="panel v4-card reveal"><div class="panel-head"><h2>Focus cocoon</h2><span class="hint">'+focusMinutesOn(todayKey(),'focus')+' min today</span></div>' +
+      '<article class="panel v4-card reveal"><div class="panel-head"><h2>Focus cocoon</h2><span class="hint">'+fmtMins(focusMinutesOn(todayKey(),'focus'))+' today</span></div>' +
         '<div class="timer-box"><div class="timer-top"><span>Focus timer</span><span>Buttons only</span></div><div class="timer-clock" id="timerClock">'+fmtClock(timer.left)+'</div>' +
-        '<div class="timer-presets">'+[15,25,45,60].map(m=>'<button data-action="timer-preset" data-min="'+m+'" class="'+(timer.preset===m?'sel':'')+'">'+m+' min</button>').join('')+'</div>' +
+        '<div class="timer-presets">'+[15,25,45,60].map(m=>'<button data-action="timer-preset" data-min="'+m+'" class="'+(timer.preset===m?'sel':'')+'">'+fmtMins(m)+'</button>').join('')+'</div>' +
         '<div class="timer-actions"><button class="start" data-action="timer-toggle" id="timerToggle">'+(timer.running?'Pause':'Start focus')+'</button><button class="reset" data-action="timer-reset">Reset</button></div>' +
         '<p class="timer-note">Finished sessions auto-log focus + break minutes.</p><button class="btn-soft v4-voice" data-action="voice">Talk to Markbook</button></div></article>' +
     '</section>' +
 
     '<section class="v4-grid-3">'+germanPanelHTML()+codingPanelHTML()+careerPanelHTML()+'</section>' +
-    '<section class="v4-grid-main">'+balancePanelHTML()+roadmapPanelHTML()+'</section>' +
+    '<section class="v4-grid-main">'+balancePanelHTML()+roadmapPanelHTML()+'</section>' + lanesPanelHTML() +
+    phoneScreenPanelHTML() +
     phoneLockPanelHTML() +
     reviewsHTML() +
     '<section class="panel v4-card reveal"><div class="panel-head"><h2>Useful News</h2><span class="hint">Top tech stories</span></div><div id="newsPanel">Loading news…</div></section>' +
@@ -697,7 +950,7 @@ function renderList(level) {
     const done = log && log.status === 'done';
     const skipped = log && log.status === 'skipped';
     const meta = done
-      ? '<span class="log-note">✓ Done ' + esc(log.timeOfDay || '') + (log.minutes ? ' · ' + log.minutes + ' min' : '') + (log.enjoyment ? ' · ' + '★'.repeat(log.enjoyment) : '') + (log.note ? ' · “' + esc(log.note) + '”' : '') + '</span>'
+      ? '<span class="log-note">✓ Done ' + esc(log.timeOfDay || '') + (log.minutes ? ' · ' + fmtMins(log.minutes) : '') + (log.enjoyment ? ' · ' + '★'.repeat(log.enjoyment) : '') + (log.note ? ' · “' + esc(log.note) + '”' : '') + '</span>'
       : skipped ? '<span>Skipped — ' + esc(log.reason || 'no reason') + '</span>'
       : '<span>' + esc(t.category || 'Personal') + ' · ' + esc(t.priority) + ' priority · ' + (t.points || 10) + ' pts</span>';
     return '<div class="list-row">' +
@@ -709,8 +962,9 @@ function renderList(level) {
       (t.link ? '<div style="margin-top:7px"><button class="row-btn" data-open-url="'+esc(t.link)+'">↗ Open direct link</button></div>' : '') + '</div>' +
       (log ? '<button class="row-btn" data-action="undo" data-id="' + t.id + '">Undo</button>'
            : '<button class="row-btn primary" data-action="complete" data-id="' + t.id + '">Complete</button><button class="row-btn" data-action="skip" data-id="' + t.id + '">Skip</button>') +
-      '<button class="row-btn" data-action="edit-task" data-id="' + t.id + '">Edit</button>' +
-      '<button class="row-btn danger" data-action="delete-task" data-id="' + t.id + '">Delete</button></div>';
+      (t.plan ? '<span class="hint">Plan task</span>'
+        : '<button class="row-btn" data-action="edit-task" data-id="' + esc(t.id) + '">Edit</button>' +
+          '<button class="row-btn danger" data-action="delete-task" data-id="' + esc(t.id) + '">Delete</button>') + '</div>';
   }).join('') : '<div class="panel empty"><div class="big"></div><strong>No ' + level + ' tasks yet</strong>Add one — small and specific beats big and vague.</div>';
 
   $('#main').innerHTML =
@@ -771,7 +1025,7 @@ function renderYear() {
     (tasksFor('yearly').length ? tasksFor('yearly').map((t)=>{const log=logFor(t);const done=log&&log.status==='done';const skipped=log&&log.status==='skipped';
       return '<div class="list-row"><div class="list-info"><strong style="'+(done?'text-decoration:line-through':'')+'">'+esc(t.title)+'</strong><span>'+esc(t.category||'Personal')+' · '+(t.points||10)+' pts'+(t.due?' · due '+esc(t.due):'')+'</span></div>' +
       (log?'<button class="row-btn" data-action="undo" data-id="'+t.id+'">Undo</button>':'<button class="row-btn primary" data-action="complete" data-id="'+t.id+'">Complete</button><button class="row-btn" data-action="skip" data-id="'+t.id+'">Skip</button>') +
-      '<button class="row-btn" data-action="edit-task" data-id="'+t.id+'">Edit</button></div>';}).join('')
+      (t.plan?'<span class="hint">Plan task</span>':'<button class="row-btn" data-action="edit-task" data-id="'+esc(t.id)+'">Edit</button>')+'</div>';}).join('')
       : '<p class="v4-empty">No yearly tasks yet. Quick-add one from Dashboard with words like B1, monetization, or internship.</p>') + '</div>';
 }
 
@@ -816,7 +1070,7 @@ function renderReview() {
     '<div class="summary-strip">' +
       '<div class="stat-card"><label>Momentum</label><div class="value">' + momentumScore() + '<span style="font-size:18px;color:var(--muted)">/100</span></div><div class="sub">Streak ' + currentStreak() + ' · best ' + bestStreak() + '</div></div>' +
       '<div class="stat-card"><label>Completed</label><div class="value">' + doneLogs.length + '</div><div class="sub">' + completionRate + '% of decided tasks · ' + totalPoints() + ' pts</div></div>' +
-      '<div class="stat-card"><label>Focus time</label><div class="value">' + Math.floor(focusTotal / 60) + 'h ' + (focusTotal % 60) + 'm</div><div class="sub">' + focusMinutesOn(todayKey(), 'focus') + ' min today</div></div>' +
+      '<div class="stat-card"><label>Focus time</label><div class="value">' + fmtMins(focusTotal) + '</div><div class="sub">' + fmtMins(focusMinutesOn(todayKey(), 'focus')) + ' today</div></div>' +
       '<div class="stat-card"><label>Avg enjoyment</label><div class="value">' + avgEnjoy + '<span style="font-size:18px;color:var(--muted)">/5 ★</span></div><div class="sub">From ' + enjoys.length + ' check-ins</div></div>' +
     '</div>' +
     reviewsHTML() +
@@ -833,13 +1087,13 @@ function renderReview() {
     '<div class="panel white" style="margin-bottom:22px"><div class="panel-head"><h2>Weekly Report Card</h2><span class="hint">Last 7 days</span></div>' +
     (() => {
       const w = weeklyReport(); const f = freezeInfo();
-      return '<p style="font-size:15px;line-height:1.7">Tasks done <strong>' + w.tasksDone + '</strong> · average day <strong>' + w.avgRatio + '%</strong> · learning <strong>' + w.learningMinutes + 'm</strong> vs wasting <strong>' + w.wasteMinutes + 'm</strong> · focus <strong>' + w.focusMinutes + 'm</strong>.<br>' +
+      return '<p style="font-size:15px;line-height:1.7">Tasks done <strong>' + w.tasksDone + '</strong> · average day <strong>' + w.avgRatio + '%</strong> · learning <strong>' + fmtMins(w.learningMinutes) + '</strong> vs wasting <strong>' + fmtMins(w.wasteMinutes) + '</strong> · focus <strong>' + fmtMins(w.focusMinutes) + '</strong>.<br>' +
         'Best day ' + (w.bestDay || '—') + ' · weakest ' + (w.worstDay || '—') + '.<br>' +
         'Streak freezes available: <strong>' + f.available + '</strong> (earn 1 per 7 perfect days; used ' + f.used + ').' +
         (f.available > 0 ? ' <button class="row-btn" data-action="use-freeze">Use freeze for yesterday</button>' : '') + '</p>';
     })() + '</div>' +
     '<div class="panel white" style="margin-bottom:22px"><div class="panel-head"><h2>One-Line Journal</h2><span class="hint">What did today teach you?</span></div>' +
-    '<div style="display:flex;gap:8px"><input id="journalInput" maxlength="280" placeholder="One honest line about today…" value="' + esc((state.journal || {})[todayKey()] || '') + '" style="flex:1;padding:11px 14px;border:1px solid var(--line2);border-radius:6px;background:#fff;color:inherit">' +
+    '<div style="display:flex;gap:8px"><input id="journalInput" maxlength="280" placeholder="One honest line about today…" value="' + esc((state.journal || {})[todayKey()] || '') + '" style="flex:1;padding:11px 14px;border:1px solid var(--line2);border-radius:6px;background:var(--card,#fff);color:inherit">' +
     '<button class="btn-dark" data-action="save-journal">Save</button></div>' +
     Object.entries(state.journal || {}).sort().reverse().slice(0, 7).map(([d, t]) =>
       '<div class="list-row"><div class="list-info"><strong>' + esc(d) + '</strong><span>' + esc(t) + '</span></div></div>').join('') +
@@ -850,7 +1104,7 @@ function renderReview() {
         ['YouTube / Du und Du', '#dc2626', ['Daily uploads, CTR tests', 'Playlists + retention fix', '100 subs push', 'Long-form series', 'Monetization push', 'Scale winners']],
         ['German', '#d97706', ['A1 finish', 'A2 start + speaking', 'A2 finish', 'B1 start', 'B1 exam prep', 'B1 level']],
         ['Coding / GitHub', '#2563eb', ['Daily practice, 2 projects', 'Smart Campus ML upgrade', 'RAG project', 'Deep learning project', 'Portfolio site live', '12 projects total']],
-        ['Coursera', '#059669', ['ML Specialization start (17 Dec)', 'ML Specialization finish', 'Generative AI with LLMs', 'Deep Learning 1-2', 'Deep Learning 3', 'Certificates + portfolio']],
+        ['Coursera', '#059669', ['ML Specialization start (18 Dec, Day 1)', 'ML Specialization finish + Smart Campus ML', 'Generative AI with LLMs + RAG project', 'Deep Learning 1-2', 'Deep Learning 3 + classifier', '2–3 certificates + 3 projects + portfolio']],
         ['Career / LinkedIn', '#0891b2', ['Profile rebuild, weekly posts', 'Internship applications', 'Freelance/client outreach', 'Interview prep', 'Summer internship secured', 'First income']],
         ['University / Exchange', '#7c3aed', ['Deadlines: Purdue/ETH/HEC', 'Exchange result + prep', 'Semester focus, CGPA 3.8+', 'Exchange semester / courses', 'Finals strong', 'Year review']],
         ['Chess / Health', '#db2777', ['Daily game, walk habit', 'Puzzles weekly', 'Rating +100', 'Rating +200', 'Exercise consistent', 'Rating +300']]
@@ -876,26 +1130,38 @@ function renderReview() {
         '<div style="width:' + pct(b.productiveMinutes) + '%;background:#4a6b7a"></div>' +
         '<div style="width:' + pct(b.neutralMinutes) + '%;background:#d8d2c2"></div>' +
         '<div style="width:' + pct(b.wasteMinutes) + '%;background:#c2502a"></div></div>' +
-        '<p style="font-size:14px;margin-bottom:10px">Learning <strong>' + b.learningMinutes + 'm</strong> · Productive <strong>' + b.productiveMinutes + 'm</strong> · Neutral <strong>' + b.neutralMinutes + 'm</strong> · Wasting <strong>' + b.wasteMinutes + 'm</strong></p>' +
-        (b.topSites.length ? '<p style="font-size:14px;margin-bottom:10px">Top sites: ' + b.topSites.map((x) => '<strong>' + esc(x.site) + '</strong> ' + x.minutes + 'm').join(' · ') + '</p>' : '<p style="font-size:14px;opacity:.75">No browsing tracked yet today. Install the companion Chrome extension (browser-extension folder in the repo) for exact tab tracking.</p>') +
+        '<p style="font-size:14px;margin-bottom:10px">Learning <strong>' + fmtMins(b.learningMinutes) + '</strong> · Productive <strong>' + fmtMins(b.productiveMinutes) + '</strong> · Neutral <strong>' + fmtMins(b.neutralMinutes) + '</strong> · Wasting <strong>' + fmtMins(b.wasteMinutes) + '</strong></p>' +
+        (b.topSites.length ? '<p style="font-size:14px;margin-bottom:10px">Top sites: ' + b.topSites.map((x) => '<strong>' + esc(x.site) + '</strong> ' + fmtMins(x.minutes)).join(' · ') + '</p>' : '<p style="font-size:14px;opacity:.75">No browsing tracked yet today. Install the companion Chrome extension (browser-extension folder in the repo) for exact tab tracking.</p>') +
         (b.recentPages.length ? '<div>' + b.recentPages.map((v) =>
           '<div class="rank-row"><div class="rank-avatar" style="background:' + (v.verdict === 'learning' ? '#3f6b4f' : v.verdict === 'waste' ? '#c2502a' : '#8a7a5c') + '">' + (v.verdict === 'learning' ? '' : v.verdict === 'waste' ? '' : '•') + '</div>' +
           '<div class="rank-info"><strong style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(v.title) + '</strong><span>' + esc(v.site || '') + ' · ' + esc(v.verdict) + '</span></div>' +
-          '<div class="rank-points">' + v.minutes + ' min</div></div>').join('') + '</div>' : '');
+          '<div class="rank-points">' + fmtMins(v.minutes) + '</div></div>').join('') + '</div>' : '');
     })() + '</div>' +
-    '<div class="panel white" style="margin-bottom:22px"><div class="panel-head"><h2>XP Shop</h2><span class="hint">Balance: ' + pointsBalance() + ' pts · earned ' + totalPoints() + '</span></div>' +
-    '<div class="quest-grid">' + SHOP_ITEMS.map((i) => {
-      const owned = state.shop.owned.includes(i.id);
-      const equipped = state.shop.equipped === i.id;
-      return '<div class="quest' + (owned ? ' unlocked' : '') + '"><div class="ico">' + i.icon + '</div><strong>' + esc(i.name) + (equipped ? ' ✓ equipped' : '') + '</strong><p>' + esc(i.desc) + '</p>' +
-        '<button class="row-btn' + (owned ? '' : ' primary') + '" style="margin-top:10px" data-action="buy-item" data-id="' + i.id + '">' +
-        (equipped ? 'Unequip' : owned ? 'Equip' : 'Buy · ' + i.cost + ' pts') + '</button></div>';
-    }).join('') + '</div></div>' +
     '<div class="panel"><div class="panel-head"><h2>Quests &amp; Trophies</h2><span class="hint">' + quests().filter((q) => q.unlocked).length + ' of ' + quests().length + ' unlocked</span></div><div class="quest-grid">' + questCards + '</div></div>';
 }
 
 /* ---------- render router ---------- */
+function sanitizeState() {
+  if (!Array.isArray(state.tasks)) state.tasks = [];
+  state.tasks = state.tasks.filter((t) => t && typeof t.title === 'string' && t.title);
+  ['logs','focus','activity','phoneActivity','phoneReports'].forEach((k) => {
+    if (!Array.isArray(state[k])) state[k] = [];
+    state[k] = state[k].filter((x) => x && typeof x === 'object');
+  });
+  state.activity.forEach((a) => { a.minutes = Math.max(0, parseInt(a.minutes, 10) || 0); });
+  state.focus.forEach((f) => { f.minutes = Math.max(0, parseInt(f.minutes, 10) || 0); });
+  if (!state.settings || typeof state.settings !== 'object') state.settings = {};
+  if (!state.journal || typeof state.journal !== 'object') state.journal = {};
+}
 function normalizeState() {
+  sanitizeState();
+  (state.tasks || []).forEach((t) => {
+    if (!t.category) t.category = 'Personal';
+    if (!t.priority) t.priority = 'Medium';
+    if (!t.points) t.points = 10;
+    if (!t.level) t.level = 'daily';
+    if (!t.id) t.id = uid();
+  });
   state.journal = state.journal || {};
   state.freezes = state.freezes || { earned: 0, used: [] };
   state.settings = state.settings || {};
@@ -906,6 +1172,7 @@ function normalizeState() {
   if (!Array.isArray(state.phoneActivity)) state.phoneActivity = [];
   if (!Array.isArray(state.phoneReports)) state.phoneReports = [];
   if (!state.phoneLock) state.phoneLock = { active:false, code:'', startedAt:null, expiresAt:null, minutes:25, source:'', unlockRequested:false, attempts:0, verifyBlockedUntil:null };
+  if (!state.phoneLimits) state.phoneLimits = { 'com.instagram.android':20, 'com.facebook.katana':15, 'com.google.android.youtube':60, 'com.zhiliaoapp.musically':10 };
   document.body.classList.toggle('dark', state.settings.theme === 'dark');
 }
 function render() {
@@ -919,7 +1186,7 @@ function render() {
     if (view === 'dashboard') { renderDashboard(); fillNews(); }
     else if (view === 'german') { $('#main').innerHTML=subhead('German','A1 now, B1 by June — direct buttons inside the section.',false)+'<section class="v4-grid-main">'+germanPanelHTML()+balancePanelHTML()+'</section>'+roadmapPanelHTML(); }
     else if (view === 'coding') { $('#main').innerHTML=subhead('Coding','AI-era survival plan, rotating daily.',false)+'<section class="v4-grid-main">'+codingPanelHTML()+careerPanelHTML()+'</section>'+roadmapPanelHTML(); }
-    else if (view === 'career') { $('#main').innerHTML=subhead('Career','LinkedIn habit, Coursera, useful articles.',false)+'<section class="v4-grid-main">'+careerPanelHTML()+balancePanelHTML()+'</section><section class="panel v4-card reveal"><div class="panel-head"><h2>Useful News</h2><span class="hint">Top tech stories</span></div><div id="newsPanel">Loading news…</div></section>'; fillNews(); }
+    else if (view === 'career') { $('#main').innerHTML=subhead('Career','LinkedIn habit, Coursera, useful articles.',false)+setupPlanHTML()+'<section class="v4-grid-main">'+careerPanelHTML()+balancePanelHTML()+'</section><section class="panel v4-card reveal"><div class="panel-head"><h2>Useful News</h2><span class="hint">Top tech stories</span></div><div id="newsPanel">Loading news…</div></section>'; fillNews(); }
     else if (view === 'year') renderYear();
     else if (view === 'review') { renderReview(); fillActivityMap(); }
     else renderList(view);
@@ -946,6 +1213,7 @@ function taskFormModal(task, presetLevel) {
       ['High', 'Medium', 'Low'].map((p) => '<option' + (t.priority === p ? ' selected' : '') + '>' + p + '</option>').join('') + '</select></div>' +
     '<div class="field"><label>Points</label><input name="points" type="number" min="1" max="500" value="' + (t.points || 20) + '"></div></div>' +
     '<div class="field"><label>Deadline (optional — urgent tasks stand out)</label><input name="due" type="date" value="' + esc(t.due || '') + '"></div>' +
+    '<div class="field"><label>Link (optional)</label><input name="link" type="url" maxlength="300" placeholder="https://…" value="' + esc(t.link || '') + '"></div>' +
     '<div class="field"><label>Checklist steps (one per line)</label><textarea name="subtasks" rows="3" placeholder="Collect transcript\nAsk teacher for letter\nSubmit application">' + esc((t.subtasks || []).map((x) => x.title).join('\n')) + '</textarea></div>' +
     '<div class="modal-actions"><button type="button" class="btn-soft" data-action="close-modal">Cancel</button>' +
     '<button type="submit" class="btn-dark">' + (task ? 'Save changes' : '+ Add task') + '</button></div></form>'
@@ -958,6 +1226,7 @@ function taskFormModal(task, presetLevel) {
       level: String(fd.get('level')),
       category: String(fd.get('category')).trim() || 'Personal',
       priority: String(fd.get('priority')),
+      link: String(fd.get('link') || '').trim().slice(0,300),
       points: Math.max(1, Math.min(500, parseInt(fd.get('points'), 10) || 20)),
       due: String(fd.get('due') || '') || null,
       subtasks: String(fd.get('subtasks') || '').split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 12)
@@ -1048,6 +1317,8 @@ function settingsModal() {
     '<button class="switch' + (state.settings.githubAuto ? ' on' : '') + '" id="swGithub" aria-label="Toggle GitHub auto-detect"></button></div>' +
     '<div class="toggle-row"><div><strong>Dark theme</strong><span>Easier on the eyes at night</span></div>' +
     '<button class="switch' + (state.settings.theme === 'dark' ? ' on' : '') + '" id="swTheme" aria-label="Toggle dark theme"></button></div>' +
+    '<div class="toggle-row"><div><strong>Exam / university mode</strong><span>Pause without unfair streak break — today is protected</span></div>' +
+    '<button class="switch' + (((state.settings.examDays||[]).includes(todayKey())) ? ' on' : '') + '" id="swExam" aria-label="Toggle exam mode"></button></div>' +
     '<div class="toggle-row"><div><strong>YouTube upload auto-detect</strong><span>Daily YouTube task completes when a video goes live on Du und Du today</span></div>' +
     '<button class="switch' + (state.settings.youtubeAuto ? ' on' : '') + '" id="swYoutube" aria-label="Toggle YouTube auto-detect"></button></div>' +
     '<div class="toggle-row"><div><strong>Screen-time budgets</strong><span>Daily minutes before Markbook warns you</span></div>' +
@@ -1055,9 +1326,7 @@ function settingsModal() {
     '<label style="font-size:12px">YouTube <input id="budgetYt" type="number" min="0" max="600" style="width:64px" value="' + ((state.settings.budgets || {})['youtube.com'] || 90) + '"></label></div></div>' +
     (phone ? '' : '<div class="toggle-row"><div><strong>Desktop shortcut</strong><span>Add Markbook to your desktop and app menu — open it with a click, no terminal</span></div>' +
     '<button class="row-btn" data-action="install-shortcut">Create shortcut</button>' +
-    '<button class="row-btn" data-action="gnome-layer">Fix widget layer</button>' +
-    '<button class="row-btn" data-action="pet-home">Pet room wallpaper</button>' +
-    '<button class="row-btn" data-action="store-icons">Store desktop icons in room</button></div>') +
+'</div>') +
     (phone ? '' : '<div class="toggle-row"><div><strong>Pair phone</strong><span id="linkInfo">Markbook Link finds your phone on this Wi-Fi automatically. Open Markbook on your phone, Settings, enter this code once.</span></div>' +
     '<strong id="linkCode" style="font-size:20px;letter-spacing:3px">····</strong></div>') +
     '<div class="toggle-row"><div><strong>Backup</strong><span>Export or import all your data as one file</span></div>' +
@@ -1099,6 +1368,14 @@ function settingsModal() {
     e.currentTarget.classList.toggle('on', state.settings.theme === 'dark');
     saveState(); render();
   });
+  const swExam = $('#swExam');
+  if (swExam) swExam.addEventListener('click', (e) => {
+    state.settings.examDays = state.settings.examDays || [];
+    const k = todayKey(); const i = state.settings.examDays.indexOf(k);
+    if (i >= 0) state.settings.examDays.splice(i,1); else state.settings.examDays.push(k);
+    e.currentTarget.classList.toggle('on', state.settings.examDays.includes(k));
+    saveState(); toast(state.settings.examDays.includes(k) ? 'Exam mode ON today — streak protected.' : 'Exam mode OFF.');
+  });
   const swYoutube = $('#swYoutube');
   if (swYoutube) swYoutube.addEventListener('click', (e) => {
     state.settings.youtubeAuto = !state.settings.youtubeAuto;
@@ -1112,7 +1389,7 @@ function settingsModal() {
     if (el) el.addEventListener('change', () => {
       state.settings.budgets = state.settings.budgets || {};
       state.settings.budgets[site] = Math.max(0, parseInt(el.value, 10) || 0);
-      saveState(); toast('Budget saved: ' + site + ' ' + state.settings.budgets[site] + ' min/day.');
+      saveState(); toast('Budget saved: ' + site + ' ' + fmtMins(state.settings.budgets[site]) + '/day.');
     });
   };
   budgetWire('#budgetIg', 'instagram.com');
@@ -1142,8 +1419,10 @@ async function checkYoutubeUpload() {
     if (dkey(pubDate) !== todayKey()) return;
     const task = state.tasks.find((t) => t.level === 'daily' && /youtube/i.test(t.title + ' ' + t.category));
     if (task && ((logFor(task) || {}).status || 'open') === 'open') {
-      state.logs.push({ id: uid(), taskId: task.id, periodKey: periodKey('daily'), date: todayKey(),
-        status: 'done', minutes: 0, enjoyment: 0, note: 'Auto-detected upload: ' + (r.title || ''), via: 'youtube-auto', at: new Date().toISOString() });
+      state.logs.push({ id: uid(), taskId: task.id, title: task.title, level: task.level,
+        category: task.category, periodKey: periodKey('daily'), date: todayKey(),
+        status: 'done', minutes: 0, enjoyment: 0, points: task.points || 10,
+        note: 'Auto-detected upload: ' + (r.title || ''), via: 'youtube-auto', at: new Date().toISOString() });
       saveState(); render();
       toast('YouTube upload detected — daily task complete: ' + (r.title || 'new video'));
     }
@@ -1153,6 +1432,7 @@ async function checkYoutubeUpload() {
 const budgetWarned = {};
 function checkBudgets() {
   normalizeState();
+  if (!state.settings.notifications) return;
   const budgets = state.settings.budgets || {};
   const today = browsingToday();
   (today.topSites || []).forEach(({ site, minutes }) => {
@@ -1162,7 +1442,7 @@ function checkBudgets() {
       const key = site + ':' + pct + ':' + todayKey();
       if (minutes >= (limit * pct) / 100 && !budgetWarned[key]) {
         budgetWarned[key] = true;
-        const msg = site + ': ' + minutes + ' of ' + limit + ' min budget used (' + pct + '%).';
+        const msg = site + ': ' + fmtMins(minutes) + ' of ' + fmtMins(limit) + ' budget used (' + pct + '%).';
         toast(msg);
         if (window.desktop && window.desktop.notify) window.desktop.notify('Screen-time budget', msg);
       }
@@ -1188,8 +1468,11 @@ function importData(file) {
       const parsed = JSON.parse(String(reader.result));
       if (!parsed || !Array.isArray(parsed.tasks) || !Array.isArray(parsed.logs)) throw new Error('bad file');
       const keepLock = state.phoneLock;
+      const keepLimits = state.phoneLimits;
       state = Object.assign(seedState(), parsed);
       state.phoneLock = keepLock;
+      state.phoneLimits = keepLimits;
+      sanitizeState(); ensureCourseraPlan();
       saveState(); closeModal(); render();
       toast('Backup imported. Welcome back, Ali.');
     } catch (e) { toast('That file is not a valid Markbook backup.'); }
@@ -1214,8 +1497,9 @@ document.addEventListener('click', (e) => {
   else if (action === 'match-reveal') { el.querySelector('span').textContent = el.dataset.answer; el.classList.add('revealed'); }
   else if (action === 'speak-german') { if (window.desktop && window.desktop.speak) window.desktop.speak(el.dataset.words||'', 'de-DE'); else { try { const u=new SpeechSynthesisUtterance(el.dataset.words||''); u.lang='de-DE'; u.rate=.82; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch(err) { toast('Speech is unavailable right now.'); } } }
   else if (action === 'new-task') taskFormModal(null, el.dataset.level);
-  else if (action === 'edit-task' && task) taskFormModal(task);
+  else if (action === 'edit-task' && task) { if (task.plan) toast('Plan tasks are protected — add your own task instead.'); else taskFormModal(task); }
   else if (action === 'delete-task' && task) {
+    if (task.plan) { toast('Plan task — protected from accidental delete. Skip it for today instead.'); return; }
     if (confirm('Delete "' + task.title + '"? Past logs stay in your history.')) {
       state.tasks = state.tasks.filter((t) => t.id !== task.id);
       saveState(); render(); toast('Task deleted.');
@@ -1227,9 +1511,6 @@ document.addEventListener('click', (e) => {
     state.logs = state.logs.filter((l) => !(l.taskId === task.id && l.periodKey === periodKey(task.level)));
     saveState(); render(); toast('↩ Undone — task is open again.');
   }
-  else if (action === 'buy-item') buyItem(el.dataset.id);
-  else if (action === 'open-big-widget') { if (window.desktop && window.desktop.toggleBigWidget) window.desktop.toggleBigWidget().then((r) => toast(r && r.visible ? 'Desktop widget shown.' : 'Desktop widget hidden. Bring it back from here or the tray icon.')); else toast('The desktop widget works in the desktop app.'); }
-  else if (action === 'open-widget') { if (window.desktop && window.desktop.openWidget) window.desktop.openWidget(); else toast('Mini widget works in the desktop app.'); }
   else if (action === 'github-check') { toast('Checking GitHub…'); checkGithubPush().then((r) => { if (r.ok && !r.pushedThisWeek) toast('No push this week yet, Ali. The weekly task is waiting.'); else if (!r.ok) toast('GitHub check failed: ' + r.error); }); }
   else if (action === 'close-modal') closeModal();
   else if (action === 'export') exportData();
@@ -1264,7 +1545,8 @@ document.addEventListener('click', (e) => {
       window.__voiceBusy = true;
       (async () => {
         try {
-          if (window.desktop && window.desktop.onVoiceProgress) {
+          if (window.desktop && window.desktop.onVoiceProgress && !window.__voiceProgressWired) {
+            window.__voiceProgressWired = true;
             window.desktop.onVoiceProgress((pct) => toast('Downloading voice brain… ' + pct + '% (one time)'));
           }
           const r = await recordAndTranscribe((msg) => toast(msg));
@@ -1274,18 +1556,6 @@ document.addEventListener('click', (e) => {
         window.__voiceBusy = false;
       })();
     }
-  }
-  else if (action === 'gnome-layer') {
-    if (window.desktop && window.desktop.installGnomeExtension) {
-      window.desktop.installGnomeExtension().then((r) =>
-        toast(r && r.ok ? r.note : 'Could not install: ' + ((r && r.error) || 'unknown')));
-    } else toast('Desktop app only.');
-  }
-  else if (action === 'pet-home') {
-    if (window.desktop && window.desktop.petHome) window.desktop.petHome().then((r) => toast(r && r.ok ? r.note : 'Failed: ' + ((r && r.error) || 'unknown')));
-  }
-  else if (action === 'store-icons') {
-    if (window.desktop && window.desktop.storeIcons) window.desktop.storeIcons().then((r) => toast(r && r.ok ? r.note : 'Failed: ' + ((r && r.error) || 'unknown')));
   }
   else if (action === 'install-shortcut') {
     if (window.desktop && window.desktop.installShortcut) {
@@ -1298,9 +1568,16 @@ document.addEventListener('click', (e) => {
     if (window.desktop && window.desktop.testNotification) window.desktop.testNotification();
     else toast('Notifications work in the installed desktop app.');
   }
+  else if (action === 'phone-limit') {
+    if (window.__MARKBOOK_PHONE__) { toast('App limits can only be changed on your laptop Markbook.'); return; }
+    const pkg = el.dataset.pkg, delta = parseInt(el.dataset.delta,10)||0;
+    state.phoneLimits = state.phoneLimits || {};
+    state.phoneLimits[pkg] = Math.max(0, Math.min(600, (state.phoneLimits[pkg]||0) + delta));
+    saveState(); render(); toast('Phone limit updated — syncs to phone automatically.');
+  }
   else if (action === 'phone-lock-start') {
     const mins = parseInt(el.dataset.min,10)||25;
-    if (!confirm('Lock your phone for '+mins+' minutes? Unlock only from laptop Markbook (code or Unlock button), or timed auto-expire. Emergency calls stay available.')) return;
+    if (!confirm('Lock your phone for '+fmtMins(mins)+'? Unlock only from laptop Markbook (code or Unlock button), or timed auto-expire. Emergency calls stay available.')) return;
     if (window.__MARKBOOK_PHONE__ && window.desktop && window.desktop.phoneLockStart) window.desktop.phoneLockStart(mins);
     else startPhoneLock(mins,'laptop');
   }
@@ -1319,7 +1596,7 @@ document.addEventListener('click', (e) => {
     else {
       timer.running = true; el.textContent = '⏸ Pause';
       timer.handle = setInterval(timerTick, 1000);
-      toast('Focus ' + timer.preset + ' min. Phone down, Ali.');
+      toast('Focus ' + fmtMins(timer.preset) + '. Phone down, Ali.');
     }
   }
   else if (action === 'timer-reset') { stopTimer(); timer.left = timer.total; render(); }
@@ -1345,36 +1622,7 @@ setInterval(() => {
   }
 }, 30 * 60 * 1000);
 
-/* ---------- XP shop ---------- */
-const SHOP_ITEMS = [
-  { id: 'cap', icon: '', name: 'Focus Cap', cost: 100, desc: 'For deep-work days' },
-  { id: 'shades', icon: '', name: 'Momentum Shades', cost: 200, desc: '7-day streak energy' },
-  { id: 'sword', icon: '', name: 'Streak Sword', cost: 350, desc: 'Cuts through excuses' },
-  { id: 'shield', icon: '', name: 'Consistency Shield', cost: 500, desc: 'Protects the chain' },
-  { id: 'crown', icon: '', name: 'Perfect Week Crown', cost: 800, desc: 'Royalty of routine' },
-  { id: 'rocket', icon: '', name: 'Momentum Rocket', cost: 1200, desc: 'To the yearly goal' }
-];
-function pointsBalance() { return totalPoints() - ((state.shop && state.shop.spent) || 0); }
-function equippedIcon() {
-  const item = SHOP_ITEMS.find((i) => i.id === (state.shop && state.shop.equipped));
-  return item ? item.icon : 'A';
-}
-function buyItem(id) {
-  const item = SHOP_ITEMS.find((i) => i.id === id);
-  if (!item) return;
-  if (state.shop.owned.includes(id)) {
-    state.shop.equipped = state.shop.equipped === id ? null : id;
-    saveState(); render();
-    toast(state.shop.equipped ? 'Equipped: ' + item.name : 'Unequipped ' + item.name);
-    return;
-  }
-  if (pointsBalance() < item.cost) { toast('Need ' + item.cost + ' pts — you have ' + pointsBalance() + '. Earn more first, Ali.'); return; }
-  state.shop.owned.push(id);
-  state.shop.spent += item.cost;
-  state.shop.equipped = id;
-  saveState(); render(); confetti();
-  toast('Bought and equipped ' + item.name + ' (-' + item.cost + ' pts)');
-}
+function pointsBalance() { return Math.max(0, totalPoints() - ((state.shop && state.shop.spent) || 0)); }
 
 /* ---------- GitHub auto-detect ---------- */
 async function checkGithubPush() {
@@ -1464,24 +1712,44 @@ function onActivityUpdate(act) {
 }
 function autoCompleteFromActivity() {
   const today = activityToday();
+  const siteMins = (re) => (state.activity || []).filter((a) => a.date === todayKey()
+    && re.test(((a.site || '') + ' ' + (a.title || '') + ' ' + (a.category || ''))))
+    .reduce((n, a) => n + (a.minutes || 0), 0);
   const rules = [
     { match: /german/i, cats: ['German'], need: 20, label: 'German' },
     { match: /chess/i, cats: ['Chess'], need: 10, label: 'Chess' },
-    { match: /youtube/i, cats: ['YouTube Work'], need: 20, label: 'YouTube work' }
+    { match: /coursera/i, need: 25, label: 'Coursera', mins: () => siteMins(/coursera/i) },
+    { match: /coding practice/i, cats: ['Coding'], need: 25, label: 'Coding' },
+    { match: /ubuntu/i, need: 10, label: 'Ubuntu/terminal', mins: () => siteMins(/terminal|ubuntu/i) },
+    { match: /ai tool/i, cats: ['AI Study'], need: 10, label: 'AI tools' },
+    { match: /it fundamentals/i, need: 15, label: 'IT study', mins: () => siteMins(/developer\.mozilla|stackoverflow|docs|Study/i) },
+    { match: /linkedin|github small/i, need: 10, label: 'LinkedIn/GitHub', mins: () => siteMins(/linkedin|github/i) }
   ];
   let changed = false;
+  // Random video: 15+ mins long-form YouTube today, Shorts never count.
+  const ytMins = (state.activity || []).filter((a) => a.date === todayKey() && a.category === 'YouTube'
+    && a.verdict !== 'waste' && !/shorts|german|deutsch/i.test(a.title || '')).reduce((n, a) => n + (a.minutes || 0), 0);
   tasksFor('daily').forEach((t) => {
     if (logFor(t)) return;
+    if (/random video/i.test(t.title) && ytMins >= 15) {
+      state.logs.push({ id: uid(), taskId: t.id, title: t.title, level: t.level, category: t.category,
+        periodKey: periodKey(t.level), date: todayKey(), status: 'done', minutes: ytMins,
+        enjoyment: null, note: 'Auto-completed: ' + fmtMins(ytMins) + ' long-form YouTube detected (' + randomVideoToday().category + ' day)', points: t.points,
+        via: 'autopilot', at: new Date().toISOString() });
+      changed = true;
+      toast('Auto-completed: ' + t.title + ' (' + fmtMins(ytMins) + ' watched)');
+      return;
+    }
     const rule = rules.find((r) => r.match.test(t.title + ' ' + t.category));
     if (!rule) return;
-    const mins = rule.cats.reduce((n, c) => n + (today[c] || 0), 0);
+    const mins = rule.mins ? rule.mins() : (rule.cats || []).reduce((n, c) => n + (today[c] || 0), 0);
     if (mins >= rule.need) {
       state.logs.push({ id: uid(), taskId: t.id, title: t.title, level: t.level, category: t.category,
         periodKey: periodKey(t.level), date: todayKey(), status: 'done', minutes: mins,
-        enjoyment: null, note: 'Auto-completed: ' + mins + ' min ' + rule.label + ' detected', points: t.points,
+        enjoyment: null, note: 'Auto-completed: ' + fmtMins(mins) + ' ' + rule.label + ' detected', points: t.points,
         via: 'autopilot', at: new Date().toISOString() });
       changed = true;
-      toast('Auto-completed: ' + t.title + ' (' + mins + ' min detected)');
+      toast('Auto-completed: ' + t.title + ' (' + fmtMins(mins) + ' detected)');
     }
   });
   if (changed) { saveState(); render(); }
@@ -1495,7 +1763,7 @@ function nowCardHTML() {
   if (!a || a.category === 'Unknown') {
     body = '<p class="now-sub">Watching what you are working on — open your editor, browser or course and Markbook will recognise it.</p>';
   } else if (a.category === 'Idle') {
-    body = '<p class="now-sub">Idle for ' + Math.round((a.idleSeconds || 0) / 60) + ' min. Breaks count too — come back fresh.</p>';
+    body = '<p class="now-sub">Idle for ' + fmtMins(Math.round((a.idleSeconds || 0) / 60)) + '. Breaks count too — come back fresh.</p>';
   } else {
     const mins = Math.max(0, Math.round((Date.now() - a.since) / 60000));
     const open = tasksFor('daily').filter((t) => !logFor(t));
@@ -1509,22 +1777,22 @@ function nowCardHTML() {
     else if (PRODUCTIVE.includes(a.category)) hint = 'Productive lane — this time auto-logs as focus. ';
     body = '<div class="now-main"><span class="now-dot"></span><strong>' + esc(a.app) + '</strong><span class="now-cat">' + esc(a.category) + '</span>' +
       '<span class="now-cat" style="background:' + (a.verdict === 'learning' ? '#e3e8dd;color:#3f6b4f' : a.verdict === 'waste' ? '#f0e0d4;color:#a03d1e' : '#ece7da;color:#6b5d43') + '">' + esc(a.verdict || 'neutral') + '</span>' +
-      '<span class="now-mins">' + mins + ' min' + (a.openTabs ? ' · ' + a.openTabs + ' tabs' : '') + '</span></div>' +
+      '<span class="now-mins">' + fmtMins(mins) + (a.openTabs ? ' · ' + a.openTabs + ' tabs' : '') + '</span></div>' +
       (a.title ? '<p class="now-title">' + esc(String(a.title).slice(0, 90)) + '</p>' : '') +
       (hint ? '<p class="now-sub">' + esc(hint) + '</p>' : '');
   }
   return '<section class="panel white now-card" style="margin-bottom:22px"><div class="panel-head"><h2>Right Now</h2>' +
-    '<span class="hint">' + (top.length ? 'Today: ' + top.map(([c, m]) => esc(c) + ' ' + m + 'm').join(' · ') : 'Activity stays on this laptop') + '</span></div>' + body + '</section>';
+    '<span class="hint">' + (top.length ? 'Today: ' + top.map(([c, m]) => esc(c) + ' ' + fmtMins(m)).join(' · ') : 'Activity stays on this laptop') + '</span></div>' + body + '</section>';
 }
 
 /* ---------- Muse link (coach actions from chat) ---------- */
 function findTask(query) {
   if (!query) return null;
   const q = String(query).trim().toLowerCase();
+  if (!q) return null;
   return state.tasks.find((t) => t.id === query)
-    || state.tasks.find((t) => t.title.toLowerCase() === q)
-    || state.tasks.find((t) => t.title.toLowerCase().includes(q) || q.includes(t.title.toLowerCase()))
-    || state.tasks.find((t) => (t.category || '').toLowerCase() === q)
+    || state.tasks.find((t) => (t.title || '').toLowerCase() === q)
+    || state.tasks.find((t) => (t.title || '').toLowerCase().includes(q))
     || null;
 }
 function freezeInfo() {
@@ -1606,8 +1874,11 @@ function applyLinkAction(action, p) {
     if (incoming.updatedAt && state.updatedAt && incoming.updatedAt < state.updatedAt)
       return { ok:false, status:409, error:'stale state — laptop has newer data' };
     const keepLock = state.phoneLock;
+    const keepLimits = state.phoneLimits;
     state = Object.assign(seedState(), incoming);
     state.phoneLock = keepLock; // lock + code are laptop-owned, never accepted from phone
+    state.phoneLimits = keepLimits; // limits laptop-only, phone state cannot raise them
+    sanitizeState();
     normalizeState(); saveState({ preserveUpdatedAt: true }); render();
     return { ok:true, updatedAt: state.updatedAt, summary: coachSummary() };
   }
@@ -1640,10 +1911,10 @@ function applyLinkAction(action, p) {
       learningMinutes: Math.max(0, parseInt(p.learningMinutes, 10) || 0),
       wasteMinutes: Math.max(0, parseInt(p.wasteMinutes, 10) || 0),
       topApps: (Array.isArray(p.topApps) ? p.topApps : []).slice(0, 12).map((a) => ({
-        name: String(a.name || a.package || '').slice(0, 60),
-        package: String(a.package || '').slice(0, 80),
-        minutes: Math.max(0, parseInt(a.minutes, 10) || 0),
-        verdict: ['learning','productive','neutral','waste'].includes(a.verdict) ? a.verdict : 'neutral'
+        name: String((a && (a.name || a.package)) || '').slice(0, 60),
+        package: String((a && a.package) || '').slice(0, 80),
+        minutes: Math.max(0, parseInt(a && a.minutes, 10) || 0),
+        verdict: ['learning','productive','neutral','waste'].includes(a && a.verdict) ? a.verdict : 'neutral'
       })),
       currentApp: String(p.currentApp || '').slice(0, 80),
       notificationsToday: Math.max(0, parseInt(p.notificationsToday,10)||0),
@@ -1669,14 +1940,14 @@ function applyLinkAction(action, p) {
     const task = findTask(p.task);
     if (!task) return { ok: false, error: 'task not found' };
     task.subtasks = (p.subtasks || []).slice(0, 12).map((x) =>
-      typeof x === 'string' ? { title: x, done: false } : { title: String(x.title || ''), done: !!x.done });
+      typeof x === 'string' ? { title: x, done: false } : { title: String((x && x.title) || ''), done: !!(x && x.done) });
     saveState(); render();
     return { ok: true, task: task.title, subtasks: task.subtasks, summary: coachSummary() };
   }
   if (action === 'complete-subtask') {
     const task = findTask(p.task);
     if (!task || !task.subtasks) return { ok: false, error: 'task/subtasks not found' };
-    const sub = task.subtasks.find((x) => x.title.toLowerCase().includes(String(p.step || '').toLowerCase()));
+    const sub = task.subtasks.find((x) => x && x.title && x.title.toLowerCase().includes(String(p.step || '').toLowerCase()));
     if (!sub) return { ok: false, error: 'step not found' };
     sub.done = true; saveState(); render();
     return { ok: true, task: task.title, step: sub.title, summary: coachSummary() };
@@ -1685,16 +1956,27 @@ function applyLinkAction(action, p) {
   if (action === 'delete-tasks') {
     const titles = p.titles || [];
     const before = state.tasks.length;
-    state.tasks = state.tasks.filter((t) => !titles.includes(t.title));
+    state.tasks = state.tasks.filter((t) => t.plan || !titles.includes(t.title)); // plan tasks protected
     saveState(); render();
     return { ok: true, deleted: before - state.tasks.length, remaining: state.tasks.length };
   }
   if (action === 'fix-yearly') {
     const titles = p.titles || [];
     let fixed = 0;
-    state.tasks.forEach((t) => { if (titles.includes(t.title)) { t.level = 'yearly'; fixed++; } });
+    state.tasks.forEach((t) => { if (!t.plan && titles.includes(t.title)) { t.level = 'yearly'; fixed++; } });
     saveState(); render();
     return { ok: true, fixed };
+  }
+  if (action === 'edit-task' || action === 'delete-task') {
+    const task = findTask(p.taskId || p.id);
+    if (!task) return { ok:false, error:'task not found' };
+    if (task.plan) return { ok:false, error:'Plan tasks are protected from edit/delete.' };
+    if (action === 'delete-task') state.tasks = state.tasks.filter(x=>x.id!==task.id);
+    else { if (p.title) task.title = String(p.title).slice(0,90);
+      if (p.category) task.category = String(p.category).slice(0,30);
+      if (p.link !== undefined) task.link = String(p.link).slice(0,300);
+      if (['daily','weekly','monthly','yearly'].includes(p.level)) task.level = p.level; }
+    saveState(); render(); return { ok:true, task: task.title, summary: coachSummary() };
   }
   if (action === 'add-task') {
     const title = String(p.title || '').trim().slice(0, 90);
@@ -1704,6 +1986,8 @@ function applyLinkAction(action, p) {
       if (existing) return { ok: true, created: false, task: existing.title };
     }
     const level = ['daily', 'weekly', 'monthly', 'yearly'].includes(p.level) ? p.level : 'daily';
+    const dup = state.tasks.find((t) => t.level === level && t.title.toLowerCase() === title.toLowerCase());
+    if (dup) return { ok: true, created: false, task: dup.title };
     const task = {
       id: uid(), title, level,
       category: String(p.category || 'Personal').slice(0, 30),
@@ -1714,20 +1998,23 @@ function applyLinkAction(action, p) {
     };
     state.tasks.push(task);
     saveState(); render();
-    return { ok: true, created: true, task: task.title };
-    saveState(); render();
     toast('Added: ' + title);
-    return { ok: true, added: task, summary: coachSummary() };
+    return { ok: true, created: true, task: task.title, summary: coachSummary() };
   }
   if (action === 'focus') {
-    const minutes = Math.max(1, Math.min(1440, parseInt(p.minutes, 10) || 0));
-    if (!minutes) return { ok: false, error: 'minutes required' };
+    const minutes = Math.min(1440, parseInt(p.minutes, 10) || 0);
+    if (minutes < 1) return { ok: false, error: 'minutes required' };
     state.focus.push({ id: uid(), date: todayKey(), minutes, kind: p.kind === 'break' ? 'break' : 'focus', at: new Date().toISOString() });
     saveState(); render();
     return { ok: true, focusMinutesToday: focusMinutesOn(todayKey(), 'focus') };
   }
-  const task = findTask(p.task || p.title || p.id);
+  const task = findTask(p.taskId || p.task || p.title || p.id);
   if (!task) return { ok: false, error: 'task not found', tasks: state.tasks.map((t) => t.title) };
+  // Idempotent phone ops: same opId never double-counts XP/streak.
+  state.processedOps = state.processedOps || [];
+  if (p.opId && state.processedOps.includes(p.opId)) return { ok: true, duplicate: true, task: task.title, summary: coachSummary() };
+  if (action === 'skip' && !String(p.reason || '').trim()) return { ok: false, error: 'skip reason required' };
+  if (p.opId) { state.processedOps.push(p.opId); state.processedOps = state.processedOps.slice(-300); }
   if (action === 'undo') {
     state.logs = state.logs.filter((l) => !(l.taskId === task.id && l.periodKey === periodKey(task.level)));
     saveState(); render(); toast('Undone: ' + task.title);
@@ -1741,7 +2028,7 @@ function applyLinkAction(action, p) {
       id: uid(), taskId: task.id, title: task.title, level: task.level, category: task.category,
       periodKey: periodKey(task.level), date: todayKey(),
       status: action === 'complete' ? 'done' : 'skipped',
-      minutes: action === 'complete' && !isNaN(minutes) ? minutes : null,
+      minutes: action === 'complete' && !isNaN(minutes) ? Math.max(0, Math.min(600, minutes)) : null,
       enjoyment: action === 'complete' ? Math.max(1, Math.min(5, parseInt(p.enjoyment, 10) || 4)) : null,
       note: String(p.note || '').slice(0, 240),
       reason: action === 'skip' ? String(p.reason).slice(0, 240) : '',
@@ -1815,7 +2102,7 @@ async function fillActivityMap() {
   const hours = [0, 3, 6, 9, 12, 15, 18, 21, 24].map((h) =>
     '<span style="position:absolute;left:' + (h / 24 * 100) + '%;transform:translateX(-50%);font-size:11px;opacity:.65">' + String(h).padStart(2, '0') + ':00</span>').join('');
   const legend = Object.entries(totals).sort((a, b) => b[1] - a[1]).map(([cat, mins]) =>
-    '<span style="display:inline-flex;align-items:center;gap:6px;margin:0 14px 6px 0;font-size:13px"><span style="width:12px;height:12px;border-radius:3px;background:' + (ACT_COLORS[cat] || ACT_COLORS.Other) + '"></span>' + esc(cat) + ' <strong>' + Math.round(mins) + 'm</strong></span>').join('');
+    '<span style="display:inline-flex;align-items:center;gap:6px;margin:0 14px 6px 0;font-size:13px"><span style="width:12px;height:12px;border-radius:3px;background:' + (ACT_COLORS[cat] || ACT_COLORS.Other) + '"></span>' + esc(cat) + ' <strong>' + fmtMins(mins) + '</strong></span>').join('');
   el.innerHTML =
     '<div style="position:relative;height:44px;background:#efe9da;border-radius:8px;overflow:hidden;margin-bottom:6px">' + blocks + '</div>' +
     '<div style="position:relative;height:18px;margin-bottom:12px">' + hours + '</div>' +
